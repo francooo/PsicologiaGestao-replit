@@ -63,7 +63,10 @@ export type SubscriptionEventType =
   | "payment_overdue"
   | "payment_refunded"
   | "billing_canceled"
-  | "billing_reactivated";
+  | "billing_reactivated"
+  | "self_signup"
+  | "asaas_linked"
+  | "asaas_sync_failed";
 
 type Executor = Pick<typeof db, "insert">;
 

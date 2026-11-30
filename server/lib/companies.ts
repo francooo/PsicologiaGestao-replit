@@ -235,6 +235,28 @@ export async function addCompanyAdmin(companyId: number, rawEmail: string, invit
   return { type: "invited", invite, emailSent };
 }
 
+function slugify(name: string) {
+  return (
+    name
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60) || "empresa"
+  );
+}
+
+/** First free slug: name, name-2, name-3... */
+export async function uniqueSlug(name: string) {
+  const base = slugify(name);
+  for (let i = 1; ; i++) {
+    const slug = i === 1 ? base : `${base}-${i}`;
+    const [taken] = await db.select({ id: companies.id }).from(companies).where(eq(companies.slug, slug));
+    if (!taken) return slug;
+  }
+}
+
 export async function getDefaultCompanyId(): Promise<number | undefined> {
   const [row] = await db.select({ id: companies.id }).from(companies).where(eq(companies.slug, DEFAULT_COMPANY_SLUG));
   return row?.id;

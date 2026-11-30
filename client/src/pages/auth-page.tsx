@@ -1,6 +1,6 @@
 import { useForm } from "react-hook-form";
 import { useAuth } from "@/hooks/use-auth";
-import { Redirect, Link } from "wouter";
+import { Redirect, Link, useSearch } from "wouter";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { forwardRef, useState, type ComponentType, type ReactNode } from "react";
@@ -107,6 +107,9 @@ PasswordInput.displayName = "PasswordInput";
 export default function AuthPage() {
   const { user, loginMutation, registerMutation } = useAuth();
   const [mode, setMode] = useState<"login" | "register">("login");
+  // Came from the sign-up (/assinar) to log in first: go back there afterwards
+  const rawNext = new URLSearchParams(useSearch()).get("next");
+  const next = rawNext && /^\/assinar(\?[\w=&%.-]*)?$/.test(rawNext) ? rawNext : null;
 
   const loginForm = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
@@ -133,7 +136,7 @@ export default function AuthPage() {
     registerMutation.mutate(registerData);
   };
 
-  if (user) return <Redirect to="/" />;
+  if (user) return <Redirect to={next ?? "/"} />;
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-[#FAF6F1] font-sans antialiased">
@@ -258,7 +261,7 @@ export default function AuthPage() {
                 <button
                   data-testid="button-google-login"
                   type="button"
-                  onClick={() => (window.location.href = "/auth/google")}
+                  onClick={() => (window.location.href = next ? `/auth/google?next=${encodeURIComponent(next)}` : "/auth/google")}
                   className="flex h-12 w-full items-center justify-center gap-3 rounded-lg border border-[#E3E1DE] bg-white text-base font-medium text-[#1F3347] transition-colors hover:bg-[#FAF8F5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2E729B]"
                 >
                   <svg className="h-5 w-5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">

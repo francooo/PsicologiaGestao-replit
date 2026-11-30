@@ -68,6 +68,9 @@ export const companies = pgTable("companies", {
   asaasSubscriptionId: text("asaas_subscription_id"),
   billingStatus: text("billing_status"), // trialing, active, overdue, canceled
   trialEndsAt: date("trial_ends_at"),
+  // Who Asaas bills (CPF or CNPJ digits) and their mobile, from the self-service sign-up
+  billingDocument: text("billing_document"),
+  billingPhone: text("billing_phone"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

@@ -186,6 +186,20 @@ export function eventText(type: string, details: Record<string, any> | null | un
       return "Clínica reativada";
     case "renamed":
       return `Nome alterado de “${from ?? "—"}” para “${to ?? "—"}”`;
+    case "self_signup":
+      return `Cadastro pelo site no plano ${planLabel(d.plan)}, teste grátis até ${date(d.trialEndsAt)}`;
+    case "asaas_linked":
+      return `Assinatura criada no Asaas (1ª cobrança em ${date(d.nextDueDate)})`;
+    case "asaas_sync_failed":
+      return `Falha ao criar a assinatura no Asaas: ${d.message ?? "erro"}`;
+    case "payment_overdue":
+      return `Mensalidade de ${money(Number(d.value))} vencida em ${date(d.dueDate)}`;
+    case "payment_refunded":
+      return `Asaas: ${d.event ?? "estorno"}${d.value != null ? ` de ${money(Number(d.value))}` : ""}`;
+    case "billing_canceled":
+      return "Assinatura cancelada no Asaas";
+    case "billing_reactivated":
+      return "Assinatura reativada";
     default:
       return type;
   }

@@ -56,6 +56,13 @@ export default function SelectCompanyPage() {
                 Sua conta foi criada, mas você ainda não faz parte de nenhuma clínica. Peça ao administrador da sua clínica
                 um convite para o e-mail <strong>{user.email}</strong>.
               </p>
+              <p className="mt-3">
+                Vai usar o ConsultaPsi na sua própria clínica ou consultório?{" "}
+                <Link href="/assinar" className="font-medium text-cp-action underline">
+                  Crie a sua com 7 dias grátis
+                </Link>
+                .
+              </p>
             </PublicState>
           ) : (
             <>

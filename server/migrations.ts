@@ -110,6 +110,8 @@ export async function runStartupMigrations() {
     await pool.query(`ALTER TABLE companies ADD COLUMN IF NOT EXISTS asaas_subscription_id text`);
     await pool.query(`ALTER TABLE companies ADD COLUMN IF NOT EXISTS billing_status text`);
     await pool.query(`ALTER TABLE companies ADD COLUMN IF NOT EXISTS trial_ends_at date`);
+    await pool.query(`ALTER TABLE companies ADD COLUMN IF NOT EXISTS billing_document text`);
+    await pool.query(`ALTER TABLE companies ADD COLUMN IF NOT EXISTS billing_phone text`);
     await pool.query(`ALTER TABLE subscription_payments ADD COLUMN IF NOT EXISTS external_id text`);
     await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS subscription_payments_external_id_key ON subscription_payments (external_id)`);
     await pool.query(`

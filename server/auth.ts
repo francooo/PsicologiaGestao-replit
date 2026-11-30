@@ -53,7 +53,14 @@ function isAllowedMobileRedirect(url: unknown): url is string {
 declare module "express-session" {
   interface SessionData {
     mobileRedirect?: string;
+    /** Web page to open after Google login (only the self-service sign-up, see isAllowedNext) */
+    afterLogin?: string;
   }
+}
+
+/** Same-site pages the Google login may return to: the sign-up keeps the chosen plan. */
+export function isAllowedNext(next: unknown): next is string {
+  return typeof next === "string" && /^\/assinar(\?[\w=&%.-]*)?$/.test(next);
 }
 
 /**
@@ -191,6 +198,12 @@ export function setupAuth(app: Express) {
     app.get('/auth/google', (req, res, next) => {
       const callbackURL = buildCallbackUrl(req);
       const mobileRedirect = req.query.mobile_redirect;
+      if (isAllowedNext(req.query.next)) {
+        req.session.afterLogin = req.query.next;
+        return req.session.save(() =>
+          passport.authenticate('google', { scope: ['profile', 'email'], callbackURL } as any)(req, res, next),
+        );
+      }
       if (isAllowedMobileRedirect(mobileRedirect)) {
         // Saved in the pre-auth session; read back in the callback below
         req.session.mobileRedirect = mobileRedirect;
@@ -206,10 +219,11 @@ export function setupAuth(app: Express) {
         const callbackURL = buildCallbackUrl(req);
         // Captured before login, since passport regenerates the session on success
         res.locals.mobileRedirect = req.session.mobileRedirect;
+        res.locals.afterLogin = req.session.afterLogin;
         const mobileRedirect = res.locals.mobileRedirect;
         const failureRedirect = isAllowedMobileRedirect(mobileRedirect)
           ? `${mobileRedirect}${mobileRedirect.includes("?") ? "&" : "?"}error=google`
-          : '/auth';
+          : isAllowedNext(res.locals.afterLogin) ? res.locals.afterLogin : '/auth';
         passport.authenticate('google', { failureRedirect, callbackURL } as any)(req, res, next);
       },
       async (req, res, next) => {
@@ -221,7 +235,10 @@ export function setupAuth(app: Express) {
         }
         if (req.user) await recordLogin(req.user.id);
         const mobileRedirect = res.locals.mobileRedirect;
-        if (!isAllowedMobileRedirect(mobileRedirect)) return res.redirect('/');
+        if (!isAllowedMobileRedirect(mobileRedirect)) {
+          const afterLogin = res.locals.afterLogin;
+          return res.redirect(isAllowedNext(afterLogin) ? afterLogin : '/');
+        }
 
         req.session.cookie.maxAge = MOBILE_SESSION_MAX_AGE;
         req.session.save(() => {

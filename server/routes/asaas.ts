@@ -7,6 +7,8 @@ import { methodFromBillingType, type AsaasPayment, type AsaasSubscription } from
 import { recordSubscriptionEvent, recordSubscriptionPayment, saoPauloDate } from "../lib/subscriptions";
 import { sendAppEmail, getAppUrl } from "../services/email";
 import { isPlatformAdmin } from "../lib/companies";
+import { billingEmailHtml as emailHtml, escapeHtml, syncPendingAsaasSubscriptions } from "../lib/billing";
+import { hasCronSecret } from "./twilio";
 
 // Mounted at /api — Asaas webhook (no session). Configure in Asaas → Integrações → Webhooks:
 //   URL  {APP_URL}/api/asaas/webhook   ·   token = ASAAS_WEBHOOK_TOKEN   ·   events: cobranças + assinaturas
@@ -63,15 +65,6 @@ const platformEmails = () =>
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const brDate = (iso: string) => iso.split("-").reverse().join("/");
 
-function emailHtml(title: string, paragraphs: string[], cta?: { label: string; href: string }) {
-  return `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;color:#1F3347">
-  <h2 style="font-size:20px">${title}</h2>
-  ${paragraphs.map((p) => `<p style="font-size:15px;line-height:1.5">${p}</p>`).join("")}
-  ${cta ? `<p style="margin:24px 0"><a href="${cta.href}" style="background:#2E729B;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:600">${cta.label}</a></p>` : ""}
-  <p style="font-size:13px;color:#6B7178">ConsultaPsi</p>
-</div>`;
-}
-
 async function handlePaid(companyId: number, payment: AsaasPayment) {
   const paidAt = (payment.paymentDate || payment.clientPaymentDate || payment.confirmedDate || saoPauloDate(new Date())).slice(0, 10);
   const result = await recordSubscriptionPayment({
@@ -96,7 +89,7 @@ async function handleOverdue(company: { id: number; name: string }, payment: Asa
   const html = emailHtml(
     "Mensalidade do ConsultaPsi em aberto",
     [
-      `A mensalidade de ${brl(Number(payment.value))} da clínica <b>${company.name}</b> venceu em ${brDate(payment.dueDate)}.`,
+      `A mensalidade de ${brl(Number(payment.value))} da clínica <b>${escapeHtml(company.name)}</b> venceu em ${brDate(payment.dueDate)}.`,
       "O sistema continua funcionando por mais 5 dias. Depois disso o acesso fica bloqueado até o pagamento (os dados ficam guardados).",
     ],
     { label: "Pagar agora (Pix, boleto ou cartão)", href: payment.invoiceUrl },
@@ -108,7 +101,7 @@ async function handleOverdue(company: { id: number; name: string }, payment: Asa
 }
 
 async function notifyPlatform(subject: string, lines: string[]) {
-  const html = emailHtml(subject, lines, { label: "Abrir o sistema", href: getAppUrl() });
+  const html = emailHtml(escapeHtml(subject), lines, { label: "Abrir o sistema", href: getAppUrl() });
   for (const to of platformEmails()) await sendAppEmail({ to, subject, html });
 }
 
@@ -129,7 +122,7 @@ async function handleEvent(body: WebhookBody): Promise<{ companyId: number | nul
     case "PAYMENT_CHARGEBACK_DISPUTE":
       await recordSubscriptionEvent(company.id, "payment_refunded", { event, asaasPaymentId: payment?.id, value: payment?.value }, null);
       await notifyPlatform(`Asaas: ${event} — ${company.name}`, [
-        `Evento <b>${event}</b> na mensalidade da clínica <b>${company.name}</b> (cobrança ${payment?.id ?? "?"}, ${payment ? brl(Number(payment.value)) : ""}).`,
+        `Evento <b>${event}</b> na mensalidade da clínica <b>${escapeHtml(company.name)}</b> (cobrança ${payment?.id ?? "?"}, ${payment ? brl(Number(payment.value)) : ""}).`,
         "O acesso da clínica não foi alterado. Confira no painel do Asaas e ajuste a validade no painel do dono, se for o caso.",
       ]);
       return { companyId: company.id, result: "owner notified" };
@@ -176,5 +169,18 @@ router.post("/asaas/webhook", async (req, res) => {
     res.status(500).json({ message: "Erro ao processar o evento." });
   }
 });
+
+// Daily (Vercel Cron): creates the Asaas subscription of self-service clinics where it failed at sign-up
+const runAsaasSync = async (req: Request, res: any) => {
+  if (!hasCronSecret(req)) return res.status(401).json({ message: "Não autorizado" });
+  try {
+    res.json(await syncPendingAsaasSubscriptions());
+  } catch (error) {
+    console.error("cron asaas-sync error:", error);
+    res.status(500).json({ message: "Falha ao sincronizar com o Asaas" });
+  }
+};
+router.get("/cron/asaas-sync", runAsaasSync);
+router.post("/cron/asaas-sync", runAsaasSync);
 
 export default router;

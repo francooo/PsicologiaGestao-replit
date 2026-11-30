@@ -9,7 +9,7 @@ import { getAppUrl } from "../services/email";
 //   /api/twilio/status            Twilio status callback — X-Twilio-Signature
 const router = Router();
 
-function hasCronSecret(req: Request) {
+export function hasCronSecret(req: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret) return false;
   // Vercel Cron sends "Authorization: Bearer <CRON_SECRET>"; cron-job.org can send it too, or ?key=

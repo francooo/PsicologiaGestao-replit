@@ -22,6 +22,7 @@ import {
   isAccessExpired,
   isPlatformAdmin,
   todaySaoPaulo,
+  uniqueSlug,
   upsertMembership,
 } from "../lib/companies";
 import {
@@ -71,28 +72,6 @@ const withSubscription = <T extends { accessValidUntil: string | null; monthlyPr
 /** 400 body for a zod error: the first field and its message. */
 const zodError = (error: z.ZodError) => ({ field: String(error.issues[0].path[0] ?? ""), message: error.issues[0].message });
 
-
-function slugify(name: string) {
-  return (
-    name
-      .normalize("NFD")
-      .replace(/[̀-ͯ]/g, "")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 60) || "empresa"
-  );
-}
-
-/** First free slug: name, name-2, name-3... */
-async function uniqueSlug(name: string) {
-  const base = slugify(name);
-  for (let i = 1; ; i++) {
-    const slug = i === 1 ? base : `${base}-${i}`;
-    const [taken] = await db.select({ id: companies.id }).from(companies).where(eq(companies.slug, slug));
-    if (!taken) return slug;
-  }
-}
 
 const parseId = (raw: string) => {
   const id = Number(raw);

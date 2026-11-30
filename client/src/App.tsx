@@ -26,6 +26,7 @@ import AdminComissoes from "@/pages/admin/comissoes";
 import AdminEmpresas from "@/pages/admin/empresas";
 import ResponderPage from "@/pages/responder";
 import SelectCompanyPage from "@/pages/select-company";
+import SignupPage from "@/pages/signup";
 import { PrivacyPage, TermsPage } from "@/pages/legal";
 import { ProtectedRoute } from "./lib/protected-route";
 import { AuthProvider } from "./hooks/use-auth";
@@ -60,6 +61,7 @@ function Router() {
       <ProtectedRoute path="/admin/comissoes" component={AdminComissoes} roles={ADMIN} feature="commissions" />
       <ProtectedRoute path="/admin/empresas" component={AdminEmpresas} platformOnly />
       <Route path="/selecionar-empresa" component={SelectCompanyPage} />
+      <Route path="/assinar" component={SignupPage} />
       <Route path="/auth" component={AuthPage} />
       <Route path="/auth-page" component={AuthPage} />
       <Route path="/password-recovery" component={PasswordRecovery} />
