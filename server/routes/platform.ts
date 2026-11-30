@@ -32,6 +32,7 @@ import {
   lastTwelveMonths,
   monthsBetween,
   recordSubscriptionEvent,
+  recordSubscriptionPayment,
   saoPauloDate,
   toNumber,
   type SubscriptionEventType,
@@ -674,43 +675,16 @@ router.post("/companies/:id/payments", async (req, res) => {
   const { amount, paidAt, referenceMonth, monthsCovered, method, notes, extendValidity } = parsed.data;
 
   try {
-    const result = await db.transaction(async (tx) => {
-      const [company] = await tx
-        .select({ accessValidUntil: companies.accessValidUntil })
-        .from(companies)
-        .where(eq(companies.id, id))
-        .for("update");
-      if (!company) return undefined;
-      const before = company.accessValidUntil;
-      let after = before;
-      if (extendValidity) {
-        // Months are added after the current validity, or from today when it already passed
-        const today = todaySaoPaulo();
-        after = addMonths(before && before > today ? before : today, monthsCovered);
-        await tx.update(companies).set({ accessValidUntil: after }).where(eq(companies.id, id));
-      }
-      const [payment] = await tx
-        .insert(subscriptionPayments)
-        .values({
-          companyId: id,
-          amount: amount.toFixed(2),
-          paidAt,
-          referenceMonth,
-          monthsCovered,
-          method,
-          notes: notes || null,
-          validUntilAfter: after,
-          createdBy: req.user!.id,
-        })
-        .returning();
-      await recordSubscriptionEvent(
-        id,
-        "payment_added",
-        { paymentId: payment.id, amount: Number(payment.amount), paidAt, referenceMonth, monthsCovered, method, validUntilBefore: before, validUntilAfter: after },
-        req.user!.id,
-        tx
-      );
-      return { payment, accessValidUntil: after };
+    const result = await recordSubscriptionPayment({
+      companyId: id,
+      amount,
+      paidAt,
+      referenceMonth,
+      monthsCovered,
+      method,
+      notes,
+      extendValidity,
+      createdBy: req.user!.id,
     });
     if (!result) return res.status(404).json({ message: "Empresa não encontrada." });
     const { companyId, createdBy, ...payment } = result.payment;

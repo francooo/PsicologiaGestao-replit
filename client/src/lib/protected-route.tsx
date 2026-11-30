@@ -2,12 +2,15 @@ import { useAuth } from "@/hooks/use-auth";
 import { Loader2 } from "lucide-react";
 import { Redirect, Route } from "wouter";
 import { AccessExpired } from "@/components/AccessExpired";
+import { UpgradeRequired } from "@/components/UpgradeRequired";
+import type { FeatureKey } from "@shared/plans";
 
 export function ProtectedRoute({
   path,
   component: Component,
   roles,
   platformOnly,
+  feature,
 }: {
   path: string;
   component: () => React.JSX.Element;
@@ -15,6 +18,8 @@ export function ProtectedRoute({
   roles?: string[];
   /** Platform (super) admin pages: no active company needed. */
   platformOnly?: boolean;
+  /** Plan feature the page needs; outside the plan the page shows the upgrade notice. */
+  feature?: FeatureKey;
 }) {
   const { user, isLoading } = useAuth();
 
@@ -66,6 +71,14 @@ export function ProtectedRoute({
     return (
       <Route path={path}>
         <Redirect to="/" />
+      </Route>
+    );
+  }
+
+  if (feature && !(user.activeCompany.features ?? []).includes(feature)) {
+    return (
+      <Route path={path}>
+        <UpgradeRequired feature={feature} />
       </Route>
     );
   }

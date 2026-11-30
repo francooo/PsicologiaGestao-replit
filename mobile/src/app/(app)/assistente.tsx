@@ -31,7 +31,7 @@ const SUGGESTIONS = ['Quantas pessoas têm reserva de sala este mês?', 'Minha a
 export default function AssistantScreen() {
   const { user } = useAuth();
   const status = useAgentStatus(user?.activeCompany?.id);
-  const notInPlan = user?.activeCompany?.aiEnabled === false;
+  const notInPlan = user?.activeCompany?.aiEnabled === false || user?.activeCompany?.features?.includes('ai') === false;
   const aiOff = notInPlan || status.data?.enabled === false;
 
   if (aiOff) {

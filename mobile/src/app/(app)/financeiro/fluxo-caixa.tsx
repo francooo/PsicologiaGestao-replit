@@ -16,6 +16,7 @@ import { Segmented } from '@/components/ui/Segmented';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
 import { amountOf, byCategory, colorFor, totals, useTransactions } from '@/utils/finance';
 import { shareTextFile, toCsv } from '@/utils/files';
+import { usePlan, upgradeText } from '@/utils/plan';
 import { formatDate, fromDateKey, toDateKey } from '@/utils/format';
 import { toast } from '@/utils/toast';
 import { colors } from '@/theme/tokens';
@@ -23,6 +24,7 @@ import { colors } from '@/theme/tokens';
 type TypeFilter = 'all' | 'income' | 'expense';
 
 export default function CashFlowScreen() {
+  const { can } = usePlan();
   const now = new Date();
   const [startDate, setStartDate] = useState(toDateKey(startOfMonth(now)));
   const [endDate, setEndDate] = useState(toDateKey(endOfMonth(now)));
@@ -48,6 +50,10 @@ export default function CashFlowScreen() {
   const activeDays = days.filter((d) => d.income || d.expense);
 
   const exportCsv = async () => {
+    if (!can('cash_flow_export')) {
+      toast.info('Fora do seu plano', upgradeText('cash_flow_export'));
+      return;
+    }
     if (!filtered.length) {
       toast.info('Sem dados', 'Não há transações para exportar no período selecionado');
       return;

@@ -1,4 +1,6 @@
 import { useAuth } from "@/hooks/use-auth";
+import { usePlan } from "@/lib/plan";
+import type { FeatureKey } from "@shared/plans";
 import { cn } from "@/lib/utils";
 import { Link, useLocation, useSearch } from "wouter";
 import { useState, useEffect } from "react";
@@ -30,6 +32,7 @@ import { BrandLogo } from "@/components/brand/brand-logo";
 
 export default function Sidebar() {
   const { user, logoutMutation } = useAuth();
+  const { can } = usePlan();
   const [location] = useLocation();
   const searchString = useSearch();
   const [agendamentosOpen, setAgendamentosOpen] = useState(false);
@@ -112,6 +115,7 @@ export default function Sidebar() {
       icon: <FileText className="w-5 h-5 mr-3 text-cp-action flex-shrink-0" />,
       href: "/invoices",
       roles: ["admin", "psychologist", "receptionist"],
+      feature: "invoices" as FeatureKey,
     },
     {
       name: "Recibos (Receita Saúde)",
@@ -124,12 +128,14 @@ export default function Sidebar() {
       icon: <ClipboardList className="w-5 h-5 mr-3 text-cp-action flex-shrink-0" />,
       href: "/admin/invoices",
       roles: ["admin"],
+      feature: "invoices" as FeatureKey,
     },
     {
       name: "Comissões",
       icon: <HandCoins className="w-5 h-5 mr-3 text-cp-action flex-shrink-0" />,
       href: "/admin/comissoes",
       roles: ["admin"],
+      feature: "commissions" as FeatureKey,
     },
   ];
 
@@ -314,7 +320,10 @@ export default function Sidebar() {
                 <li key={item.href}>
                   <Link href={item.href} className={navLinkClass(isActive(item.href))}>
                     {item.icon}
-                    <span>{item.name}</span>
+                    <span className="flex-1">{item.name}</span>
+                    {"feature" in item && item.feature && !can(item.feature) && (
+                      <Lock className="h-3.5 w-3.5 text-cp-subtle" aria-label="Fora do seu plano" />
+                    )}
                   </Link>
                 </li>
               ))}

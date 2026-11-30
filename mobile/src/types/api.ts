@@ -16,6 +16,12 @@ export interface CompanySummary {
   aiEnabled: boolean;
   /** Computed by the server (São Paulo date): every company-scoped call returns 403 ACCESS_EXPIRED. */
   accessExpired: boolean;
+  /** Subscription plan (solo, intermediario, expert); null = clinic from before self-service */
+  plan?: string | null;
+  /** Features of the plan (server: shared/plans.ts); every feature when there is no plan */
+  features?: string[];
+  /** Psychologist profiles allowed by the plan; null = unlimited */
+  maxProfessionals?: number | null;
 }
 
 export interface User {

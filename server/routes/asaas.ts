@@ -1,0 +1,180 @@
+import { Router, type Request } from "express";
+import { timingSafeEqual } from "crypto";
+import { and, eq, or } from "drizzle-orm";
+import { db } from "../db";
+import { asaasWebhookEvents, companies, companyMemberships, users } from "@shared/schema";
+import { methodFromBillingType, type AsaasPayment, type AsaasSubscription } from "../services/asaas";
+import { recordSubscriptionEvent, recordSubscriptionPayment, saoPauloDate } from "../lib/subscriptions";
+import { sendAppEmail, getAppUrl } from "../services/email";
+import { isPlatformAdmin } from "../lib/companies";
+
+// Mounted at /api — Asaas webhook (no session). Configure in Asaas → Integrações → Webhooks:
+//   URL  {APP_URL}/api/asaas/webhook   ·   token = ASAAS_WEBHOOK_TOKEN   ·   events: cobranças + assinaturas
+// Asaas retries a delivery until it gets a 2xx and pauses the queue after repeated failures, so
+// every accepted event answers 200 and redeliveries of the same event id do nothing.
+const router = Router();
+
+function hasValidToken(req: Request) {
+  const expected = process.env.ASAAS_WEBHOOK_TOKEN;
+  const given = req.header("asaas-access-token");
+  if (!expected || !given) return false;
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+type WebhookBody = {
+  id?: string;
+  event?: string;
+  dateCreated?: string;
+  payment?: AsaasPayment;
+  subscription?: AsaasSubscription;
+};
+
+/** The clinic of the event: by subscription id, then customer id, then our externalReference. */
+async function findCompany(body: WebhookBody) {
+  const subscriptionId = body.payment?.subscription ?? body.subscription?.id ?? null;
+  const customerId = body.payment?.customer ?? body.subscription?.customer ?? null;
+  const conds = [];
+  if (subscriptionId) conds.push(eq(companies.asaasSubscriptionId, subscriptionId));
+  if (customerId) conds.push(eq(companies.asaasCustomerId, customerId));
+  const ref = Number(body.payment?.externalReference ?? (body.subscription as any)?.externalReference);
+  if (Number.isInteger(ref) && ref > 0) conds.push(eq(companies.id, ref));
+  if (!conds.length) return undefined;
+  const [company] = await db
+    .select({ id: companies.id, name: companies.name, billingProvider: companies.billingProvider, asaasSubscriptionId: companies.asaasSubscriptionId })
+    .from(companies)
+    .where(or(...conds));
+  return company?.billingProvider === "asaas" ? company : undefined;
+}
+
+async function clinicAdminEmails(companyId: number) {
+  const rows = await db
+    .select({ email: users.email })
+    .from(companyMemberships)
+    .innerJoin(users, eq(users.id, companyMemberships.userId))
+    .where(and(eq(companyMemberships.companyId, companyId), eq(companyMemberships.role, "admin"), eq(companyMemberships.status, "active")));
+  return rows.map((r) => r.email).filter((e) => e && !isPlatformAdmin(e));
+}
+
+const platformEmails = () =>
+  (process.env.PLATFORM_ADMIN_EMAILS || "").split(",").map((e) => e.trim()).filter(Boolean);
+
+const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const brDate = (iso: string) => iso.split("-").reverse().join("/");
+
+function emailHtml(title: string, paragraphs: string[], cta?: { label: string; href: string }) {
+  return `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;color:#1F3347">
+  <h2 style="font-size:20px">${title}</h2>
+  ${paragraphs.map((p) => `<p style="font-size:15px;line-height:1.5">${p}</p>`).join("")}
+  ${cta ? `<p style="margin:24px 0"><a href="${cta.href}" style="background:#2E729B;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:600">${cta.label}</a></p>` : ""}
+  <p style="font-size:13px;color:#6B7178">ConsultaPsi</p>
+</div>`;
+}
+
+async function handlePaid(companyId: number, payment: AsaasPayment) {
+  const paidAt = (payment.paymentDate || payment.clientPaymentDate || payment.confirmedDate || saoPauloDate(new Date())).slice(0, 10);
+  const result = await recordSubscriptionPayment({
+    companyId,
+    amount: Number(payment.value),
+    paidAt,
+    referenceMonth: payment.dueDate.slice(0, 7),
+    monthsCovered: 1,
+    method: methodFromBillingType(payment.billingType),
+    notes: "Pagamento automático (Asaas)",
+    extendValidity: true,
+    createdBy: null,
+    externalId: payment.id,
+  });
+  await db.update(companies).set({ billingStatus: "active" }).where(eq(companies.id, companyId));
+  return result?.duplicate ? "duplicate payment" : "access extended";
+}
+
+async function handleOverdue(company: { id: number; name: string }, payment: AsaasPayment) {
+  await db.update(companies).set({ billingStatus: "overdue" }).where(eq(companies.id, company.id));
+  await recordSubscriptionEvent(company.id, "payment_overdue", { asaasPaymentId: payment.id, dueDate: payment.dueDate, value: payment.value }, null);
+  const html = emailHtml(
+    "Mensalidade do ConsultaPsi em aberto",
+    [
+      `A mensalidade de ${brl(Number(payment.value))} da clínica <b>${company.name}</b> venceu em ${brDate(payment.dueDate)}.`,
+      "O sistema continua funcionando por mais 5 dias. Depois disso o acesso fica bloqueado até o pagamento (os dados ficam guardados).",
+    ],
+    { label: "Pagar agora (Pix, boleto ou cartão)", href: payment.invoiceUrl },
+  );
+  for (const to of await clinicAdminEmails(company.id)) {
+    await sendAppEmail({ to, subject: "Mensalidade do ConsultaPsi em aberto", html });
+  }
+  return "marked overdue";
+}
+
+async function notifyPlatform(subject: string, lines: string[]) {
+  const html = emailHtml(subject, lines, { label: "Abrir o sistema", href: getAppUrl() });
+  for (const to of platformEmails()) await sendAppEmail({ to, subject, html });
+}
+
+async function handleEvent(body: WebhookBody): Promise<{ companyId: number | null; result: string }> {
+  const event = body.event ?? "";
+  const company = await findCompany(body);
+  if (!company) return { companyId: null, result: "no clinic for this event" };
+  const payment = body.payment;
+
+  switch (event) {
+    case "PAYMENT_CONFIRMED":
+    case "PAYMENT_RECEIVED":
+      return { companyId: company.id, result: payment ? await handlePaid(company.id, payment) : "no payment" };
+    case "PAYMENT_OVERDUE":
+      return { companyId: company.id, result: payment ? await handleOverdue(company, payment) : "no payment" };
+    case "PAYMENT_REFUNDED":
+    case "PAYMENT_CHARGEBACK_REQUESTED":
+    case "PAYMENT_CHARGEBACK_DISPUTE":
+      await recordSubscriptionEvent(company.id, "payment_refunded", { event, asaasPaymentId: payment?.id, value: payment?.value }, null);
+      await notifyPlatform(`Asaas: ${event} — ${company.name}`, [
+        `Evento <b>${event}</b> na mensalidade da clínica <b>${company.name}</b> (cobrança ${payment?.id ?? "?"}, ${payment ? brl(Number(payment.value)) : ""}).`,
+        "O acesso da clínica não foi alterado. Confira no painel do Asaas e ajuste a validade no painel do dono, se for o caso.",
+      ]);
+      return { companyId: company.id, result: "owner notified" };
+    case "SUBSCRIPTION_DELETED":
+    case "SUBSCRIPTION_INACTIVATED":
+      // The clinic keeps the days it paid for (accessValidUntil); no new charges
+      await db.update(companies).set({ billingStatus: "canceled" }).where(eq(companies.id, company.id));
+      await recordSubscriptionEvent(company.id, "billing_canceled", { event, asaasSubscriptionId: body.subscription?.id }, null);
+      return { companyId: company.id, result: "subscription canceled" };
+    default:
+      return { companyId: company.id, result: "ignored" };
+  }
+}
+
+router.post("/asaas/webhook", async (req, res) => {
+  if (!process.env.ASAAS_WEBHOOK_TOKEN) return res.status(503).json({ message: "Webhook do Asaas não configurado." });
+  if (!hasValidToken(req)) return res.status(403).json({ message: "Token inválido." });
+  const body = (req.body ?? {}) as WebhookBody;
+  if (!body.event) return res.status(400).json({ message: "Evento ausente." });
+  // Older payloads may lack an event id: fall back to event + object id
+  const eventId = body.id || `${body.event}:${body.payment?.id ?? body.subscription?.id ?? body.dateCreated ?? Date.now()}`;
+
+  try {
+    const [inserted] = await db
+      .insert(asaasWebhookEvents)
+      .values({ id: eventId, event: body.event, payload: body })
+      .onConflictDoNothing()
+      .returning({ id: asaasWebhookEvents.id });
+    if (!inserted) {
+      const [previous] = await db.select({ processedAt: asaasWebhookEvents.processedAt }).from(asaasWebhookEvents).where(eq(asaasWebhookEvents.id, eventId));
+      if (previous?.processedAt) return res.json({ ok: true, result: "already processed" });
+    }
+    const { companyId, result } = await handleEvent(body);
+    await db.update(asaasWebhookEvents).set({ processedAt: new Date(), companyId, error: null }).where(eq(asaasWebhookEvents.id, eventId));
+    res.json({ ok: true, result });
+  } catch (error) {
+    console.error("asaas webhook error:", error);
+    await db
+      .update(asaasWebhookEvents)
+      .set({ error: (error as Error).message?.slice(0, 500) ?? "erro" })
+      .where(eq(asaasWebhookEvents.id, eventId))
+      .catch(() => {});
+    // Asaas retries later; the event id keeps the retry idempotent
+    res.status(500).json({ message: "Erro ao processar o evento." });
+  }
+});
+
+export default router;

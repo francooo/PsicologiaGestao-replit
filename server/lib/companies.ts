@@ -1,9 +1,10 @@
 import type { Request } from "express";
 import { db } from "../db";
-import { accessInvites, companies, companyMemberships, users, DEFAULT_COMPANY_SLUG, type CompanySummary, type User } from "@shared/schema";
+import { accessInvites, companies, companyMemberships, psychologists, users, DEFAULT_COMPANY_SLUG, type CompanySummary, type User } from "@shared/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { normalizeEmail } from "./access-invites";
+import { PLANS, cheapestPlanFor, enforcedPlan, isPlanKey, maxProfessionals, planFeatures, type FeatureKey } from "@shared/plans";
 import { sendAdminInviteEmail } from "./admin-invite-email";
 import { storage } from "../storage";
 
@@ -40,8 +41,24 @@ export function isPlatformAdmin(email: string | null | undefined): boolean {
 /** Today in São Paulo as YYYY-MM-DD: the clinics' calendar, not the server's UTC. */
 export const todaySaoPaulo = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
-/** The access date is inclusive: a clinic valid until 2026-12-04 is blocked from 2026-12-05. */
-export const isAccessExpired = (validUntil: string | null | undefined) => !!validUntil && validUntil < todaySaoPaulo();
+/** Days a self-service (Asaas) clinic keeps working after the paid period, while the charge is late. */
+export const PAYMENT_GRACE_DAYS = 5;
+
+const plusDays = (date: string, days: number) => {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+};
+
+/**
+ * The access date is inclusive: a clinic valid until 2026-12-04 is blocked from 2026-12-05,
+ * or `graceDays` later (Asaas clinics get PAYMENT_GRACE_DAYS to pay a late charge).
+ */
+export const isAccessExpired = (validUntil: string | null | undefined, graceDays = 0) =>
+  !!validUntil && plusDays(validUntil, graceDays) < todaySaoPaulo();
+
+/** The paid period ended but the clinic is still inside the grace days: show "pagamento pendente". */
+export const isPaymentPending = (validUntil: string | null | undefined, billingProvider: string | null | undefined) =>
+  billingProvider === "asaas" && !!validUntil && validUntil < todaySaoPaulo() && !isAccessExpired(validUntil, PAYMENT_GRACE_DAYS);
 
 const summaryColumns = {
   id: companies.id,
@@ -50,8 +67,25 @@ const summaryColumns = {
   logoUrl: companies.logoUrl,
   accessValidUntil: companies.accessValidUntil,
   aiEnabled: companies.aiEnabled,
+  plan: companies.plan,
+  billingProvider: companies.billingProvider,
+  billingStatus: companies.billingStatus,
+  trialEndsAt: companies.trialEndsAt,
 };
-const withExpiry = <T extends { accessValidUntil: string | null }>(c: T) => ({ ...c, accessExpired: isAccessExpired(c.accessValidUntil) });
+const withExpiry = <T extends { accessValidUntil: string | null; plan: string | null; billingProvider: string | null }>(c: T) => {
+  const plan = enforcedPlan(c.plan, c.billingProvider);
+  const grace = c.billingProvider === "asaas" ? PAYMENT_GRACE_DAYS : 0;
+  return {
+    ...c,
+    accessExpired: isAccessExpired(c.accessValidUntil, grace),
+    paymentPending: isPaymentPending(c.accessValidUntil, c.billingProvider),
+    features: planFeatures(plan),
+    maxProfessionals: maxProfessionals(plan),
+  };
+};
+
+/** The active company's plan includes the feature (requests without a company are not restricted here). */
+export const companyCan = (company: CompanySummary | undefined, feature: FeatureKey) => !company || company.features.includes(feature);
 
 /** Active companies where the user has an active membership. */
 export async function listUserCompanies(userId: number): Promise<CompanySummary[]> {
@@ -90,6 +124,35 @@ export async function upsertMembership(userId: number, companyId: number, role: 
     });
 }
 
+/** Psychologist profiles of active members: what the plan's professional limit counts. */
+export async function countProfessionals(companyId: number) {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(psychologists)
+    .innerJoin(
+      companyMemberships,
+      and(eq(companyMemberships.userId, psychologists.userId), eq(companyMemberships.companyId, psychologists.companyId)),
+    )
+    .where(and(eq(psychologists.companyId, companyId), eq(companyMemberships.status, "active")));
+  return row?.n ?? 0;
+}
+
+/** 403 body when the plan has no room for one more professional; null when there is room. */
+export async function professionalSeatError(companyId: number) {
+  const plan = await companyPlan(companyId);
+  const max = maxProfessionals(plan);
+  if (max === null) return null;
+  const count = await countProfessionals(companyId);
+  if (count < max) return null;
+  const name = isPlanKey(plan) ? PLANS[plan].name : "";
+  return {
+    message: `O plano ${name} permite até ${max} ${max === 1 ? "profissional" : "profissionais"}. Mude de plano em Configurações → Assinatura para adicionar mais.`,
+    code: "PLAN_LIMIT",
+    max,
+    requiredPlan: cheapestPlanFor(count + 1).key,
+  };
+}
+
 /**
  * A psychologist needs a profile in each company she works in. Created on login and when the
  * platform admin links an account, so the agenda works without logging in again.
@@ -97,6 +160,8 @@ export async function upsertMembership(userId: number, companyId: number, role: 
 export async function ensurePsychologistProfileFor(companyId: number, userId: number) {
   const existingProfile = await storage.getPsychologistByUserId(companyId, userId);
   if (existingProfile) return;
+  // The plan's professional limit is enforced when people are added; here a full plan just skips
+  if (await professionalSeatError(companyId)) return;
   const newProfile = await storage.createPsychologist(companyId, {
     userId,
     specialization: null,
@@ -209,6 +274,15 @@ const DEFAULT_COMPANY_NAME = "Empresa 1";
  * default company keeps the CLINIC_NAME branding it had before companies existed, until
  * someone renames it.
  */
+/** The plan enforced for the company (null = no restriction: clinics billed by hand). */
+export async function companyPlan(companyId: number) {
+  const [row] = await db
+    .select({ plan: companies.plan, billingProvider: companies.billingProvider })
+    .from(companies)
+    .where(eq(companies.id, companyId));
+  return enforcedPlan(row?.plan, row?.billingProvider);
+}
+
 export async function publicClinic(companyId: number | null | undefined): Promise<{ name: string; logoUrl: string | null }> {
   const fallback = { name: process.env.CLINIC_NAME || "ConsultaPsi", logoUrl: null };
   if (!companyId) return fallback;

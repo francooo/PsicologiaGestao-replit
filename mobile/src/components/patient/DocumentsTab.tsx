@@ -70,7 +70,7 @@ export function DocumentsTab({ patientId }: { patientId: number }) {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   // Summaries are an AI feature: hidden when the clinic's plan has no AI
-  const aiOn = user?.activeCompany?.aiEnabled !== false;
+  const aiOn = user?.activeCompany?.aiEnabled !== false && user?.activeCompany?.features?.includes('ai') !== false;
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: patientKeys.documents(patientId) });

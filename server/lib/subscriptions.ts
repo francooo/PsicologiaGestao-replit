@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { db } from "../db";
-import { subscriptionEvents } from "@shared/schema";
+import { eq } from "drizzle-orm";
+import { companies, subscriptionEvents, subscriptionPayments, type SubscriptionPayment } from "@shared/schema";
 
 /** Calendar date (YYYY-MM-DD) of an instant in São Paulo. */
 export const saoPauloDate = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d);
@@ -57,7 +58,12 @@ export type SubscriptionEventType =
   | "ai_toggled"
   | "suspended"
   | "reactivated"
-  | "renamed";
+  | "renamed"
+  // Self-service subscription (Asaas)
+  | "payment_overdue"
+  | "payment_refunded"
+  | "billing_canceled"
+  | "billing_reactivated";
 
 type Executor = Pick<typeof db, "insert">;
 
@@ -69,4 +75,81 @@ export async function recordSubscriptionEvent(
   executor: Executor = db
 ) {
   await executor.insert(subscriptionEvents).values({ companyId, type, details, userId });
+}
+
+export type RecordPaymentInput = {
+  companyId: number;
+  amount: number;
+  paidAt: string;
+  referenceMonth: string;
+  monthsCovered: number;
+  method: string;
+  notes?: string | null;
+  /** Add the months to the access (after the current validity, or from today when it already passed) */
+  extendValidity: boolean;
+  createdBy: number | null;
+  /** Asaas payment id: when already recorded, nothing happens (repeated webhook) */
+  externalId?: string | null;
+};
+
+/**
+ * Records a subscription payment and (by default) extends the clinic's access, with its history
+ * event, in one transaction. Used by the owner panel (manual) and the Asaas webhook (automatic).
+ * Undefined when the company doesn't exist; `duplicate` when the external payment was recorded before.
+ */
+export async function recordSubscriptionPayment(input: RecordPaymentInput): Promise<
+  { payment: SubscriptionPayment; accessValidUntil: string | null; duplicate: boolean } | undefined
+> {
+  return db.transaction(async (tx) => {
+    const [company] = await tx
+      .select({ accessValidUntil: companies.accessValidUntil })
+      .from(companies)
+      .where(eq(companies.id, input.companyId))
+      .for("update");
+    if (!company) return undefined;
+    if (input.externalId) {
+      const [existing] = await tx.select().from(subscriptionPayments).where(eq(subscriptionPayments.externalId, input.externalId));
+      if (existing) return { payment: existing, accessValidUntil: company.accessValidUntil, duplicate: true };
+    }
+    const before = company.accessValidUntil;
+    let after = before;
+    if (input.extendValidity) {
+      const today = saoPauloDate(new Date());
+      after = addMonths(before && before > today ? before : today, input.monthsCovered);
+      await tx.update(companies).set({ accessValidUntil: after }).where(eq(companies.id, input.companyId));
+    }
+    const [payment] = await tx
+      .insert(subscriptionPayments)
+      .values({
+        companyId: input.companyId,
+        amount: input.amount.toFixed(2),
+        paidAt: input.paidAt,
+        referenceMonth: input.referenceMonth,
+        monthsCovered: input.monthsCovered,
+        method: input.method,
+        notes: input.notes || null,
+        validUntilAfter: after,
+        createdBy: input.createdBy,
+        externalId: input.externalId ?? null,
+      })
+      .returning();
+    await recordSubscriptionEvent(
+      input.companyId,
+      "payment_added",
+      {
+        paymentId: payment.id,
+        amount: Number(payment.amount),
+        paidAt: input.paidAt,
+        referenceMonth: input.referenceMonth,
+        monthsCovered: input.monthsCovered,
+        method: input.method,
+        validUntilBefore: before,
+        validUntilAfter: after,
+        ...(input.externalId ? { asaasPaymentId: input.externalId } : {}),
+      },
+      input.createdBy,
+      tx,
+    );
+    return { payment, accessValidUntil: after, duplicate: false };
+  });
 }

@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type FieldErrors, type Resolver } from "react-hook-form";
 import { z } from "zod";
 import { useAuth } from "@/hooks/use-auth";
+import { usePlan } from "@/lib/plan";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { calendarSyncNote, type CalendarSync } from "@/lib/calendar-sync";
 import { ApiError, errorMessage } from "@/lib/api-error";
@@ -192,6 +193,7 @@ function getPsychColor(idx: number) {
 export default function Appointments() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const { can, upgradeText } = usePlan();
   const [, setLocation] = useLocation();
   const searchString = useSearch();
 
@@ -591,7 +593,17 @@ export default function Appointments() {
               phrase
               actions={
                 <>
-                  <Dialog open={isShareDialogOpen} onOpenChange={setIsShareDialogOpen}>
+                  <Dialog
+                    open={isShareDialogOpen}
+                    onOpenChange={(open) => {
+                      // Sharing slots with a booking link is a plan feature
+                      if (open && !can("booking_link")) {
+                        toast({ title: "Fora do seu plano", description: upgradeText("booking_link"), variant: "destructive" });
+                        return;
+                      }
+                      setIsShareDialogOpen(open);
+                    }}
+                  >
                     <DialogTrigger asChild>
                       <button type="button" className={cpButton.secondary}>
                         <Share2 className="h-4 w-4" />

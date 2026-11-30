@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import { createHmac } from "crypto";
-import { isPlatformAdmin, resolveCompanyContext } from "../lib/companies";
+import { companyCan, isPlatformAdmin, resolveCompanyContext } from "../lib/companies";
+import { FEATURES, cheapestPlanWith, type FeatureKey } from "@shared/plans";
 
 export const SESSION_COOKIE_NAME = "connect.sid";
 
@@ -76,11 +77,32 @@ export function requireCompany(req: Request, res: Response, next: NextFunction) 
   next();
 }
 
-/** AI (Groq) is available when the server has the key and the active clinic has it switched on. */
-export const aiAllowed = (req: Request) => !!process.env.GROQ_API_KEY && req.company?.aiEnabled !== false;
+/** The feature is outside the clinic's plan: 403 telling which plan includes it. */
+export function planFeatureError(feature: FeatureKey) {
+  const plan = cheapestPlanWith(feature);
+  return {
+    message: `${FEATURES[feature]} está disponível a partir do plano ${plan.name}.`,
+    code: "PLAN_FEATURE",
+    feature,
+    requiredPlan: plan.key,
+  };
+}
 
-/** Blocks AI routes for clinics with AI switched off (a missing key keeps each route's own 503). */
+/** Blocks routes of a feature the active clinic's plan doesn't include (clinics without a plan pass). */
+export function requireFeature(feature: FeatureKey) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (!companyCan(req.company, feature)) return res.status(403).json(planFeatureError(feature));
+    next();
+  };
+}
+
+/** AI (Groq) is available with the server key, the clinic's switch on and a plan that includes it. */
+export const aiAllowed = (req: Request) =>
+  !!process.env.GROQ_API_KEY && req.company?.aiEnabled !== false && companyCan(req.company, "ai");
+
+/** Blocks AI routes for clinics with AI switched off or outside their plan (a missing key keeps each route's own 503). */
 export function requireAi(req: Request, res: Response, next: NextFunction) {
+  if (!companyCan(req.company, "ai")) return res.status(403).json(planFeatureError("ai"));
   if (req.company?.aiEnabled === false) {
     return res.status(403).json({ message: "Os recursos de inteligência artificial não estão disponíveis para esta clínica.", code: "AI_DISABLED" });
   }

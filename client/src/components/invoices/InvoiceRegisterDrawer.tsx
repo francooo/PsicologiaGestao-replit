@@ -77,7 +77,7 @@ export function InvoiceRegisterDrawer({ open, onOpenChange }: InvoiceRegisterDra
   const [confirmedSave, setConfirmedSave] = useState(false);
   // Filled by hand instead of read by the AI (always the case when the clinic has no AI)
   const [manual, setManual] = useState(false);
-  const aiOn = user?.activeCompany?.aiEnabled !== false;
+  const aiOn = user?.activeCompany?.aiEnabled !== false && user?.activeCompany?.features?.includes("ai") !== false;
 
   /** The review fields are editable: a typed value replaces the AI's (confidence no longer applies). */
   const setField = (key: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>

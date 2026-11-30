@@ -104,6 +104,25 @@ export async function runStartupMigrations() {
     await pool.query(`CREATE INDEX IF NOT EXISTS whatsapp_messages_twilio_sid_idx ON whatsapp_messages (twilio_sid)`);
     // Receita Saúde assistant: psychologist's CPF + which sessions already had the receipt issued
     await pool.query(`ALTER TABLE psychologists ADD COLUMN IF NOT EXISTS cpf text`);
+    // Self-service subscriptions (Asaas): only these clinics have their plan enforced
+    await pool.query(`ALTER TABLE companies ADD COLUMN IF NOT EXISTS billing_provider text`);
+    await pool.query(`ALTER TABLE companies ADD COLUMN IF NOT EXISTS asaas_customer_id text`);
+    await pool.query(`ALTER TABLE companies ADD COLUMN IF NOT EXISTS asaas_subscription_id text`);
+    await pool.query(`ALTER TABLE companies ADD COLUMN IF NOT EXISTS billing_status text`);
+    await pool.query(`ALTER TABLE companies ADD COLUMN IF NOT EXISTS trial_ends_at date`);
+    await pool.query(`ALTER TABLE subscription_payments ADD COLUMN IF NOT EXISTS external_id text`);
+    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS subscription_payments_external_id_key ON subscription_payments (external_id)`);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS asaas_webhook_events (
+        id text PRIMARY KEY,
+        event text NOT NULL,
+        company_id integer,
+        payload jsonb NOT NULL,
+        processed_at timestamptz,
+        error text,
+        received_at timestamptz NOT NULL DEFAULT now()
+      )
+    `);
     await pool.query(`
       CREATE TABLE IF NOT EXISTS health_receipts (
         id serial PRIMARY KEY,

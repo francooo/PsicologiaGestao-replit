@@ -60,6 +60,14 @@ export const companies = pgTable("companies", {
   plan: text("plan"), // solo, intermediario, expert (null = not set)
   monthlyPrice: decimal("monthly_price", { precision: 10, scale: 2 }),
   subscriptionStartedAt: date("subscription_started_at"),
+  // Who bills the clinic: null = recorded by hand in the owner panel (clinics from before
+  // self-service; the plan is informative only), "asaas" = self-service subscription (plan enforced)
+  billingProvider: text("billing_provider"),
+  // Self-service subscription in Asaas (billingProvider = "asaas")
+  asaasCustomerId: text("asaas_customer_id"),
+  asaasSubscriptionId: text("asaas_subscription_id"),
+  billingStatus: text("billing_status"), // trialing, active, overdue, canceled
+  trialEndsAt: date("trial_ends_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -83,6 +91,8 @@ export const subscriptionPayments = pgTable(
     // companies.access_valid_until right after this payment
     validUntilAfter: date("valid_until_after"),
     createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+    // Payment id in Asaas (automatic payments): a repeated webhook never records it twice
+    externalId: text("external_id").unique(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [index("subscription_payments_company_idx").on(t.companyId), index("subscription_payments_paid_at_idx").on(t.paidAt)]
@@ -108,12 +118,30 @@ export const subscriptionEvents = pgTable(
 
 export type SubscriptionEvent = typeof subscriptionEvents.$inferSelect;
 
+// Every Asaas webhook received: the event id makes redeliveries harmless, and the payload stays
+// for diagnosis (processedAt null + error = it failed and Asaas will retry)
+export const asaasWebhookEvents = pgTable("asaas_webhook_events", {
+  id: text("id").primaryKey(), // event id from Asaas
+  event: text("event").notNull(),
+  companyId: integer("company_id"),
+  payload: jsonb("payload").notNull(),
+  processedAt: timestamp("processed_at", { withTimezone: true }),
+  error: text("error"),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** Slug of the company that received all data from before multi-company. */
 export const DEFAULT_COMPANY_SLUG = "empresa-1";
 
 /** A company as the logged-in user sees it, with their role there. */
-export type CompanySummary = Pick<Company, "id" | "name" | "slug" | "logoUrl" | "accessValidUntil" | "aiEnabled"> & {
+export type CompanySummary = Pick<Company, "id" | "name" | "slug" | "logoUrl" | "accessValidUntil" | "aiEnabled" | "plan" | "billingProvider" | "billingStatus" | "trialEndsAt"> & {
   role: string;
+  /** Asaas clinic past its paid period but still inside the grace days */
+  paymentPending: boolean;
+  /** Features of the clinic's plan (shared/plans.ts); every feature when it has no plan */
+  features: string[];
+  /** Psychologist profiles allowed by the plan; null = unlimited */
+  maxProfessionals: number | null;
   /** accessValidUntil already passed (São Paulo date): the clinic is blocked */
   accessExpired: boolean;
 };

@@ -1,7 +1,8 @@
 import express, { type Express, type Request } from "express";
 import { createServer, type Server } from "http";
 import { setupAuth, hashPassword } from "./auth";
-import { requireAuth, requireAdmin, requireRole, requireCompanyExcept, requireAi } from "./middleware/auth-guards";
+import { requireAuth, requireAdmin, requireRole, requireCompanyExcept, requireAi, requireFeature, planFeatureError } from "./middleware/auth-guards";
+import { hasFeature } from "@shared/plans";
 import { storage } from "./storage";
 import { insertAppointmentSchema, insertRoomSchema, insertPsychologistSchema, insertTransactionSchema, insertRoomBookingSchema, insertPermissionSchema, insertRolePermissionSchema, insertInvoiceSchema } from "@shared/schema";
 import { ZodError } from "zod";
@@ -25,9 +26,10 @@ import agentRouter from "./routes/agent";
 import whatsappRouter from "./routes/whatsapp";
 import twilioRouter from "./routes/twilio";
 import healthReceiptsRouter from "./routes/health-receipts";
+import asaasRouter from "./routes/asaas";
 import { BookingError, createRoomBookingChecked } from "./lib/room-bookings";
 import { removeAppointmentFromCalendar, removeRoomBookingFromCalendar, syncAppointmentToCalendar, syncRoomBookingToCalendar } from "./lib/calendar-sync";
-import { publicClinic } from "./lib/companies";
+import { companyCan, companyPlan, professionalSeatError, publicClinic } from "./lib/companies";
 import careTemplatesRouter from "./routes/care-templates";
 import careDispatchRouter from "./routes/care-dispatch";
 import carePublicRouter from "./routes/care-public";
@@ -76,6 +78,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     { method: "GET", path: /^\/api\/google-calendar\/auth\/callback$/ }, // OAuth redirect
     { path: /^\/api\/cron\/whatsapp-reminders$/ }, // scheduler, guarded by CRON_SECRET
     { method: "POST", path: /^\/api\/twilio\/status$/ }, // Twilio callback, guarded by its signature
+    { method: "POST", path: /^\/api\/asaas\/webhook$/ }, // Asaas billing events, guarded by its token
   ]));
 
   // Error handler for Zod validation errors
@@ -211,6 +214,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (await storage.getPsychologistByUserId(req.companyId!, data.userId)) {
         return res.status(409).json({ field: "userId", message: "Este usuário já tem um perfil de psicóloga nesta clínica." });
       }
+      const seatError = await professionalSeatError(req.companyId!);
+      if (seatError) return res.status(403).json(seatError);
       const psychologist = await storage.createPsychologist(req.companyId!, data);
       res.status(201).json(psychologist);
     } catch (error) {
@@ -369,6 +374,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/rooms", requireAdmin, async (req, res) => {
     try {
+      // Without the "rooms" feature (Solo plan) the clinic keeps a single consulting room
+      if (!companyCan(req.company, "rooms") && (await storage.getAllRooms(req.companyId!)).length >= 1) {
+        return res.status(403).json(planFeatureError("rooms"));
+      }
       const data = insertRoomSchema.parse(req.body);
       const room = await storage.createRoom(req.companyId!, data);
       res.status(201).json(room);
@@ -629,6 +638,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "Psychologist not found" });
       }
       const companyId = psychologist.companyId;
+      // The booking link is a plan feature: a clinic whose plan lacks it stops taking bookings
+      if (!hasFeature(await companyPlan(companyId), "booking_link")) {
+        return res.status(403).json({ message: "O agendamento por link não está disponível para esta clínica. Fale com ela pelo WhatsApp." });
+      }
 
       // The room must be one of this company's (default: its first room)
       const room = roomId
@@ -1067,7 +1080,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Room bookings routes
+  // Room bookings routes. Outside the plan only writes are blocked: the agenda still lists them (empty)
+  app.use("/api/room-bookings", (req, res, next) => (req.method === "GET" ? next() : requireFeature("rooms")(req, res, next)));
   app.get("/api/room-bookings", requireAuth, async (req, res) => {
     try {
       let bookings;
@@ -1272,7 +1286,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // WhatsApp sharing endpoint
-  app.post("/api/share/whatsapp", requireAuth, async (req, res) => {
+  app.post("/api/share/whatsapp", requireAuth, requireFeature("booking_link"), async (req, res) => {
     try {
       const { psychologistId, startDate, endDate, message } = req.body;
 
@@ -1613,7 +1627,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // WhatsApp Integration
-  app.post("/api/whatsapp/share-availability", async (req, res) => {
+  app.post("/api/whatsapp/share-availability", requireFeature("booking_link"), async (req, res) => {
     try {
       if (!req.isAuthenticated()) {
         return res.status(401).json({ message: "Not authenticated" });
@@ -1718,6 +1732,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/whatsapp", whatsappRouter);
   // Automatic WhatsApp reminders (Twilio): scheduler + status callback, no session
   app.use("/api", twilioRouter);
+  // Self-service subscriptions: Asaas payment/subscription events, no session
+  app.use("/api", asaasRouter);
   // Receita Saúde assistant: completed sessions with the receipt data, marked as issued
   app.use("/api/health-receipts", healthReceiptsRouter);
 
@@ -1733,10 +1749,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/care", careDispatchRouter);
 
   // ========== COMMISSION ROUTES ==========
-  app.use("/api/admin/commissions", commissionsRouter);
-  app.use("/api/admin/commission-configs", commissionConfigsRouter);
+  app.use("/api/admin/commissions", requireFeature("commissions"), commissionsRouter);
+  app.use("/api/admin/commission-configs", requireFeature("commissions"), commissionConfigsRouter);
 
   // ========== INVOICE ROUTES (NFS-e com IA) ==========
+  // Outside the plan: the clinic overview is blocked, and on /api/invoices only writes (lists come back empty)
+  app.use("/api/admin/invoices", requireFeature("invoices"));
+  app.use("/api/invoices", (req, res, next) => (req.method === "GET" ? next() : requireFeature("invoices")(req, res, next)));
 
   // POST /api/invoices/analyze-image - Análise de imagem ou PDF da nota fiscal com Groq
   app.post("/api/invoices/analyze-image", requireAi, async (req, res) => {

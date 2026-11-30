@@ -40,7 +40,7 @@ export default function RegisterInvoiceScreen() {
   // Filled by hand instead of read by the AI (always the case when the clinic has no AI)
   const [manual, setManual] = useState(false);
   const [reviewed, setReviewed] = useState(false);
-  const aiOn = user?.activeCompany?.aiEnabled !== false;
+  const aiOn = user?.activeCompany?.aiEnabled !== false && user?.activeCompany?.features?.includes('ai') !== false;
 
   const choose = async (source: 'camera' | 'library' | 'document') => {
     const picked =

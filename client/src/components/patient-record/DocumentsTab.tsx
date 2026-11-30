@@ -105,7 +105,7 @@ export default function DocumentsTab({ patientId }: DocumentsTabProps) {
     const { user } = useAuth();
     const isAdmin = user?.role === "admin";
     // Clinics without AI in their plan don't get the summary feature
-    const aiOn = user?.activeCompany?.aiEnabled !== false;
+    const aiOn = user?.activeCompany?.aiEnabled !== false && user?.activeCompany?.features?.includes("ai") !== false;
 
     // First call generates and saves the summary; later calls return the saved one (no AI tokens).
     // Only admins can force a new summary (refresh).

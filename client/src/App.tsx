@@ -46,9 +46,9 @@ function Router() {
       <ProtectedRoute path="/rooms" component={Rooms} roles={ADMIN} />
       <ProtectedRoute path="/financial" component={Financial} />
       <ProtectedRoute path="/cash-flow" component={CashFlow} />
-      <ProtectedRoute path="/invoices" component={Invoices} />
+      <ProtectedRoute path="/invoices" component={Invoices} feature="invoices" />
       <ProtectedRoute path="/recibos" component={Receipts} />
-      <ProtectedRoute path="/admin/invoices" component={AdminInvoices} roles={ADMIN} />
+      <ProtectedRoute path="/admin/invoices" component={AdminInvoices} roles={ADMIN} feature="invoices" />
       <ProtectedRoute path="/permissions" component={Permissions} roles={ADMIN} />
 
       <ProtectedRoute path="/profile" component={Profile} />
@@ -57,7 +57,7 @@ function Router() {
       <ProtectedRoute path="/reunioes" component={Meetings} />
       <ProtectedRoute path="/perfil" component={Perfil} />
       <ProtectedRoute path="/admin/psicologas" component={AdminPsicologas} roles={ADMIN} />
-      <ProtectedRoute path="/admin/comissoes" component={AdminComissoes} roles={ADMIN} />
+      <ProtectedRoute path="/admin/comissoes" component={AdminComissoes} roles={ADMIN} feature="commissions" />
       <ProtectedRoute path="/admin/empresas" component={AdminEmpresas} platformOnly />
       <Route path="/selecionar-empresa" component={SelectCompanyPage} />
       <Route path="/auth" component={AuthPage} />

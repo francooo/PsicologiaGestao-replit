@@ -7,9 +7,9 @@ import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
 import { storage } from "./storage";
 import { User as SelectUser } from "@shared/schema";
-import { bearerSessionBridge, companyContext, requireCompany } from "./middleware/auth-guards";
+import { bearerSessionBridge, companyContext, planFeatureError, requireCompany } from "./middleware/auth-guards";
 import { applyPendingInvites } from "./lib/access-invites";
-import { ensurePsychologistProfileFor, resolveCompanyContext, upsertMembership, userPayload } from "./lib/companies";
+import { companyCan, ensurePsychologistProfileFor, professionalSeatError, resolveCompanyContext, upsertMembership, userPayload } from "./lib/companies";
 import { takenLogin } from "./lib/logins";
 import { recordLogin, touchLastSeen } from "./lib/last-access";
 import { painelOrigins } from "./middleware/painel-cors";
@@ -279,6 +279,15 @@ export function setupAuth(app: Express) {
       const isAdminCaller = req.isAuthenticated() && req.user.role === "admin" && !!req.companyId;
       const role = isAdminCaller && req.body.role ? req.body.role : "psychologist";
       const status = isAdminCaller && req.body.status ? req.body.status : "active";
+      // Plan limits for people added by the clinic's admin: reception needs the "team" feature,
+      // psychologists a free professional seat
+      if (isAdminCaller && role === "receptionist" && !companyCan(req.company, "team")) {
+        return res.status(403).json(planFeatureError("team"));
+      }
+      if (isAdminCaller && role === "psychologist") {
+        const seatError = await professionalSeatError(req.companyId!);
+        if (seatError) return res.status(403).json(seatError);
+      }
 
       // Create the user
       let user = await storage.createUser({

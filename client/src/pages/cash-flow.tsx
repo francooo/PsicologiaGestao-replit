@@ -3,6 +3,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { usePlan } from "@/lib/plan";
 import Sidebar from "@/components/sidebar";
 import MobileNav from "@/components/mobile-nav";
 import {
@@ -112,6 +113,7 @@ function CategoryPie({ title, data }: { title: string; data: { name: string; val
 export default function CashFlow() {
   const [, navigate] = useLocation();
   const { toast } = useToast();
+  const { can, upgradeText } = usePlan();
   const [dateRange, setDateRange] = useState<{ startDate: string, endDate: string }>(() => ({
     startDate: toDateKey(startOfMonth(new Date())),
     endDate: toDateKey(endOfMonth(new Date())),
@@ -192,6 +194,10 @@ export default function CashFlow() {
   };
 
   const exportCsv = () => {
+    if (!can("cash_flow_export")) {
+      toast({ title: "Exportação fora do seu plano", description: upgradeText("cash_flow_export"), variant: "destructive" });
+      return;
+    }
     if (filtered.length === 0) {
       toast({ title: "Sem dados", description: "Não há transações para exportar no período selecionado", variant: "destructive" });
       return;

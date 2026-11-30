@@ -8,6 +8,7 @@ import {
   DoorOpen,
   FileCheck2,
   HandCoins,
+  Lock,
   LogOut,
   MessageCircle,
   Receipt,
@@ -28,6 +29,8 @@ import { LegalLinks } from '@/components/brand/LegalLinks';
 import { useAuth } from '@/auth/AuthProvider';
 import { confirm } from '@/utils/confirm';
 import { roleLabels } from '@/utils/status';
+import { usePlan, upgradeText, type FeatureKey } from '@/utils/plan';
+import { toast } from '@/utils/toast';
 import { colors, radius } from '@/theme/tokens';
 import type { Role } from '@/types/api';
 
@@ -38,6 +41,8 @@ type Item = {
   roles?: Role[];
   /** Only for the platform (super) admin */
   platformOnly?: boolean;
+  /** Plan feature the screen needs: shown with a padlock outside the plan */
+  feature?: FeatureKey;
 };
 
 // Same role matrix as client/src/components/sidebar.tsx
@@ -53,10 +58,10 @@ const sections: { title: string; items: Item[] }[] = [
     title: 'Financeiro',
     items: [
       { label: 'Fluxo de caixa', href: '/financeiro/fluxo-caixa', icon: BarChart3 },
-      { label: 'Minhas notas fiscais', href: '/notas', icon: Receipt },
+      { label: 'Minhas notas fiscais', href: '/notas', icon: Receipt, feature: 'invoices' },
       { label: 'Recibos (Receita Saúde)', href: '/recibos', icon: ReceiptText },
-      { label: 'Gestão de notas', href: '/admin/notas', icon: FileCheck2, roles: ['admin'] },
-      { label: 'Comissões', href: '/admin/comissoes', icon: HandCoins, roles: ['admin'] },
+      { label: 'Gestão de notas', href: '/admin/notas', icon: FileCheck2, roles: ['admin'], feature: 'invoices' },
+      { label: 'Comissões', href: '/admin/comissoes', icon: HandCoins, roles: ['admin'], feature: 'commissions' },
     ],
   },
   {
@@ -79,6 +84,7 @@ const sections: { title: string; items: Item[] }[] = [
 
 export default function MoreScreen() {
   const { user, signOut } = useAuth();
+  const { can } = usePlan();
   if (!user) return null;
 
   const visible = sections
@@ -136,14 +142,22 @@ export default function MoreScreen() {
             {section.items.map((item, i) => (
               <Pressable
                 key={item.label}
-                onPress={() => router.push(item.href)}
+                onPress={() =>
+                  item.feature && !can(item.feature)
+                    ? toast.info('Fora do seu plano', upgradeText(item.feature))
+                    : router.push(item.href)
+                }
                 accessibilityRole="button"
                 style={({ pressed }) => [styles.row, i > 0 && styles.border, pressed && { backgroundColor: colors.surfaceMuted }]}>
                 <View style={styles.icon}>
                   <item.icon size={18} color={colors.primary} />
                 </View>
                 <AppText style={{ flex: 1 }}>{item.label}</AppText>
-                <ChevronRight size={18} color={colors.textSubtle} />
+                {item.feature && !can(item.feature) ? (
+                  <Lock size={16} color={colors.textSubtle} />
+                ) : (
+                  <ChevronRight size={18} color={colors.textSubtle} />
+                )}
               </Pressable>
             ))}
           </Card>
