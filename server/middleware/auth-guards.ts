@@ -68,9 +68,15 @@ export function requireCompany(req: Request, res: Response, next: NextFunction) 
   // Expired clinic: everyone in it is blocked (admins they create included); the platform admin
   // still gets in to support and renew it
   if (req.company?.accessExpired && !isPlatformAdmin(req.user.email)) {
+    const selfService = req.company.billingProvider === "asaas";
+    // The admin of a self-service clinic still reaches its subscription, to pay or reactivate it
+    const billingPath = req.originalUrl.split("?")[0].startsWith("/api/billing");
+    if (selfService && billingPath && req.user.role === "admin") return next();
     const [y, m, d] = req.company.accessValidUntil!.split("-");
     return res.status(403).json({
-      message: `O acesso desta clínica venceu em ${d}/${m}/${y}. Fale com o suporte para renovar.`,
+      message: selfService
+        ? `O acesso desta clínica venceu em ${d}/${m}/${y}. Regularize a mensalidade em Configurações → Assinatura.`
+        : `O acesso desta clínica venceu em ${d}/${m}/${y}. Fale com o suporte para renovar.`,
       code: "ACCESS_EXPIRED",
     });
   }

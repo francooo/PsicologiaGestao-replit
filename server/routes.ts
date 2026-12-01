@@ -28,6 +28,7 @@ import twilioRouter from "./routes/twilio";
 import healthReceiptsRouter from "./routes/health-receipts";
 import asaasRouter from "./routes/asaas";
 import signupRouter from "./routes/signup";
+import billingRouter from "./routes/billing";
 import { BookingError, createRoomBookingChecked } from "./lib/room-bookings";
 import { removeAppointmentFromCalendar, removeRoomBookingFromCalendar, syncAppointmentToCalendar, syncRoomBookingToCalendar } from "./lib/calendar-sync";
 import { companyCan, companyPlan, professionalSeatError, publicClinic } from "./lib/companies";
@@ -1738,6 +1739,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Self-service subscriptions: Asaas payment/subscription events, no session
   app.use("/api", asaasRouter);
   app.use("/api", signupRouter);
+  app.use("/api", billingRouter);
   // Receita Saúde assistant: completed sessions with the receipt data, marked as issued
   app.use("/api/health-receipts", healthReceiptsRouter);
 

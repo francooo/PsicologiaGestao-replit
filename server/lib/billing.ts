@@ -57,7 +57,8 @@ export async function ensureAsaasSubscription(companyId: number): Promise<{ ok: 
 
     const plan = PLANS[company.plan];
     const today = todaySaoPaulo();
-    const due = company.trialEndsAt && company.trialEndsAt >= today ? company.trialEndsAt : plusDays(today, 1);
+    // Next charge on the last day already covered (trial or paid period), or today when it is over
+    const due = company.accessValidUntil && company.accessValidUntil > today ? company.accessValidUntil : today;
     const subscription = await createSubscription({
       customer: customerId,
       value: plan.price,

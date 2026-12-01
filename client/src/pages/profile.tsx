@@ -37,6 +37,7 @@ import { AdminAccessSection } from "@/components/admin/AdminAccessSection";
 import { MessageTemplateSection } from "@/components/whatsapp/MessageTemplateSection";
 import { AutoReminderSection } from "@/components/whatsapp/AutoReminderSection";
 import { CompanySection } from "@/components/admin/CompanySection";
+import { SubscriptionSection } from "@/components/admin/SubscriptionSection";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -242,6 +243,7 @@ export default function ProfilePage() {
             </section>
 
             {user?.role === "admin" && <CompanySection className={cn(card, "p-5 sm:p-6 lg:col-span-5")} />}
+            {user?.role === "admin" && <SubscriptionSection className={cn(card, "p-5 sm:p-6 lg:col-span-5")} />}
             {user?.role === "admin" && <AdminAccessSection className={cn(card, "p-5 sm:p-6 lg:col-span-5")} />}
             {user?.role === "admin" && <AutoReminderSection className={cn(card, "p-5 sm:p-6 lg:col-span-5")} />}
             {user?.role === "admin" && <MessageTemplateSection className={cn(card, "p-5 sm:p-6 lg:col-span-5")} />}

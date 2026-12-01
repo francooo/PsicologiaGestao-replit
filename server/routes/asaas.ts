@@ -128,6 +128,10 @@ async function handleEvent(body: WebhookBody): Promise<{ companyId: number | nul
       return { companyId: company.id, result: "owner notified" };
     case "SUBSCRIPTION_DELETED":
     case "SUBSCRIPTION_INACTIVATED":
+      // An old subscription (canceled and later replaced by a reactivation) doesn't cancel the new one
+      if (body.subscription?.id && body.subscription.id !== company.asaasSubscriptionId) {
+        return { companyId: company.id, result: "old subscription ignored" };
+      }
       // The clinic keeps the days it paid for (accessValidUntil); no new charges
       await db.update(companies).set({ billingStatus: "canceled" }).where(eq(companies.id, company.id));
       await recordSubscriptionEvent(company.id, "billing_canceled", { event, asaasSubscriptionId: body.subscription?.id }, null);

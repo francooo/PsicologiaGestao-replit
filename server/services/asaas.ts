@@ -119,6 +119,12 @@ export async function listSubscriptionPayments(id: string) {
   return res.data;
 }
 
+/** Every charge of the customer (all its subscriptions, old ones included), newest first. */
+export async function listCustomerPayments(customerId: string) {
+  const res = await asaas<{ data: AsaasPayment[] }>("GET", `/payments?customer=${encodeURIComponent(customerId)}&limit=36`);
+  return res.data.filter((p) => !(p as { deleted?: boolean }).deleted);
+}
+
 export function getPayment(id: string) {
   return asaas<AsaasPayment>("GET", `/payments/${id}`);
 }

@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
-import { ArrowLeftRight, CalendarX2, LogOut, Mail } from 'lucide-react-native';
+import { ArrowLeftRight, CalendarX2, CreditCard, LogOut, Mail, RefreshCw } from 'lucide-react-native';
+import * as WebBrowser from 'expo-web-browser';
+import { api } from '@/api/client';
 
 import { AuthShell } from '@/components/brand/AuthShell';
 import { AppText } from '@/components/ui/AppText';
@@ -13,8 +15,10 @@ import { colors, radius } from '@/theme/tokens';
 
 /** Shown instead of the app while the active clinic's access is expired (the platform admin is never blocked). */
 export default function AccessExpiredScreen() {
-  const { user, signOut } = useAuth();
+  const { user, signOut, refreshUser } = useAuth();
   const [leaving, setLeaving] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [checking, setChecking] = useState(false);
   const company = user?.activeCompany;
   if (!user || !company) return null;
   const others = user.companies.filter((c) => c.id !== company.id && !c.accessExpired);
@@ -26,6 +30,33 @@ export default function AccessExpiredScreen() {
     } catch {
       toast.info('Nenhum app de e-mail encontrado', `Escreva para ${SUPPORT_EMAIL}`);
     }
+  };
+
+  // Self-service clinic: the admin pays the open invoice from here; the rest of the team asks the admin
+  const selfService = company.billingProvider === 'asaas';
+  const canPay = selfService && user.role === 'admin';
+
+  const pay = async () => {
+    setPaying(true);
+    try {
+      const billing = await api<{ openInvoice: { invoiceUrl: string } | null; billingStatus: string | null }>('/api/billing');
+      if (billing.openInvoice) await WebBrowser.openBrowserAsync(billing.openInvoice.invoiceUrl);
+      else
+        toast.info(
+          billing.billingStatus === 'canceled' ? 'Assinatura cancelada' : 'Nenhuma fatura em aberto',
+          billing.billingStatus === 'canceled' ? 'Reative em Configurações → Assinatura, no site.' : 'Se você já pagou, toque em "Já paguei".',
+        );
+    } catch (e) {
+      toast.error('Não foi possível abrir a fatura', (e as Error).message);
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  const checkAgain = async () => {
+    setChecking(true);
+    await refreshUser().catch(() => {});
+    setChecking(false);
   };
 
   const leave = async () => {
@@ -47,9 +78,23 @@ export default function AccessExpiredScreen() {
         {company.accessValidUntil ? ` foi até ${formatDay(company.accessValidUntil)}` : ' venceu'}. Os dados continuam guardados
         e voltam a ficar disponíveis assim que o acesso for renovado.
       </AppText>
+      {selfService && !canPay && (
+        <AppText tone="muted" center style={{ marginTop: 8 }}>
+          Peça ao administrador da clínica para regularizar a mensalidade.
+        </AppText>
+      )}
 
       <View style={styles.actions}>
-        <Button title="Falar com o suporte" icon={<Mail size={18} color={colors.onPrimary} />} onPress={contactSupport} />
+        {canPay && <Button title="Pagar mensalidade" icon={<CreditCard size={18} color={colors.onPrimary} />} loading={paying} onPress={pay} />}
+        {canPay && (
+          <Button title="Já paguei" variant="outline" icon={<RefreshCw size={18} color={colors.ink} />} loading={checking} onPress={checkAgain} />
+        )}
+        <Button
+          title="Falar com o suporte"
+          variant={canPay ? 'ghost' : 'primary'}
+          icon={<Mail size={18} color={canPay ? colors.primary : colors.onPrimary} />}
+          onPress={contactSupport}
+        />
         {others.length > 0 && (
           <Button
             title="Trocar clínica"

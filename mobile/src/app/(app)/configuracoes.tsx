@@ -19,6 +19,7 @@ import { LoadingState } from '@/components/ui/States';
 import { TextField } from '@/components/ui/TextField';
 import { AdminAccessCard } from '@/components/profile/AdminAccessCard';
 import { CompanyCard } from '@/components/profile/CompanyCard';
+import { SubscriptionCard } from '@/components/profile/SubscriptionCard';
 import { api } from '@/api/client';
 import { useGoogleStatus } from '@/api/meetings';
 import { useAuth } from '@/auth/AuthProvider';
@@ -29,7 +30,7 @@ import { roleLabels } from '@/utils/status';
 import { toast } from '@/utils/toast';
 import { colors } from '@/theme/tokens';
 
-type Tab = 'dados' | 'integracoes' | 'clinica' | 'admins';
+type Tab = 'dados' | 'integracoes' | 'clinica' | 'assinatura' | 'admins';
 type GoogleEvent = { id: string; summary?: string; start?: { dateTime?: string; date?: string } };
 
 /** "Configurações" (web /profile): personal data, photo and Google Calendar integration. */
@@ -137,18 +138,21 @@ export default function SettingsScreen() {
             ...(user.role === 'admin'
               ? [
                   { label: 'Clínica', value: 'clinica' as Tab },
+                  { label: 'Assinatura', value: 'assinatura' as Tab },
                   { label: 'Administradores', value: 'admins' as Tab },
                 ]
               : []),
           ]}
           value={tab}
           onChange={setTab}
-          // Four tabs for admins: scroll instead of cutting the labels
+          // Five tabs for admins: scroll instead of cutting the labels
           scrollable={user.role === 'admin'}
         />
 
         {tab === 'clinica' ? (
           <CompanyCard />
+        ) : tab === 'assinatura' ? (
+          <SubscriptionCard />
         ) : tab === 'admins' ? (
           <AdminAccessCard />
         ) : tab === 'dados' ? (

@@ -5,6 +5,7 @@ import { BrandLogo } from "@/components/brand/brand-logo";
 import { PublicState } from "@/components/cp/PublicShell";
 import { cpButton } from "@/components/cp/PageHeader";
 import { SUPPORT_EMAIL, formatDay } from "@/lib/company-access";
+import { SubscriptionSection } from "@/components/admin/SubscriptionSection";
 
 /** Shown instead of every page while the active clinic's access is expired. */
 export function AccessExpired() {
@@ -13,6 +14,9 @@ export function AccessExpired() {
   if (!user || !company) return null;
   const others = user.companies.filter((c) => c.id !== company.id && !c.accessExpired);
   const subject = encodeURIComponent(`Renovação do acesso – ${company.name}`);
+  // Self-service clinic: its admin pays or reactivates right here; the rest of the team asks the admin
+  const selfService = company.billingProvider === "asaas";
+  const canPay = selfService && user.role === "admin";
 
   return (
     <div className="relative flex min-h-screen flex-col overflow-hidden bg-cp-bg">
@@ -26,17 +30,20 @@ export function AccessExpired() {
       </header>
 
       <main className="relative flex-1 px-4 py-6 sm:py-8">
-        <div className="mx-auto max-w-xl rounded-2xl border border-cp-divider bg-white p-6 shadow-[0_10px_40px_-20px_rgba(36,54,71,0.18)] md:p-8">
+        <div className={`mx-auto ${canPay ? "max-w-3xl" : "max-w-xl"} rounded-2xl border border-cp-divider bg-white p-6 shadow-[0_10px_40px_-20px_rgba(36,54,71,0.18)] md:p-8`}>
           <PublicState icon={<CalendarX2 className="h-8 w-8 text-cp-danger" />} title="Acesso da clínica vencido">
             <p>
               O acesso de <strong className="text-cp-ink">{company.name}</strong> ao ConsultaPsi
               {company.accessValidUntil ? ` foi até ${formatDay(company.accessValidUntil)}` : " venceu"}. Os dados continuam
               guardados e voltam a ficar disponíveis assim que o acesso for renovado.
             </p>
+            {selfService && !canPay && <p className="mt-3">Peça ao administrador da clínica para regularizar a mensalidade.</p>}
           </PublicState>
 
+          {canPay && <SubscriptionSection className="mb-8 rounded-xl border border-cp-divider p-5 text-left" />}
+
           <div className="flex flex-wrap justify-center gap-3">
-            <a href={`mailto:${SUPPORT_EMAIL}?subject=${subject}`} className={cpButton.primary}>
+            <a href={`mailto:${SUPPORT_EMAIL}?subject=${subject}`} className={canPay ? cpButton.secondary : cpButton.primary}>
               <Mail className="h-4 w-4" aria-hidden="true" />
               Falar com o suporte
             </a>

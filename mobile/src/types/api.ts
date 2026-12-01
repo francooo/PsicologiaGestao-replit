@@ -22,6 +22,11 @@ export interface CompanySummary {
   features?: string[];
   /** Psychologist profiles allowed by the plan; null = unlimited */
   maxProfessionals?: number | null;
+  /** Self-service clinics: "asaas"; null = billed by hand */
+  billingProvider?: string | null;
+  billingStatus?: 'trialing' | 'active' | 'overdue' | 'canceled' | null;
+  /** Monthly charge late but still inside the grace days */
+  paymentPending?: boolean;
 }
 
 export interface User {
