@@ -116,6 +116,22 @@ export function plural(n: number, one: string, many: string) {
   return `${n.toLocaleString("pt-BR")} ${n === 1 ? one : many}`;
 }
 
+/** How the clinic pays: Asaas (automatic) with its charge situation, or by hand. */
+export function billingInfo(s: {
+  billingProvider?: string | null;
+  billingStatus?: string | null;
+  paymentPending?: boolean;
+  accessExpired?: boolean;
+  status?: CompanyStatus;
+}): { provider: string; label: string; tone: ValidityTone; key: "manual" | "trialing" | "active" | "pending" | "blocked" | "canceled" } {
+  if (s.billingProvider !== "asaas") return { provider: "Manual", label: "Manual", tone: "neutral", key: "manual" };
+  if (s.billingStatus === "canceled") return { provider: "Asaas", label: "Asaas · cancelada", tone: "neutral", key: "canceled" };
+  if (s.accessExpired) return { provider: "Asaas", label: "Asaas · bloqueada", tone: "danger", key: "blocked" };
+  if (s.paymentPending || s.billingStatus === "overdue") return { provider: "Asaas", label: "Asaas · pagamento pendente", tone: "warning", key: "pending" };
+  if (s.billingStatus === "trialing") return { provider: "Asaas", label: "Asaas · em teste", tone: "warning", key: "trialing" };
+  return { provider: "Asaas", label: "Asaas · em dia", tone: "success", key: "active" };
+}
+
 export const PLAN_LABEL: Record<Plan, string> = { solo: "Solo", intermediario: "Intermediário", expert: "Expert" };
 export const PLAN_PRICE: Record<Plan, number> = { solo: 39, intermediario: 99, expert: 149 };
 export function planLabel(p: Plan | null | undefined): string {
@@ -146,7 +162,9 @@ export function validity(v: { status?: CompanyStatus; accessValidUntil: string |
   if (v.status === "suspended") return { label: "Suspensa", tone: "neutral", key: "suspended", daysLeft: null };
   if (!v.accessValidUntil) return { label: "Sem validade", tone: "neutral", key: "none", daysLeft: null };
   const days = daysBetween(todayISO(), v.accessValidUntil);
-  if (v.accessExpired || days < 0) return { label: "Vencido", tone: "danger", key: "expired", daysLeft: days };
+  if (v.accessExpired || (days < 0 && v.accessExpired === undefined)) return { label: "Vencido", tone: "danger", key: "expired", daysLeft: days };
+  // Asaas clinics keep access for a few days after the due date while the charge is open
+  if (days < 0) return { label: "Em tolerância", tone: "warning", key: "expiring", daysLeft: days };
   if (days <= 30) {
     const label = days === 0 ? "Vence hoje" : days === 1 ? "Vence amanhã" : `Vence em ${days} dias`;
     return { label, tone: "warning", key: "expiring", daysLeft: days };

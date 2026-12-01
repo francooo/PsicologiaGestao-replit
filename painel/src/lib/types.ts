@@ -1,6 +1,9 @@
 export type Plan = "solo" | "intermediario" | "expert";
 export type PaymentMethod = "pix" | "cartao" | "boleto" | "transferencia" | "dinheiro" | "outro";
 export type CompanyStatus = "active" | "suspended";
+/** null = billed by hand in this panel; "asaas" = self-service sign-up with automatic charges */
+export type BillingProvider = "asaas" | null;
+export type BillingStatus = "trialing" | "active" | "overdue" | "canceled" | null;
 
 export interface User {
   id: number;
@@ -11,7 +14,16 @@ export interface User {
 }
 
 export interface Overview {
-  companies: { total: number; active: number; expired: number; expiringSoon: number; suspended: number };
+  companies: {
+    total: number;
+    active: number;
+    expired: number;
+    expiringSoon: number;
+    suspended: number;
+    trialing?: number;
+    selfService?: number;
+    paymentPending?: number;
+  };
   revenue: { period: number; total: number; mrr: number };
   revenueByMonth: { month: string; amount: number }[];
   plans: { plan: Plan | null; count: number }[];
@@ -43,7 +55,13 @@ export interface Subscriber {
   monthsSubscribed: number | null;
   accessValidUntil: string | null;
   accessExpired: boolean;
+  paymentPending?: boolean;
   aiEnabled: boolean;
+  billingProvider?: BillingProvider;
+  billingStatus?: BillingStatus;
+  trialEndsAt?: string | null;
+  asaasCustomerId?: string | null;
+  asaasSubscriptionId?: string | null;
   totalPaid: number;
   paymentsCount: number;
   lastPaymentAt: string | null;

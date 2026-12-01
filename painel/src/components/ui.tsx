@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Inbox, Loader2, X } from "lucide-react";
-import { activity, planLabel, validity, type Validity } from "../lib/format";
+import { activity, billingInfo, planLabel, validity, type Validity } from "../lib/format";
 import type { CompanyStatus, Plan } from "../lib/types";
 
 export function Badge({ tone, children, plain }: { tone: Validity["tone"] | "plan"; children: ReactNode; plain?: boolean }) {
@@ -15,6 +15,11 @@ export function ValidityBadge(props: { status?: CompanyStatus; accessValidUntil:
 export function ActivityBadge({ lastSeenAt }: { lastSeenAt: string | null | undefined }) {
   const a = activity(lastSeenAt);
   return <Badge tone={a.tone}>{a.label}</Badge>;
+}
+
+export function BillingBadge(props: Parameters<typeof billingInfo>[0]) {
+  const b = billingInfo(props);
+  return <Badge tone={b.tone} plain={b.key === "manual"}>{b.label}</Badge>;
 }
 
 export function PlanBadge({ plan }: { plan: Plan | null }) {

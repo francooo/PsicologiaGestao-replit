@@ -2,12 +2,13 @@ import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { ArrowDown, ArrowUp, ArrowUpDown, Search } from "lucide-react";
 import { PageHead } from "../components/Layout";
-import { ActivityBadge, Empty, ErrorBox, Loading, PlanBadge, ValidityBadge } from "../components/ui";
+import { ActivityBadge, BillingBadge, Empty, ErrorBox, Loading, PlanBadge, ValidityBadge } from "../components/ui";
 import { useSubscribers } from "../lib/queries";
-import { accessAgo, accessTime, activity, date, money, monthsAgoLabel, validity, type ActivityKey } from "../lib/format";
+import { accessAgo, accessTime, activity, billingInfo, date, money, monthsAgoLabel, validity, type ActivityKey } from "../lib/format";
 import type { Plan, Subscriber } from "../lib/types";
 
 type StatusFilter = "all" | "active" | "expiring" | "expired" | "suspended";
+type BillingFilter = "all" | "manual" | "asaas" | "trialing" | "pending" | "canceled";
 type SortKey = "name" | "validity" | "total" | "access";
 
 const STATUS: { key: StatusFilter; label: string }[] = [
@@ -36,6 +37,7 @@ export function SubscribersPage() {
   const [status, setStatus] = useState<StatusFilter>("all");
   const [plan, setPlan] = useState<"all" | Plan | "none">("all");
   const [usage, setUsage] = useState<"all" | ActivityKey>("all");
+  const [billing, setBilling] = useState<BillingFilter>("all");
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "name", dir: 1 });
 
   const rows = useMemo(() => {
@@ -44,6 +46,10 @@ export function SubscribersPage() {
       if (!matchesStatus(s, status)) return false;
       if (plan !== "all" && (plan === "none" ? s.plan !== null : s.plan !== plan)) return false;
       if (usage !== "all" && activity(s.lastAccessAt).key !== usage) return false;
+      if (billing !== "all") {
+        const b = billingInfo(s).key;
+        if (billing === "asaas" ? b === "manual" : billing === "pending" ? b !== "pending" && b !== "blocked" : b !== billing) return false;
+      }
       if (!term) return true;
       const hay = norm([s.name, s.cnpj ?? "", s.slug, ...s.admins.flatMap((a) => [a.fullName, a.email])].join(" "));
       return hay.includes(term) || (!!s.cnpj && s.cnpj.replace(/\D/g, "").includes(term.replace(/\D/g, "") || "§"));
@@ -61,7 +67,7 @@ export function SubscribersPage() {
       const vb = val(b);
       return (va < vb ? -1 : va > vb ? 1 : 0) * sort.dir;
     });
-  }, [q.data, search, status, plan, usage, sort]);
+  }, [q.data, search, status, plan, usage, billing, sort]);
 
   const counts = useMemo(() => {
     const c: Record<StatusFilter, number> = { all: 0, active: 0, expiring: 0, expired: 0, suspended: 0 };
@@ -111,6 +117,14 @@ export function SubscribersPage() {
           <option value="inactive">Inativas (mais de 30 dias)</option>
           <option value="none">Sem registro</option>
         </select>
+        <select className="select" style={{ width: 210 }} aria-label="Cobrança" value={billing} onChange={(e) => setBilling(e.target.value as BillingFilter)}>
+          <option value="all">Toda cobrança</option>
+          <option value="manual">Manual</option>
+          <option value="asaas">Asaas (cadastro pelo site)</option>
+          <option value="trialing">Asaas · em teste</option>
+          <option value="pending">Asaas · pendente ou bloqueada</option>
+          <option value="canceled">Asaas · cancelada</option>
+        </select>
       </div>
 
       {q.isError ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : null}
@@ -152,7 +166,13 @@ export function SubscribersPage() {
                           {s.admins.length ? s.admins.map((a) => <span key={a.id} title={`${a.fullName} <${a.email}>`}>{a.email}</span>) : <span className="muted">—</span>}
                         </div>
                       </td>
-                      <td data-label="Plano"><PlanBadge plan={s.plan} /></td>
+                      <td data-label="Plano">
+                        <div>
+                          <PlanBadge plan={s.plan} />
+                          <div className="cell-sub"><BillingBadge {...s} /></div>
+                          {s.billingStatus === "trialing" && s.trialEndsAt ? <div className="cell-sub nowrap">teste até {date(s.trialEndsAt)}</div> : null}
+                        </div>
+                      </td>
                       <td data-label="Valor/mês" className="num">{money(s.monthlyPrice)}</td>
                       <td data-label="Assinante desde">
                         <div>

@@ -5353,6 +5353,57 @@ import { Router as Router9 } from "express";
 import { z as z8 } from "zod";
 import { and as and10, asc, count, desc as desc4, eq as eq14, gte as gte3, inArray, isNull as isNull4, lte as lte3, ne as ne3, sql as sql7 } from "drizzle-orm";
 
+// server/services/asaas.ts
+var isAsaasConfigured = () => !!process.env.ASAAS_API_KEY && !!process.env.ASAAS_BASE_URL;
+var AsaasError = class extends Error {
+  constructor(message, status, details) {
+    super(message);
+    this.status = status;
+    this.details = details;
+    this.name = "AsaasError";
+  }
+};
+async function asaas(method, path3, body) {
+  if (!isAsaasConfigured()) throw new AsaasError("Cobran\xE7a online n\xE3o configurada (Asaas).", 503);
+  const res = await fetch(`${process.env.ASAAS_BASE_URL.replace(/\/$/, "")}${path3}`, {
+    method,
+    headers: {
+      access_token: process.env.ASAAS_API_KEY,
+      "Content-Type": "application/json",
+      "User-Agent": "ConsultaPsi"
+    },
+    body: body === void 0 ? void 0 : JSON.stringify(body)
+  });
+  const text3 = await res.text();
+  let json = void 0;
+  try {
+    json = text3 ? JSON.parse(text3) : void 0;
+  } catch {
+  }
+  if (!res.ok) {
+    const description = json?.errors?.map((e) => e.description).filter(Boolean).join(" ");
+    throw new AsaasError(description || `Asaas respondeu ${res.status}.`, res.status, json);
+  }
+  return json;
+}
+function createCustomer(input) {
+  return asaas("POST", "/customers", { ...input, notificationDisabled: false });
+}
+function createSubscription(input) {
+  return asaas("POST", "/subscriptions", { ...input, billingType: "UNDEFINED", cycle: "MONTHLY" });
+}
+function updateSubscriptionValue(id, value, description) {
+  return asaas("POST", `/subscriptions/${id}`, { value, description, updatePendingPayments: true });
+}
+function deleteSubscription(id) {
+  return asaas("DELETE", `/subscriptions/${id}`);
+}
+async function listCustomerPayments(customerId) {
+  const res = await asaas("GET", `/payments?customer=${encodeURIComponent(customerId)}&limit=36`);
+  return res.data.filter((p) => !p.deleted);
+}
+var methodFromBillingType = (t) => t === "PIX" ? "pix" : t === "BOLETO" ? "boleto" : t === "CREDIT_CARD" ? "cartao" : "outro";
+
 // server/lib/subscriptions.ts
 import { z as z7 } from "zod";
 import { eq as eq13 } from "drizzle-orm";
@@ -5445,14 +5496,23 @@ var companyColumns = {
   status: companies.status,
   accessValidUntil: companies.accessValidUntil,
   aiEnabled: companies.aiEnabled,
+  billingProvider: companies.billingProvider,
   createdAt: companies.createdAt
 };
-var withExpiry3 = (c) => ({ ...c, accessExpired: isAccessExpired(c.accessValidUntil) });
+var withExpiry3 = (c) => ({
+  ...c,
+  accessExpired: isAccessExpired(c.accessValidUntil, c.billingProvider === "asaas" ? PAYMENT_GRACE_DAYS : 0),
+  paymentPending: isPaymentPending(c.accessValidUntil, c.billingProvider)
+});
 var subscriptionColumns = {
   ...companyColumns,
   plan: companies.plan,
   monthlyPrice: companies.monthlyPrice,
-  subscriptionStartedAt: companies.subscriptionStartedAt
+  subscriptionStartedAt: companies.subscriptionStartedAt,
+  billingStatus: companies.billingStatus,
+  trialEndsAt: companies.trialEndsAt,
+  asaasCustomerId: companies.asaasCustomerId,
+  asaasSubscriptionId: companies.asaasSubscriptionId
 };
 var withSubscription = (c) => ({
   ...withExpiry3(c),
@@ -5534,6 +5594,20 @@ router9.patch("/companies/:id", async (req, res) => {
     ...monthlyPrice !== void 0 ? { monthlyPrice: monthlyPrice === null ? null : monthlyPrice.toFixed(2) } : {}
   };
   try {
+    const [current] = await db.select(subscriptionColumns).from(companies).where(eq14(companies.id, id));
+    if (!current) return res.status(404).json({ message: "Empresa n\xE3o encontrada." });
+    const newPrice = values.monthlyPrice;
+    if (current.billingProvider === "asaas" && current.asaasSubscriptionId && newPrice != null && Number(newPrice) !== Number(current.monthlyPrice)) {
+      const planKey = values.plan ?? current.plan;
+      const planName = isPlanKey(planKey) ? PLANS[planKey].name : "ConsultaPsi";
+      try {
+        await updateSubscriptionValue(current.asaasSubscriptionId, Number(newPrice), `ConsultaPsi \u2014 plano ${planName}`);
+      } catch (error) {
+        console.error("PATCH /api/platform/companies/:id (asaas):", error);
+        const detail = error instanceof AsaasError ? error.message : "sem resposta";
+        return res.status(502).json({ message: `O Asaas n\xE3o aceitou o novo valor (${detail}). Nada foi alterado.` });
+      }
+    }
     const updated = await db.transaction(async (tx) => {
       const [before] = await tx.select(subscriptionColumns).from(companies).where(eq14(companies.id, id)).for("update");
       if (!before) return void 0;
@@ -5803,7 +5877,10 @@ router9.get("/overview", async (req, res) => {
         active: active.length,
         expired: list.filter((c) => c.status === "active" && c.accessExpired).length,
         expiringSoon: active.filter(withinMonth).length,
-        suspended: list.filter((c) => c.status === "suspended").length
+        suspended: list.filter((c) => c.status === "suspended").length,
+        trialing: notSuspended.filter((c) => c.billingStatus === "trialing").length,
+        selfService: notSuspended.filter((c) => c.billingProvider === "asaas").length,
+        paymentPending: notSuspended.filter((c) => c.paymentPending).length
       },
       revenue: { period: Number(sums?.period ?? 0), total: Number(sums?.total ?? 0), mrr: mrrCents / 100 },
       revenueByMonth: months.map((month) => ({ month, amount: Number(byMonth.find((m) => m.month === month)?.amount ?? 0) })),
@@ -7533,57 +7610,6 @@ var health_receipts_default = router13;
 import { Router as Router14 } from "express";
 import { timingSafeEqual as timingSafeEqual4 } from "crypto";
 import { and as and17, eq as eq24, or as or4 } from "drizzle-orm";
-
-// server/services/asaas.ts
-var isAsaasConfigured = () => !!process.env.ASAAS_API_KEY && !!process.env.ASAAS_BASE_URL;
-var AsaasError = class extends Error {
-  constructor(message, status, details) {
-    super(message);
-    this.status = status;
-    this.details = details;
-    this.name = "AsaasError";
-  }
-};
-async function asaas(method, path3, body) {
-  if (!isAsaasConfigured()) throw new AsaasError("Cobran\xE7a online n\xE3o configurada (Asaas).", 503);
-  const res = await fetch(`${process.env.ASAAS_BASE_URL.replace(/\/$/, "")}${path3}`, {
-    method,
-    headers: {
-      access_token: process.env.ASAAS_API_KEY,
-      "Content-Type": "application/json",
-      "User-Agent": "ConsultaPsi"
-    },
-    body: body === void 0 ? void 0 : JSON.stringify(body)
-  });
-  const text3 = await res.text();
-  let json = void 0;
-  try {
-    json = text3 ? JSON.parse(text3) : void 0;
-  } catch {
-  }
-  if (!res.ok) {
-    const description = json?.errors?.map((e) => e.description).filter(Boolean).join(" ");
-    throw new AsaasError(description || `Asaas respondeu ${res.status}.`, res.status, json);
-  }
-  return json;
-}
-function createCustomer(input) {
-  return asaas("POST", "/customers", { ...input, notificationDisabled: false });
-}
-function createSubscription(input) {
-  return asaas("POST", "/subscriptions", { ...input, billingType: "UNDEFINED", cycle: "MONTHLY" });
-}
-function updateSubscriptionValue(id, value, description) {
-  return asaas("POST", `/subscriptions/${id}`, { value, description, updatePendingPayments: true });
-}
-function deleteSubscription(id) {
-  return asaas("DELETE", `/subscriptions/${id}`);
-}
-async function listCustomerPayments(customerId) {
-  const res = await asaas("GET", `/payments?customer=${encodeURIComponent(customerId)}&limit=36`);
-  return res.data.filter((p) => !p.deleted);
-}
-var methodFromBillingType = (t) => t === "PIX" ? "pix" : t === "BOLETO" ? "boleto" : t === "CREDIT_CARD" ? "cartao" : "outro";
 
 // server/lib/billing.ts
 import { and as and16, eq as eq23, isNull as isNull6, ne as ne5, or as or3 } from "drizzle-orm";

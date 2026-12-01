@@ -96,7 +96,17 @@ export function OverviewPage() {
       {d ? (
         <>
           <div className="grid grid--kpi">
-            <Kpi icon={<Building2 />} label="Clínicas ativas" value={d.companies.active} note={`de ${d.companies.total} cadastradas`} />
+            <Kpi
+              icon={<Building2 />}
+              label="Clínicas ativas"
+              value={d.companies.active}
+              note={
+                `de ${d.companies.total} cadastradas` +
+                (d.companies.selfService ? ` · ${d.companies.selfService} pelo site (Asaas)` : "") +
+                (d.companies.trialing ? ` · ${d.companies.trialing} em teste` : "") +
+                (d.companies.paymentPending ? ` · ${d.companies.paymentPending} com pagamento pendente` : "")
+              }
+            />
             <Kpi icon={<Wallet />} label="Receita no período" value={money(d.revenue.period)} note={periodText(period)} />
             <Kpi icon={<TrendingUp />} label="Receita total" value={money(d.revenue.total)} note="Desde o primeiro pagamento" />
             <Kpi icon={<Repeat />} label="Receita mensal recorrente" value={money(d.revenue.mrr)} note="Soma dos valores mensais das clínicas ativas" />

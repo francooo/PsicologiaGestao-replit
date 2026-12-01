@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Clock, Download, Loader2, Mail, Plus, Sparkles, Trash2 } from "lucide-react";
 import { PageHead } from "../components/Layout";
-import { ActivityBadge, Badge, ConfirmDialog, Dialog, Empty, ErrorBox, Kpi, Loading, PlanBadge, ValidityBadge, useToast } from "../components/ui";
+import { ActivityBadge, Badge, BillingBadge, ConfirmDialog, Dialog, Empty, ErrorBox, Kpi, Loading, PlanBadge, ValidityBadge, useToast } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { useSubscription } from "../lib/queries";
 import {
@@ -14,6 +14,7 @@ import {
   date,
   dateTime,
   eventText,
+  billingInfo,
   extendValidity,
   METHOD_LABEL,
   methodLabel,
@@ -38,6 +39,35 @@ function useInvalidateAll() {
 }
 
 type FieldErrors = Record<string, string>;
+
+/* ---------- Cobrança pelo Asaas (clínicas do cadastro pelo site) ---------- */
+function AsaasBox({ company: c }: { company: Subscriber }) {
+  const b = billingInfo(c);
+  const situation =
+    b.key === "trialing"
+      ? `Em teste grátis até ${date(c.trialEndsAt ?? c.accessValidUntil)}. A primeira mensalidade vence nesse dia.`
+      : b.key === "pending"
+        ? `Mensalidade vencida em ${date(c.accessValidUntil)}, dentro dos dias de tolerância. A clínica ainda usa o sistema.`
+        : b.key === "blocked"
+          ? `Acesso bloqueado: a mensalidade venceu em ${date(c.accessValidUntil)} e não foi paga.`
+          : b.key === "canceled"
+            ? `Assinatura cancelada pela clínica. Sem novas cobranças; acesso até ${date(c.accessValidUntil)}.`
+            : `Em dia, pago até ${date(c.accessValidUntil)}.`;
+  return (
+    <div className={`alert alert--${b.tone === "danger" ? "danger" : b.tone === "warning" ? "warning" : "info"}`} style={{ marginBottom: 16, display: "block" }}>
+      <strong>Cobrança automática pelo Asaas.</strong> {situation}
+      <div className="small" style={{ marginTop: 6 }}>
+        Os pagamentos entram sozinhos nesta lista. Mudar o valor mensal aqui também muda a assinatura no Asaas (vale a partir da próxima
+        fatura). Plano e cancelamento a clínica gerencia em Configurações → Assinatura.
+      </div>
+      <div className="small" style={{ marginTop: 6 }}>
+        {c.asaasCustomerId ? <>Cliente no Asaas: <code>{c.asaasCustomerId}</code></> : "Cliente ainda não criado no Asaas"}
+        {" · "}
+        {c.asaasSubscriptionId ? <>Assinatura: <code>{c.asaasSubscriptionId}</code></> : "sem assinatura ativa"}
+      </div>
+    </div>
+  );
+}
 
 /* ---------- Assinatura form ---------- */
 function SubscriptionCard({ company }: { company: Subscriber }) {
@@ -123,6 +153,7 @@ function SubscriptionCard({ company }: { company: Subscriber }) {
         <h2 className="card__title">Assinatura</h2>
         <ValidityBadge status={company.status} accessValidUntil={company.accessValidUntil} accessExpired={company.accessExpired} />
       </div>
+      {company.billingProvider === "asaas" ? <AsaasBox company={company} /> : null}
       <form onSubmit={onSave} noValidate>
         <div className="form-grid">
           <div className="field">
@@ -585,6 +616,7 @@ export function ClinicPage({ id }: { id: number }) {
             <div className="head-badges">
               <ValidityBadge status={c.status} accessValidUntil={c.accessValidUntil} accessExpired={c.accessExpired} />
               <PlanBadge plan={c.plan} />
+              <BillingBadge {...c} />
               {c.aiEnabled ? (
                 <span className="badge badge--plan"><Sparkles size={13} aria-hidden="true" />IA liberada</span>
               ) : (

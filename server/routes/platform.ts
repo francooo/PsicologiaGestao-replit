@@ -13,6 +13,8 @@ import {
 } from "@shared/schema";
 import { and, asc, count, desc, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import { requirePlatformAdmin } from "../middleware/auth-guards";
+import { AsaasError, updateSubscriptionValue } from "../services/asaas";
+import { PLANS, isPlanKey } from "@shared/plans";
 import { storage } from "../storage";
 import {
   addCompanyAdmin,
@@ -20,7 +22,9 @@ import {
   companyNameSchema as nameSchema,
   ensurePsychologistProfileFor,
   isAccessExpired,
+  isPaymentPending,
   isPlatformAdmin,
+  PAYMENT_GRACE_DAYS,
   todaySaoPaulo,
   uniqueSlug,
   upsertMembership,
@@ -53,9 +57,15 @@ const companyColumns = {
   status: companies.status,
   accessValidUntil: companies.accessValidUntil,
   aiEnabled: companies.aiEnabled,
+  billingProvider: companies.billingProvider,
   createdAt: companies.createdAt,
 };
-const withExpiry = <T extends { accessValidUntil: string | null }>(c: T) => ({ ...c, accessExpired: isAccessExpired(c.accessValidUntil) });
+// Self-service (Asaas) clinics get PAYMENT_GRACE_DAYS to pay before access is blocked
+const withExpiry = <T extends { accessValidUntil: string | null; billingProvider: string | null }>(c: T) => ({
+  ...c,
+  accessExpired: isAccessExpired(c.accessValidUntil, c.billingProvider === "asaas" ? PAYMENT_GRACE_DAYS : 0),
+  paymentPending: isPaymentPending(c.accessValidUntil, c.billingProvider),
+});
 
 // Company plus its subscription fields (monthlyPrice as a number)
 const subscriptionColumns = {
@@ -63,8 +73,12 @@ const subscriptionColumns = {
   plan: companies.plan,
   monthlyPrice: companies.monthlyPrice,
   subscriptionStartedAt: companies.subscriptionStartedAt,
+  billingStatus: companies.billingStatus,
+  trialEndsAt: companies.trialEndsAt,
+  asaasCustomerId: companies.asaasCustomerId,
+  asaasSubscriptionId: companies.asaasSubscriptionId,
 };
-const withSubscription = <T extends { accessValidUntil: string | null; monthlyPrice: string | null }>(c: T) => ({
+const withSubscription = <T extends { accessValidUntil: string | null; billingProvider: string | null; monthlyPrice: string | null }>(c: T) => ({
   ...withExpiry(c),
   monthlyPrice: toNumber(c.monthlyPrice),
 });
@@ -181,6 +195,22 @@ router.patch("/companies/:id", async (req, res) => {
   };
 
   try {
+    // Self-service clinic: a new price must reach its Asaas subscription first (next invoices)
+    const [current] = await db.select(subscriptionColumns).from(companies).where(eq(companies.id, id));
+    if (!current) return res.status(404).json({ message: "Empresa não encontrada." });
+    const newPrice = values.monthlyPrice;
+    if (current.billingProvider === "asaas" && current.asaasSubscriptionId && newPrice != null && Number(newPrice) !== Number(current.monthlyPrice)) {
+      const planKey = values.plan ?? current.plan;
+      const planName = isPlanKey(planKey) ? PLANS[planKey].name : "ConsultaPsi";
+      try {
+        await updateSubscriptionValue(current.asaasSubscriptionId, Number(newPrice), `ConsultaPsi — plano ${planName}`);
+      } catch (error) {
+        console.error("PATCH /api/platform/companies/:id (asaas):", error);
+        const detail = error instanceof AsaasError ? error.message : "sem resposta";
+        return res.status(502).json({ message: `O Asaas não aceitou o novo valor (${detail}). Nada foi alterado.` });
+      }
+    }
+
     const updated = await db.transaction(async (tx) => {
       const [before] = await tx.select(subscriptionColumns).from(companies).where(eq(companies.id, id)).for("update");
       if (!before) return undefined;
@@ -542,6 +572,9 @@ router.get("/overview", async (req, res) => {
         expired: list.filter((c) => c.status === "active" && c.accessExpired).length,
         expiringSoon: active.filter(withinMonth).length,
         suspended: list.filter((c) => c.status === "suspended").length,
+        trialing: notSuspended.filter((c) => c.billingStatus === "trialing").length,
+        selfService: notSuspended.filter((c) => c.billingProvider === "asaas").length,
+        paymentPending: notSuspended.filter((c) => c.paymentPending).length,
       },
       revenue: { period: Number(sums?.period ?? 0), total: Number(sums?.total ?? 0), mrr: mrrCents / 100 },
       revenueByMonth: months.map((month) => ({ month, amount: Number(byMonth.find((m) => m.month === month)?.amount ?? 0) })),
