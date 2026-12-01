@@ -331,6 +331,7 @@ main > section.closing-cta.closing-cta:not(.hero) { min-height: 0; padding: clam
 }
 .closing-cta__box h2 { margin: 0 0 8px; max-width: 22ch; }
 .closing-cta__box .t-lead { margin: 0; }
+.pricing__note { margin-top: 20px; text-align: center; }
 @media (max-width: 639px) { .closing-cta__box .btn { width: 100%; justify-content: center; } }
 
 /* Footer */
@@ -433,7 +434,7 @@ html:not([data-motion="off"]) .site-footer.footer ul a:is(:hover, :focus-visible
     </nav>
     <div class="nav__actions">
       <a class="nav__link" href="https://gestaoparaclinicas.vercel.app/auth">Entrar</a>
-      <a class="btn btn--primary" href="https://wa.me/5551981220279?text=Ol%C3%A1!%20Quero%20conhecer%20o%20ConsultaPsi." target="_blank" rel="noopener">Falar no WhatsApp</a>
+      <a class="btn btn--primary" href="#pricing">Começar 7 dias grátis</a>
     </div>
     <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
       <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -447,8 +448,8 @@ html:not([data-motion="off"]) .site-footer.footer ul a:is(:hover, :focus-visible
       <div class="hero__text span-6">
         <h1 id="hero-h">Gestão de clínicas e consultórios de psicologia</h1>
         <p class="hero__lead">Agenda, prontuário, salas e financeiro no mesmo sistema, direto no navegador. Funciona no computador, no tablet e no celular, sem instalar nada.</p>
-        <div class="btn-row"><a class="btn btn--primary" href="https://wa.me/5551981220279?text=Ol%C3%A1!%20Quero%20conhecer%20o%20ConsultaPsi." target="_blank" rel="noopener">Falar no WhatsApp<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="#pricing">Ver planos</a></div>
-        <p class="hero__proof">Planos a partir de R$ 39 por mês.</p>
+        <div class="btn-row"><a class="btn btn--primary" href="#pricing">Começar 7 dias grátis<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="https://wa.me/5551981220279?text=Ol%C3%A1!%20Quero%20conhecer%20o%20ConsultaPsi." target="_blank" rel="noopener">Falar no WhatsApp</a></div>
+        <p class="hero__proof">Planos a partir de R$ 39 por mês. 7 dias grátis, sem cartão de crédito.</p>
       </div>
       <div class="hero__art span-6 start-7" data-fx="grain-gradient" data-fx-seed="11" data-fx-palette='{"bg":"#dfe8e0","surface":"#eef3ee","ink":"#2d3a2e","muted":"#4f5f51","accent":"#9ab8a0"}' data-fx-params='{"speed":0,"grainMotion":0,"calm":0.3,"calmX":0.35,"calmY":0.3,"tint":0.55,"contrast":0.45}' role="img" aria-label="A agenda de hoje no ConsultaPsi: consultas confirmadas e aguardando, uma consulta online e um horário livre para agendar">
         <div class="ly-piece ly-piece--main cp cp-win" aria-hidden="true">
@@ -804,24 +805,25 @@ html:not([data-motion="off"]) .site-footer.footer ul a:is(:hover, :focus-visible
           <h3>Solo</h3>
           <p>Para quem atende sozinha, 1 psicóloga.</p>
           <p class="price"><span class="t-stat">R$ 39</span><span class="muted">/ mês</span></p>
-          <a class="btn btn--secondary" href="https://wa.me/5551981220279?text=Ol%C3%A1!%20Quero%20contratar%20o%20plano%20Solo%20do%20ConsultaPsi." target="_blank" rel="noopener">Quero o plano Solo</a>
+          <a class="btn btn--secondary" href="https://gestaoparaclinicas.vercel.app/assinar?plano=solo" data-plan="solo">Começar 7 dias grátis no Solo</a>
           <ul class="checks"><li>Agenda presencial e online</li><li>Pacientes e prontuário completo</li><li>Lembretes pelo WhatsApp</li><li>Google Agenda e Google Meet</li><li>Formulários de acompanhamento</li><li>Financeiro: receitas e despesas</li></ul>
         </article>
         <article class="card card--plan span-4 is-featured">
           <h3>Intermediário <span class="badge">Para equipes</span></h3>
           <p>Até 5 profissionais. Tudo do Solo e mais:</p>
           <p class="price"><span class="t-stat">R$ 99</span><span class="muted">/ mês</span></p>
-          <a class="btn btn--secondary" href="https://wa.me/5551981220279?text=Ol%C3%A1!%20Quero%20contratar%20o%20plano%20Intermedi%C3%A1rio%20do%20ConsultaPsi." target="_blank" rel="noopener">Quero o plano Intermediário</a>
+          <a class="btn btn--primary" href="https://gestaoparaclinicas.vercel.app/assinar?plano=intermediario" data-plan="intermediario">Começar 7 dias grátis no Intermediário</a>
           <ul class="checks"><li>Recepção e equipe com papéis</li><li>Salas e reservas sem conflito de horário</li><li>Link de agendamento para o paciente</li><li>Fluxo de caixa com exportação</li><li>Notas fiscais e gestão de notas</li><li>Repasses e comissões</li></ul>
         </article>
         <article class="card card--plan span-4">
           <h3>Expert</h3>
           <p>Para equipes maiores. Tudo do Intermediário e mais:</p>
           <p class="price"><span class="t-stat">R$ 149</span><span class="muted">/ mês</span></p>
-          <a class="btn btn--secondary" href="https://wa.me/5551981220279?text=Ol%C3%A1!%20Quero%20contratar%20o%20plano%20Expert%20do%20ConsultaPsi." target="_blank" rel="noopener">Quero o plano Expert</a>
+          <a class="btn btn--secondary" href="https://gestaoparaclinicas.vercel.app/assinar?plano=expert" data-plan="expert">Começar 7 dias grátis no Expert</a>
           <ul class="checks"><li>Assistente de IA por texto e voz</li><li>Resumo de documentos com IA</li><li>Leitura de notas fiscais com IA</li><li>Suporte prioritário</li></ul>
         </article>
       </div>
+      <p class="t-small muted pricing__note">7 dias grátis, sem cartão de crédito. Depois, a mensalidade é paga pelo Asaas, por Pix, boleto ou cartão. Cancele quando quiser. Dúvidas? <a class="link" href="https://wa.me/5551981220279?text=Ol%C3%A1!%20Quero%20conhecer%20o%20ConsultaPsi." target="_blank" rel="noopener">Fale com a gente no WhatsApp</a>.</p>
     </div>
   </section>
 
@@ -870,7 +872,7 @@ html:not([data-motion="off"]) .site-footer.footer ul a:is(:hover, :focus-visible
           <div class="faq__item"><h3>Os lembretes são enviados sozinhos?</h3><p>A mensagem vem pronta com os dados da consulta. Você confere e envia pelo WhatsApp em um toque.</p></div>
           <div class="faq__item"><h3>Integra com o Google Agenda?</h3><p>Sim. Cada psicóloga conecta a própria agenda, e as consultas e reservas aparecem lá.</p></div>
           <div class="faq__item"><h3>Posso ter mais de uma clínica?</h3><p>Sim, na mesma conta, com os dados de cada clínica separados.</p></div>
-          <div class="faq__item"><h3>Como contrato o ConsultaPsi?</h3><p>Fale com a gente pelo WhatsApp. A clínica é criada e você recebe o convite de acesso por e-mail.</p></div>
+          <div class="faq__item"><h3>Como contrato o ConsultaPsi?</h3><p>Escolha o plano e faça o cadastro em um minuto. A clínica fica pronta na hora, com 7 dias grátis. Você pode pagar a primeira mensalidade logo depois do cadastro ou no fim do teste, por Pix, boleto ou cartão.</p></div>
         </div>
       </div>
     </div>
@@ -879,10 +881,10 @@ html:not([data-motion="off"]) .site-footer.footer ul a:is(:hover, :focus-visible
   <div class="wrap">
     <div class="closing-cta__box">
       <div>
-        <h2 id="close-h">Conheça o ConsultaPsi pelo WhatsApp</h2>
-        <p class="t-lead">Você escolhe o plano e recebe o convite de acesso por e-mail.</p>
+        <h2 id="close-h">Comece hoje com 7 dias grátis</h2>
+        <p class="t-lead">Escolha o plano, crie a clínica em um minuto e use sem cartão. Prefere conversar antes? <a class="link" href="https://wa.me/5551981220279?text=Ol%C3%A1!%20Quero%20conhecer%20o%20ConsultaPsi." target="_blank" rel="noopener">Fale no WhatsApp</a>.</p>
       </div>
-      <a class="btn btn--primary" href="https://wa.me/5551981220279?text=Ol%C3%A1!%20Quero%20conhecer%20o%20ConsultaPsi." target="_blank" rel="noopener">Falar no WhatsApp<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+      <a class="btn btn--primary" href="#pricing">Escolher o plano<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
     </div>
   </div>
 </section>

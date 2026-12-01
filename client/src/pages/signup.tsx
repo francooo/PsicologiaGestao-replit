@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation, useSearch } from "wouter";
-import { Building2, Check, IdCard, Loader2, Lock, Mail, Phone, User } from "lucide-react";
+import { Building2, Check, CheckCircle2, ExternalLink, IdCard, Loader2, Lock, Mail, Phone, User } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { AuthBackground } from "@/components/auth/auth-background";
@@ -16,6 +16,11 @@ const inputClass =
   "h-12 w-full rounded-lg border border-[#E3E1DE] bg-white pl-11 pr-4 text-[15px] text-[#1F3347] placeholder:text-[#8A8F96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E729B]";
 
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+
+/** After sign-up: the trial is on; the first invoice can already be paid in Asaas. */
+type Done = { trialEndsAt: string | null; invoiceUrl: string | null; invoiceValue: number | null };
+
+const day = (iso: string) => iso.split("-").reverse().join("/");
 
 type Field = "fullName" | "email" | "password" | "clinicName" | "document" | "phone" | "acceptTerms";
 
@@ -69,6 +74,7 @@ export default function SignupPage() {
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [formError, setFormError] = useState<ReactNode>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [done, setDone] = useState<Done | null>(null);
 
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -118,7 +124,19 @@ export default function SignupPage() {
       });
       const data = await res.json();
       queryClient.setQueryData(["/api/user"], data.user);
-      navigate("/");
+      // First invoice (due on the last trial day) for those who want to pay right away
+      let next: Done = { trialEndsAt: null, invoiceUrl: null, invoiceValue: null };
+      try {
+        const billing = await (await apiRequest("GET", "/api/billing")).json();
+        next = {
+          trialEndsAt: billing.accessValidUntil ?? null,
+          invoiceUrl: billing.openInvoice?.invoiceUrl ?? null,
+          invoiceValue: billing.openInvoice?.value ?? null,
+        };
+      } catch {
+        // The invoice also arrives by e-mail and stays in Configurações → Assinatura
+      }
+      setDone(next);
     } catch (error) {
       const err = error instanceof ApiError ? error : undefined;
       const message = err?.message ?? "Não foi possível concluir o cadastro. Tente novamente.";
@@ -151,6 +169,57 @@ export default function SignupPage() {
     );
   }
 
+  if (done) {
+    return (
+      <main className="relative min-h-screen overflow-hidden bg-[#FAF6F1] font-sans antialiased">
+        <AuthBackground />
+        <div className="relative z-10 mx-auto w-full max-w-lg px-4 py-12 sm:py-20">
+          <BrandLogo size="sm" />
+          <section className="mt-8 rounded-2xl bg-white px-6 py-8 shadow-[0_10px_40px_-12px_rgba(31,51,71,0.12)] sm:px-8">
+            <CheckCircle2 className="h-10 w-10 text-[#5E7A55]" aria-hidden="true" />
+            <h1 className="mt-4 text-[26px] font-semibold leading-tight text-[#1F3347]">Sua clínica está pronta</h1>
+            <p className="mt-2 text-base text-[#6B7178]">
+              Plano {selected.name}, com teste grátis{done.trialEndsAt ? ` até ${day(done.trialEndsAt)}` : ` de ${TRIAL_DAYS} dias`}. Use à vontade:
+              você só paga depois.
+            </p>
+
+            {done.invoiceUrl && (
+              <div className="mt-6 rounded-xl border border-[#E3E1DE] bg-[#FAF8F5] p-4">
+                <p className="text-sm font-medium text-[#1F3347]">Quer deixar a assinatura paga agora?</p>
+                <p className="mt-1 text-sm text-[#6B7178]">
+                  Pague a primeira mensalidade{done.invoiceValue ? ` de ${brl(done.invoiceValue)}` : ""} por Pix, boleto ou cartão no Asaas.
+                  Os dias de teste continuam valendo: o mês pago começa depois deles.
+                </p>
+                <a
+                  href={done.invoiceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-[#2E729B] bg-white text-base font-medium transition-colors hover:bg-[#F3F7FA]"
+                  style={{ color: BRAND_BLUE }}
+                >
+                  Pagar agora no Asaas
+                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                </a>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => navigate("/")}
+              className="mt-6 flex h-12 w-full items-center justify-center rounded-lg text-base font-medium text-white shadow-sm transition-colors hover:opacity-95"
+              style={{ backgroundColor: BRAND_BLUE }}
+            >
+              Começar a usar
+            </button>
+            <p className="mt-3 text-center text-xs text-[#6B7178]">
+              {done.invoiceUrl ? "Se preferir pagar depois, o link" : "O link de pagamento"} chega por e-mail e fica em Configurações → Assinatura.
+            </p>
+          </section>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="relative min-h-screen overflow-hidden bg-[#FAF6F1] font-sans antialiased">
       <AuthBackground />
@@ -172,8 +241,8 @@ export default function SignupPage() {
           <section>
             <h1 className="text-[28px] font-semibold leading-tight text-[#1F3347] sm:text-[34px]">Comece {TRIAL_DAYS} dias grátis</h1>
             <p className="mt-2 text-base text-[#6B7178]">
-              Sem cartão de crédito. No fim do teste, a primeira mensalidade chega por e-mail para pagar por Pix, boleto ou cartão.
-              Cancele quando quiser.
+              Sem cartão de crédito. Depois do cadastro, você pode pagar a primeira mensalidade no Asaas (Pix, boleto ou cartão) ou
+              deixar para o fim do teste. Cancele quando quiser.
             </p>
 
             <fieldset className="mt-6">
