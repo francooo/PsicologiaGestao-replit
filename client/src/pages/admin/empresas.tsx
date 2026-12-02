@@ -161,30 +161,33 @@ export default function AdminEmpresas() {
                         </div>
                         <PlanBadges company={c} />
 
-                        <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
-                          <Stat label="Membros" value={c.membersCount} />
-                          <Stat label="Admins" value={c.adminsCount} />
-                          <Stat label="Convites" value={c.pendingInvitesCount} />
-                        </dl>
-                        {c.adminsCount === 0 && c.pendingInvitesCount === 0 && (
-                          <InfoBanner variant="warning" className="mt-3">Sem administrador: convide alguém em Detalhes.</InfoBanner>
-                        )}
+                        {/* Stats and actions sit at the bottom, so they line up across cards of the same row */}
+                        <div className="mt-auto pt-4">
+                          <dl className="grid grid-cols-3 gap-2 text-center">
+                            <Stat label="Membros" value={c.membersCount} />
+                            <Stat label="Admins" value={c.adminsCount} />
+                            <Stat label="Convites" value={c.pendingInvitesCount} />
+                          </dl>
+                          {c.adminsCount === 0 && c.pendingInvitesCount === 0 && (
+                            <InfoBanner variant="warning" className="mt-3">Sem administrador: convide alguém em Detalhes.</InfoBanner>
+                          )}
 
-                        <div className="mt-4 flex gap-2">
-                          <button type="button" className={cn(cpButton.secondary, "flex-1 px-3")} onClick={() => setOpenId(c.id)}>
-                            <Pencil className="h-4 w-4" />
-                            Detalhes
-                          </button>
-                          <button
-                            type="button"
-                            className={cn(cpButton.primary, "flex-1 px-3")}
-                            onClick={() => enter(c)}
-                            disabled={c.status === "suspended" || switchCompanyMutation.isPending}
-                            title={c.status === "suspended" ? "Reative a empresa para entrar" : undefined}
-                          >
-                            {entering ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
-                            {isActive ? "Abrir" : "Entrar"}
-                          </button>
+                          <div className="mt-4 flex gap-2">
+                            <button type="button" className={cn(cpButton.secondary, "flex-1 px-3")} onClick={() => setOpenId(c.id)}>
+                              <Pencil className="h-4 w-4" />
+                              Detalhes
+                            </button>
+                            <button
+                              type="button"
+                              className={cn(cpButton.primary, "flex-1 px-3")}
+                              onClick={() => enter(c)}
+                              disabled={c.status === "suspended" || switchCompanyMutation.isPending}
+                              title={c.status === "suspended" ? "Reative a empresa para entrar" : undefined}
+                            >
+                              {entering ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
+                              {isActive ? "Abrir" : "Entrar"}
+                            </button>
+                          </div>
                         </div>
                       </li>
                     );
