@@ -27,6 +27,7 @@ import whatsappRouter from "./routes/whatsapp";
 import twilioRouter from "./routes/twilio";
 import healthReceiptsRouter from "./routes/health-receipts";
 import asaasRouter from "./routes/asaas";
+import asaasStatusRouter from "./routes/asaas-status";
 import signupRouter from "./routes/signup";
 import billingRouter from "./routes/billing";
 import { BookingError, createRoomBookingChecked } from "./lib/room-bookings";
@@ -82,6 +83,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     { method: "POST", path: /^\/api\/twilio\/status$/ }, // Twilio callback, guarded by its signature
     { method: "POST", path: /^\/api\/asaas\/webhook$/ }, // Asaas billing events, guarded by its token
     { path: /^\/api\/cron\/asaas-sync$/ }, // daily retry of Asaas subscriptions, guarded by CRON_SECRET
+    { method: "GET", path: /^\/api\/cron\/asaas-status$/ }, // read-only Asaas diagnosis, guarded by CRON_SECRET
     { method: "POST", path: /^\/api\/signup$/ }, // self-service sign-up (visitor or account without a clinic)
   ]));
 
@@ -1738,6 +1740,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api", twilioRouter);
   // Self-service subscriptions: Asaas payment/subscription events, no session
   app.use("/api", asaasRouter);
+  app.use("/api", asaasStatusRouter); // read-only Asaas diagnosis, CRON_SECRET
   app.use("/api", signupRouter);
   app.use("/api", billingRouter);
   // Receita Saúde assistant: completed sessions with the receipt data, marked as issued

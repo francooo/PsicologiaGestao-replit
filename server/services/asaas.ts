@@ -129,6 +129,39 @@ export function getPayment(id: string) {
   return asaas<AsaasPayment>("GET", `/payments/${id}`);
 }
 
+export interface AsaasWebhookConfig {
+  id?: string;
+  name?: string;
+  url: string;
+  enabled: boolean;
+  interrupted: boolean;
+  apiVersion?: number;
+  sendType?: string;
+  events?: string[];
+}
+
+/** Webhooks registered in the account (newer multi-webhook route, then the legacy single one). Never returns the token. */
+export async function listWebhooks(): Promise<AsaasWebhookConfig[]> {
+  const pick = (w: any): AsaasWebhookConfig => ({
+    id: w.id,
+    name: w.name,
+    url: w.url,
+    enabled: !!w.enabled,
+    interrupted: !!w.interrupted,
+    apiVersion: w.apiVersion,
+    sendType: w.sendType,
+    events: w.events,
+  });
+  try {
+    const res = await asaas<{ data?: any[] }>("GET", "/webhooks");
+    return (res?.data ?? []).map(pick);
+  } catch (error) {
+    if (!(error instanceof AsaasError && error.status === 404)) throw error;
+    const legacy = await asaas<any>("GET", "/webhook");
+    return legacy?.url ? [pick(legacy)] : [];
+  }
+}
+
 /** Which Asaas the server talks to, from ASAAS_BASE_URL (never the key). */
 export function asaasEnvironment(): "production" | "sandbox" | "unknown" | null {
   const url = process.env.ASAAS_BASE_URL;
