@@ -1,12 +1,13 @@
 import { Router, type Request, type Response, type NextFunction } from "express";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
-import { companies, companyMemberships } from "@shared/schema";
-import { FEATURES, PLANS, PLAN_KEYS, isPlanKey, type PlanKey } from "@shared/plans";
+import { companies } from "@shared/schema";
+import { PLANS, PLAN_KEYS, isPlanKey } from "@shared/plans";
 import { AsaasError, deleteSubscription, listCustomerPayments, updateSubscriptionValue, type AsaasPayment } from "../services/asaas";
 import { countProfessionals, isAccessExpired, isPaymentPending, PAYMENT_GRACE_DAYS, todaySaoPaulo } from "../lib/companies";
-import { ensureAsaasSubscription } from "../lib/billing";
+import { activateAsaasBilling, activationSchema, downgradeBlocker, ensureAsaasSubscription } from "../lib/billing";
+import { isAsaasConfigured } from "../services/asaas";
 import { recordSubscriptionEvent } from "../lib/subscriptions";
 
 // Mounted at /api — Configurações → Assinatura (admin of the active clinic). Self-service clinics
@@ -72,6 +73,9 @@ router.get("/billing", async (req, res) => {
       paymentPending: isPaymentPending(company.accessValidUntil, company.billingProvider),
       graceDays: grace,
       subscriptionReady: !!company.asaasSubscriptionId,
+      // A clinic billed by hand can switch to the automatic (Asaas) subscription
+      canActivate: !selfService && isAsaasConfigured(),
+      billingDocument: company.billingDocument,
       professionals: await countProfessionals(company.id),
       openInvoice,
       invoicesError,
@@ -100,26 +104,20 @@ router.get("/billing/payments", async (req, res) => {
   }
 });
 
-/** What stops the clinic from moving to `plan` (people beyond its limits), or null. */
-async function downgradeBlocker(companyId: number, plan: PlanKey) {
-  const target = PLANS[plan];
-  if (target.maxProfessionals !== null) {
-    const count = await countProfessionals(companyId);
-    if (count > target.maxProfessionals) {
-      return `O plano ${target.name} permite ${target.maxProfessionals === 1 ? "1 profissional" : `até ${target.maxProfessionals} profissionais`}, e a clínica tem ${count}. Desative ${count - target.maxProfessionals} em Psicólogas antes de mudar.`;
-    }
+// POST /api/billing/activate { plan, document, phone? } — a clinic billed by hand starts paying
+// through Asaas (first charge on its last covered day); the plan's limits apply from now on
+router.post("/billing/activate", async (req, res) => {
+  const parsed = activationSchema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0].message, field: parsed.error.issues[0].path[0] });
+  try {
+    const result = await activateAsaasBilling(req.companyId!, parsed.data, req.user!.id);
+    if (!result.ok) return res.status(result.status).json({ message: result.message, code: result.code });
+    res.json(result);
+  } catch (error) {
+    console.error("POST /api/billing/activate:", error);
+    res.status(500).json({ message: "Erro ao ativar o pagamento automático." });
   }
-  if (!target.features.includes("team")) {
-    const reception = await db
-      .select({ id: companyMemberships.id })
-      .from(companyMemberships)
-      .where(and(eq(companyMemberships.companyId, companyId), eq(companyMemberships.role, "receptionist"), eq(companyMemberships.status, "active")));
-    if (reception.length) {
-      return `O plano ${target.name} não inclui ${FEATURES.team.toLowerCase()}. Remova o acesso de ${reception.length === 1 ? "1 recepcionista" : `${reception.length} recepcionistas`} em Permissões antes de mudar.`;
-    }
-  }
-  return null;
-}
+});
 
 const asaasMessage = (error: unknown) =>
   error instanceof AsaasError ? `O Asaas recusou a alteração: ${error.message}` : "Não foi possível falar com o Asaas agora. Tente de novo em instantes.";

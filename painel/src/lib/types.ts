@@ -72,6 +72,16 @@ export interface Subscriber {
   createdAt?: string;
 }
 
+export interface AsaasStatus {
+  environment: "production" | "sandbox" | "unknown" | null;
+  configured: boolean;
+  webhookTokenSet: boolean;
+  connected: boolean;
+  accountStatus: string | null;
+  error: string | null;
+  lastWebhook: { event: string; receivedAt: string } | null;
+}
+
 export interface Payment {
   id: number;
   amount: number;

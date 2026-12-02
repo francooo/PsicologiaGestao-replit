@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, CreditCard, ExternalLink, Loader2, Mail } from "lucide-react";
 import {
@@ -21,6 +21,7 @@ import { errorMessage } from "@/lib/api-error";
 import { SUPPORT_EMAIL, formatDay } from "@/lib/company-access";
 import { cn } from "@/lib/utils";
 import { PLANS, PLAN_KEYS, isPlanKey, type PlanKey } from "@shared/plans";
+import { formatCpfCnpj, formatPhone, isValidCpfCnpj, onlyDigits } from "@shared/documents";
 
 type Invoice = {
   id: string;
@@ -46,6 +47,8 @@ type Billing = {
   professionals: number;
   openInvoice: Invoice | null;
   invoicesError: string | null;
+  canActivate?: boolean;
+  billingDocument?: string | null;
 };
 
 const BILLING_KEY = ["/api/billing"];
@@ -111,6 +114,7 @@ export function SubscriptionSection({ className }: { className?: string }) {
 
 function ManualBilling({ billing }: { billing: Billing }) {
   const plan = isPlanKey(billing.plan) ? PLANS[billing.plan] : null;
+  const [activating, setActivating] = useState(false);
   return (
     <div className="mt-4 space-y-4">
       <p className="text-sm text-cp-muted">
@@ -121,13 +125,198 @@ function ManualBilling({ billing }: { billing: Billing }) {
           </>
         ) : null}
         {billing.accessValidUntil ? <>Acesso até {formatDay(billing.accessValidUntil)}. </> : null}
-        A assinatura desta clínica é gerenciada pelo suporte.
+        Hoje a mensalidade desta clínica é combinada com o suporte.
       </p>
-      <a href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Assinatura do ConsultaPsi")}`} className={cpButton.secondary}>
-        <Mail className="h-4 w-4" aria-hidden="true" />
-        Falar com o suporte
-      </a>
+      {billing.canActivate && !activating && (
+        <InfoBanner variant="info" title="Pague a mensalidade online">
+          <p>
+            Ative o pagamento automático: a mensalidade chega por e-mail e fica aqui para pagar por Pix, boleto ou cartão, e o acesso renova
+            sozinho. Você também pode mudar de plano quando quiser.
+          </p>
+          <button type="button" className={cn(cpButton.primary, "mt-3")} onClick={() => setActivating(true)}>
+            Ativar pagamento automático
+          </button>
+        </InfoBanner>
+      )}
+      {activating ? (
+        <ActivateForm billing={billing} onCancel={() => setActivating(false)} />
+      ) : (
+        <a href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Assinatura do ConsultaPsi")}`} className={cpButton.secondary}>
+          <Mail className="h-4 w-4" aria-hidden="true" />
+          Falar com o suporte
+        </a>
+      )}
     </div>
+  );
+}
+
+const inputClass =
+  "h-11 w-full rounded-xl border border-cp-border bg-white px-4 text-[15px] text-cp-ink placeholder:text-cp-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cp-action";
+
+/** Plan + CPF/CNPJ for the Asaas customer; the first charge falls on the last day already covered. */
+function ActivateForm({ billing, onCancel }: { billing: Billing; onCancel: () => void }) {
+  const { toast } = useToast();
+  const [plan, setPlan] = useState<PlanKey>(isPlanKey(billing.plan) ? billing.plan : "solo");
+  const [document, setDocument] = useState(billing.billingDocument ? formatCpfCnpj(billing.billingDocument) : "");
+  const [phone, setPhone] = useState("");
+  const [errors, setErrors] = useState<{ document?: string; phone?: string; form?: string }>({});
+  const [confirming, setConfirming] = useState(false);
+
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  const until = billing.accessValidUntil;
+  const firstDue = !until ? plusDays(today, 6) : until > today ? until : today;
+
+  const activate = useMutation({
+    mutationFn: () => apiRequest("POST", "/api/billing/activate", { plan, document, phone }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: BILLING_KEY });
+      queryClient.invalidateQueries({ queryKey: PAYMENTS_KEY });
+      queryClient.invalidateQueries({ queryKey: ["/api/user"] });
+      toast({ title: "Pagamento automático ativado", description: `A primeira mensalidade vence em ${formatDay(firstDue)} e chega por e-mail.` });
+    },
+    onError: (e) => {
+      const err = e as { field?: string; body?: { field?: string } };
+      const field = err.field ?? err.body?.field;
+      const message = errorMessage(e);
+      setErrors(field === "document" || field === "phone" ? { [field]: message } : { form: message });
+    },
+    onSettled: () => setConfirming(false),
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const next: typeof errors = {};
+    if (!isValidCpfCnpj(document)) next.document = "CPF ou CNPJ inválido.";
+    const digits = onlyDigits(phone);
+    if (digits && digits.length !== 10 && digits.length !== 11) next.phone = "Celular inválido. Use DDD + número.";
+    setErrors(next);
+    if (!Object.keys(next).length) setConfirming(true);
+  };
+
+  return (
+    <form onSubmit={submit} noValidate className="space-y-5 rounded-xl border border-cp-border bg-white p-5">
+      <div>
+        <h3 className="text-sm font-semibold text-cp-ink">Escolha o plano</h3>
+        <div className="mt-3 grid gap-3 md:grid-cols-3">
+          {PLAN_KEYS.map((key) => {
+            const p = PLANS[key];
+            const overLimit = p.maxProfessionals !== null && billing.professionals > p.maxProfessionals;
+            const active = key === plan;
+            return (
+              <button
+                key={key}
+                type="button"
+                disabled={overLimit}
+                onClick={() => setPlan(key)}
+                aria-pressed={active}
+                className={cn(
+                  "rounded-xl border p-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+                  active ? "border-cp-action bg-cp-action-soft/40" : "border-cp-border bg-white hover:bg-cp-hover",
+                )}
+              >
+                <span className="block font-semibold text-cp-ink">{p.name}</span>
+                <span className="mt-1 block text-lg font-semibold text-cp-ink">
+                  {brl(p.price)}
+                  <span className="text-sm font-normal text-cp-muted">/mês</span>
+                </span>
+                <span className="mt-1 block text-xs text-cp-muted">
+                  {overLimit
+                    ? `A clínica tem ${billing.professionals} profissionais`
+                    : p.maxProfessionals === null
+                      ? "Profissionais ilimitados"
+                      : p.maxProfessionals === 1
+                        ? "1 profissional"
+                        : `Até ${p.maxProfessionals} profissionais`}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-2 text-xs text-cp-muted">
+          O plano {PLANS[plan].name} inclui: {PLANS[plan].highlights.join(", ")}
+          {plan !== "solo" ? `, além de tudo do plano ${plan === "expert" ? "Intermediário" : "Solo"}` : ""}.
+        </p>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <div>
+          <label htmlFor="act-document" className="mb-1.5 block text-sm font-medium text-cp-ink">
+            CPF ou CNPJ de quem paga
+          </label>
+          <input
+            id="act-document"
+            className={cn(inputClass, errors.document && "border-cp-danger")}
+            inputMode="numeric"
+            value={document}
+            onChange={(e) => {
+              setDocument(formatCpfCnpj(e.target.value));
+              setErrors((x) => ({ ...x, document: undefined }));
+            }}
+            aria-invalid={!!errors.document}
+          />
+          {errors.document ? <p className="mt-1.5 text-sm text-cp-danger">{errors.document}</p> : <p className="mt-1.5 text-xs text-cp-muted">Usado só para emitir a cobrança.</p>}
+        </div>
+        <div>
+          <label htmlFor="act-phone" className="mb-1.5 block text-sm font-medium text-cp-ink">
+            Celular (opcional)
+          </label>
+          <input
+            id="act-phone"
+            className={cn(inputClass, errors.phone && "border-cp-danger")}
+            type="tel"
+            inputMode="tel"
+            value={phone}
+            onChange={(e) => {
+              setPhone(formatPhone(e.target.value));
+              setErrors((x) => ({ ...x, phone: undefined }));
+            }}
+            aria-invalid={!!errors.phone}
+          />
+          {errors.phone && <p className="mt-1.5 text-sm text-cp-danger">{errors.phone}</p>}
+        </div>
+      </div>
+
+      <InfoBanner variant="info">
+        A primeira mensalidade, de {brl(PLANS[plan].price)}, vence em <strong>{formatDay(firstDue)}</strong>
+        {until && until >= today ? ", quando acaba o período que você já tem" : ""}. A partir de agora valem os recursos do plano {PLANS[plan].name}.
+      </InfoBanner>
+      {errors.form && <InfoBanner variant="danger">{errors.form}</InfoBanner>}
+
+      <div className="flex flex-wrap gap-3">
+        <button type="submit" className={cpButton.primary} disabled={activate.isPending}>
+          {activate.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+          Ativar no plano {PLANS[plan].name}
+        </button>
+        <button type="button" className={cpButton.secondary} onClick={onCancel} disabled={activate.isPending}>
+          Voltar
+        </button>
+      </div>
+
+      <AlertDialog open={confirming} onOpenChange={(open) => !open && !activate.isPending && setConfirming(false)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Ativar o pagamento automático?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Plano {PLANS[plan].name}, {brl(PLANS[plan].price)}/mês. A primeira mensalidade vence em {formatDay(firstDue)}. Os recursos do plano
+              passam a valer agora: o que não estiver no plano {PLANS[plan].name} fica bloqueado até você mudar de plano.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={activate.isPending}>Voltar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={activate.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                activate.mutate();
+              }}
+            >
+              {activate.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Ativar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </form>
   );
 }
 

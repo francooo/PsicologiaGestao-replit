@@ -1,4 +1,5 @@
-import { StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, CreditCard, ExternalLink } from 'lucide-react-native';
@@ -7,6 +8,7 @@ import { AppText } from '@/components/ui/AppText';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { TextField } from '@/components/ui/TextField';
 import { LoadingState } from '@/components/ui/States';
 import { api } from '@/api/client';
 import { useAuth } from '@/auth/AuthProvider';
@@ -31,6 +33,8 @@ type Billing = {
   openInvoice: Invoice | null;
   invoicesError: string | null;
   plans: PlanOption[];
+  canActivate?: boolean;
+  billingDocument?: string | null;
 };
 
 const KEY = ['/api/billing'];
@@ -72,17 +76,146 @@ export function SubscriptionCard() {
     );
   }
   const b = billing.data;
-  if (!b.selfService) {
-    return (
-      <Card style={{ gap: 8 }}>
-        <AppText variant="subtitle">Assinatura</AppText>
-        <AppText tone="muted">
-          {b.accessValidUntil ? `Acesso até ${formatDay(b.accessValidUntil)}. ` : ''}A assinatura desta clínica é gerenciada pelo suporte.
-        </AppText>
-      </Card>
-    );
-  }
+  if (!b.selfService) return <ManualBilling billing={b} />;
   return <SelfService billing={b} />;
+}
+
+const digits = (v: string) => v.replace(/\D/g, '');
+/** 000.000.000-00 or 00.000.000/0000-00 while typing. */
+function formatDocument(v: string) {
+  const d = digits(v).slice(0, 14);
+  if (d.length <= 11) return d.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+  return d.replace(/(\d{2})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1/$2').replace(/(\d{4})(\d{1,2})$/, '$1-$2');
+}
+const todaySP = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+
+/** Clinic billed by hand: shows the plan and lets the admin switch to the automatic (Asaas) payment. */
+function ManualBilling({ billing: b }: { billing: Billing }) {
+  const queryClient = useQueryClient();
+  const { refreshUser } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [plan, setPlan] = useState(b.plans.some((p) => p.key === b.plan) ? (b.plan as string) : 'solo');
+  const [document, setDocument] = useState(b.billingDocument ? formatDocument(b.billingDocument) : '');
+  const [phone, setPhone] = useState('');
+  const [error, setError] = useState<{ document?: string; phone?: string }>({});
+  const current = b.plans.find((p) => p.key === b.plan);
+  const chosen = b.plans.find((p) => p.key === plan);
+
+  const today = todaySP();
+  const until = b.accessValidUntil;
+  const firstDue = !until ? plusDays(today, 6) : until > today ? until : today;
+
+  const activate = useMutation({
+    mutationFn: () => api('/api/billing/activate', { method: 'POST', body: { plan, document, phone } }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: KEY });
+      queryClient.invalidateQueries({ queryKey: PAYMENTS_KEY });
+      refreshUser().catch(() => {});
+      toast.success('Pagamento automático ativado', `A primeira mensalidade vence em ${formatDay(firstDue)}.`);
+    },
+    onError: (e: Error & { field?: string }) => {
+      if (e.field === 'document' || e.field === 'phone') setError({ [e.field]: e.message });
+      else toast.error('Não foi possível ativar', e.message);
+    },
+  });
+
+  const submit = async () => {
+    const next: typeof error = {};
+    const doc = digits(document);
+    if (doc.length !== 11 && doc.length !== 14) next.document = 'CPF ou CNPJ inválido.';
+    const ph = digits(phone);
+    if (ph && ph.length !== 10 && ph.length !== 11) next.phone = 'Celular inválido. Use DDD + número.';
+    setError(next);
+    if (Object.keys(next).length || !chosen) return;
+    const ok = await confirm({
+      title: `Ativar no plano ${chosen.name}?`,
+      message: `${brl(chosen.price)}/mês. A primeira mensalidade vence em ${formatDay(firstDue)}. Os recursos do plano passam a valer agora.`,
+      confirmLabel: 'Ativar',
+    });
+    if (ok) activate.mutate();
+  };
+
+  return (
+    <Card style={{ gap: 10 }}>
+      <AppText variant="subtitle">Assinatura</AppText>
+      <AppText tone="muted">
+        {current ? `Plano ${current.name}${b.monthlyPrice != null ? ` · ${brl(b.monthlyPrice)}/mês` : ''}. ` : ''}
+        {until ? `Acesso até ${formatDay(until)}. ` : ''}Hoje a mensalidade desta clínica é combinada com o suporte.
+      </AppText>
+      {b.canActivate && !open && (
+        <View style={styles.invoiceBox}>
+          <AppText weight="semibold">Pague a mensalidade online</AppText>
+          <AppText variant="caption" tone="muted">
+            A mensalidade chega por e-mail para pagar por Pix, boleto ou cartão, e o acesso renova sozinho.
+          </AppText>
+          <Button title="Ativar pagamento automático" onPress={() => setOpen(true)} />
+        </View>
+      )}
+      {open && (
+        <View style={{ gap: 10 }}>
+          <AppText variant="label" tone="muted">
+            Escolha o plano
+          </AppText>
+          {b.plans.map((p) => {
+            const overLimit = p.maxProfessionals !== null && b.professionals > p.maxProfessionals;
+            const active = p.key === plan;
+            return (
+              <Pressable
+                key={p.key}
+                disabled={overLimit}
+                onPress={() => setPlan(p.key)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: active, disabled: overLimit }}
+                style={[styles.planOption, active && styles.planOptionActive, overLimit && { opacity: 0.5 }]}
+              >
+                <View style={{ flex: 1 }}>
+                  <AppText weight="semibold">
+                    {p.name} · {brl(p.price)}/mês
+                  </AppText>
+                  <AppText variant="caption" tone="muted">
+                    {overLimit
+                      ? `A clínica tem ${b.professionals} profissionais`
+                      : p.maxProfessionals === null
+                        ? 'Profissionais ilimitados'
+                        : p.maxProfessionals === 1
+                          ? '1 profissional'
+                          : `Até ${p.maxProfessionals} profissionais`}
+                  </AppText>
+                </View>
+                {active && <Check size={16} color={colors.primary} />}
+              </Pressable>
+            );
+          })}
+          <TextField
+            label="CPF ou CNPJ de quem paga"
+            keyboardType="number-pad"
+            value={document}
+            onChangeText={(v) => {
+              setDocument(formatDocument(v));
+              setError((x) => ({ ...x, document: undefined }));
+            }}
+            error={error.document}
+            hint="Usado só para emitir a cobrança."
+          />
+          <TextField
+            label="Celular (opcional)"
+            keyboardType="phone-pad"
+            value={phone}
+            onChangeText={(v) => {
+              setPhone(v);
+              setError((x) => ({ ...x, phone: undefined }));
+            }}
+            error={error.phone}
+          />
+          <AppText variant="caption" tone="muted">
+            A primeira mensalidade vence em {formatDay(firstDue)}. A partir de agora valem os recursos do plano escolhido.
+          </AppText>
+          <Button title={`Ativar no plano ${chosen?.name ?? ''}`} loading={activate.isPending} onPress={submit} />
+          <Button title="Voltar" variant="ghost" disabled={activate.isPending} onPress={() => setOpen(false)} />
+        </View>
+      )}
+    </Card>
+  );
 }
 
 function SelfService({ billing: b }: { billing: Billing }) {
@@ -274,4 +407,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceMuted,
   },
   invoiceRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  planOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.divider,
+  },
+  planOptionActive: { borderColor: colors.primary, borderWidth: 1.5 },
 });

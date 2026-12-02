@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, qs } from "./api";
-import type { Overview, PaymentWithCompany, PlatformAdmin, Subscriber, SubscriptionDetail } from "./types";
+import type { AsaasStatus, Overview, PaymentWithCompany, PlatformAdmin, Subscriber, SubscriptionDetail } from "./types";
 
 export const keys = {
   overview: (from: string, to: string) => ["overview", from, to] as const,
@@ -16,6 +16,11 @@ export function useOverview(from: string, to: string) {
     queryFn: () => api<Overview>(`/api/platform/overview${qs({ from, to })}`),
     placeholderData: (prev) => prev,
   });
+}
+
+/** Which Asaas the API is using and whether its key works (checked live). */
+export function useAsaasStatus() {
+  return useQuery({ queryKey: ["asaas-status"], queryFn: () => api<AsaasStatus>("/api/platform/asaas/status"), staleTime: 60_000 });
 }
 
 export function useSubscribers() {

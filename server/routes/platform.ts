@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "../db";
 import {
   accessInvites,
+  asaasWebhookEvents,
   companies,
   companyMemberships,
   subscriptionEvents,
@@ -13,7 +14,8 @@ import {
 } from "@shared/schema";
 import { and, asc, count, desc, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import { requirePlatformAdmin } from "../middleware/auth-guards";
-import { AsaasError, updateSubscriptionValue } from "../services/asaas";
+import { AsaasError, asaasEnvironment, isAsaasConfigured, pingAccount, updateSubscriptionValue } from "../services/asaas";
+import { activateAsaasBilling, activationSchema, unlinkAsaasBilling } from "../lib/billing";
 import { PLANS, isPlanKey } from "@shared/plans";
 import { storage } from "../storage";
 import {
@@ -810,6 +812,76 @@ router.get("/admins", async (_req, res) => {
   } catch (error) {
     console.error("GET /api/platform/admins:", error);
     res.status(500).json({ message: "Erro ao carregar administradores." });
+  }
+});
+
+// GET /api/platform/asaas/status — which Asaas the API uses (production or sandbox), whether the key
+// works right now and the last webhook received. Never returns the key, the token or the balance.
+router.get("/asaas/status", async (_req, res) => {
+  const environment = asaasEnvironment();
+  let connected = false;
+  let accountStatus: string | null = null;
+  let error: string | null = null;
+  if (isAsaasConfigured()) {
+    try {
+      accountStatus = (await pingAccount()).general;
+      connected = true;
+    } catch (e) {
+      error = e instanceof AsaasError ? e.message : "Sem resposta do Asaas.";
+    }
+  } else {
+    error = "Chave ou endereço do Asaas não configurados.";
+  }
+  try {
+    const [last] = await db
+      .select({ event: asaasWebhookEvents.event, receivedAt: asaasWebhookEvents.receivedAt })
+      .from(asaasWebhookEvents)
+      .orderBy(desc(asaasWebhookEvents.receivedAt))
+      .limit(1);
+    res.json({
+      environment,
+      configured: isAsaasConfigured(),
+      webhookTokenSet: !!process.env.ASAAS_WEBHOOK_TOKEN,
+      connected,
+      accountStatus,
+      error,
+      lastWebhook: last ?? null,
+    });
+  } catch (e) {
+    console.error("GET /api/platform/asaas/status:", e);
+    res.status(500).json({ message: "Erro ao consultar o Asaas." });
+  }
+});
+
+// POST /api/platform/companies/:id/activate-asaas { plan, document, phone? } — the owner moves a
+// clinic billed by hand to the Asaas subscription (same rules as the clinic's own button)
+router.post("/companies/:id/activate-asaas", async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) return res.status(400).json({ message: "Empresa inválida." });
+  const parsed = activationSchema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json(zodError(parsed.error));
+  try {
+    const result = await activateAsaasBilling(id, parsed.data, req.user!.id);
+    if (!result.ok) return res.status(result.status).json({ message: result.message, code: result.code });
+    res.json(result);
+  } catch (error) {
+    console.error("POST /api/platform/companies/:id/activate-asaas:", error);
+    res.status(500).json({ message: "Erro ao ativar a cobrança pelo Asaas." });
+  }
+});
+
+// POST /api/platform/companies/:id/unlink-asaas — back to billing by hand (keeps plan, expiry and
+// CPF/CNPJ; the old Asaas ids go to the history)
+router.post("/companies/:id/unlink-asaas", async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) return res.status(400).json({ message: "Empresa inválida." });
+  try {
+    const result = await unlinkAsaasBilling(id, req.user!.id);
+    if (!result.ok) return res.status(result.status).json({ message: result.message, code: result.code });
+    res.json({ ok: true });
+  } catch (error) {
+    console.error("POST /api/platform/companies/:id/unlink-asaas:", error);
+    res.status(500).json({ message: "Erro ao voltar para a cobrança manual." });
   }
 });
 

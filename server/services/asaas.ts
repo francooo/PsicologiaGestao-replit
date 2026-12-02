@@ -129,6 +129,37 @@ export function getPayment(id: string) {
   return asaas<AsaasPayment>("GET", `/payments/${id}`);
 }
 
+/** Which Asaas the server talks to, from ASAAS_BASE_URL (never the key). */
+export function asaasEnvironment(): "production" | "sandbox" | "unknown" | null {
+  const url = process.env.ASAAS_BASE_URL;
+  if (!url) return null;
+  try {
+    const host = new URL(url).host;
+    if (host.includes("sandbox")) return "sandbox";
+    if (host === "api.asaas.com" || host === "www.asaas.com") return "production";
+    return "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+/**
+ * Live check that the key works: the account's registration situation (statuses only, no
+ * balance or personal data). Falls back to a one-row customer list when that route isn't there.
+ */
+export async function pingAccount(): Promise<{ general: string | null }> {
+  try {
+    const res = await asaas<{ general?: string }>("GET", "/myAccount/status");
+    return { general: res?.general ?? null };
+  } catch (error) {
+    if (error instanceof AsaasError && error.status === 404) {
+      await asaas("GET", "/customers?limit=1");
+      return { general: null };
+    }
+    throw error;
+  }
+}
+
 /** Our payment method name for an Asaas billing type (subscription_payments.method). */
 export const methodFromBillingType = (t: string | null | undefined) =>
   t === "PIX" ? "pix" : t === "BOLETO" ? "boleto" : t === "CREDIT_CARD" ? "cartao" : "outro";

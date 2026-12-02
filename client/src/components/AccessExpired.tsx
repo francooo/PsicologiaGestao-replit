@@ -16,7 +16,8 @@ export function AccessExpired() {
   const subject = encodeURIComponent(`Renovação do acesso – ${company.name}`);
   // Self-service clinic: its admin pays or reactivates right here; the rest of the team asks the admin
   const selfService = company.billingProvider === "asaas";
-  const canPay = selfService && user.role === "admin";
+  // The admin pays (Asaas clinic) or switches to the automatic payment (clinic billed by hand) from here
+  const canPay = user.role === "admin";
 
   return (
     <div className="relative flex min-h-screen flex-col overflow-hidden bg-cp-bg">

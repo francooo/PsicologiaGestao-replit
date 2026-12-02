@@ -69,9 +69,10 @@ export function requireCompany(req: Request, res: Response, next: NextFunction) 
   // still gets in to support and renew it
   if (req.company?.accessExpired && !isPlatformAdmin(req.user.email)) {
     const selfService = req.company.billingProvider === "asaas";
-    // The admin of a self-service clinic still reaches its subscription, to pay or reactivate it
+    // The clinic admin still reaches its subscription: to pay or reactivate it, or (clinic billed by
+    // hand) to switch to the automatic payment
     const billingPath = req.originalUrl.split("?")[0].startsWith("/api/billing");
-    if (selfService && billingPath && req.user.role === "admin") return next();
+    if (billingPath && req.user.role === "admin") return next();
     const [y, m, d] = req.company.accessValidUntil!.split("-");
     return res.status(403).json({
       message: selfService

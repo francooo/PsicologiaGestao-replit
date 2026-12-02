@@ -4,6 +4,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { AlertOctagon, Building2, CalendarClock, ChevronRight, Repeat, TrendingUp, Wallet } from "lucide-react";
 import { PageHead } from "../components/Layout";
 import { Empty, ErrorBox, Kpi, Loading, ValidityBadge } from "../components/ui";
+import { useAsaasStatus } from "../lib/queries";
 import { PeriodFilter, periodFor, type Period } from "../components/Period";
 import { useOverview } from "../lib/queries";
 import { currentMonthISO, date, money, moneyShort, monthLong, monthShort, planLabel } from "../lib/format";
@@ -93,6 +94,8 @@ export function OverviewPage() {
       {q.isError ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : null}
       {!d && q.isLoading ? <Loading /> : null}
 
+      <AsaasStatusBanner />
+
       {d ? (
         <>
           <div className="grid grid--kpi">
@@ -171,5 +174,26 @@ export function OverviewPage() {
         </>
       ) : null}
     </>
+  );
+}
+
+/** Which Asaas the API is using (production or sandbox), checked live with the key. */
+function AsaasStatusBanner() {
+  const q = useAsaasStatus();
+  const s = q.data;
+  if (!s) return null;
+  const env = s.environment === "production" ? "Produção" : s.environment === "sandbox" ? "Sandbox (teste)" : s.environment ? "Endereço desconhecido" : "Não configurado";
+  const ok = s.connected && s.environment === "production" && s.webhookTokenSet;
+  const tone = !s.connected ? "danger" : ok ? "info" : "warning";
+  return (
+    <div className={`alert alert--${tone}`} style={{ display: "block", marginBottom: 16 }} role="status">
+      <strong>Asaas: {env} · {s.connected ? "conectado" : "sem conexão"}</strong>
+      {s.error ? ` — ${s.error}` : ""}
+      <div className="small" style={{ marginTop: 4 }}>
+        {s.accountStatus ? `Conta ${s.accountStatus === "APPROVED" ? "aprovada" : s.accountStatus.toLowerCase()} · ` : ""}
+        Token do webhook {s.webhookTokenSet ? "configurado" : "não configurado"} ·{" "}
+        {s.lastWebhook ? `último aviso recebido: ${s.lastWebhook.event} em ${new Date(s.lastWebhook.receivedAt).toLocaleString("pt-BR")}` : "nenhum aviso recebido ainda"}
+      </div>
+    </div>
   );
 }

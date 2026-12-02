@@ -40,8 +40,97 @@ function useInvalidateAll() {
 
 type FieldErrors = Record<string, string>;
 
+/* ---------- Ativar cobrança pelo Asaas (clínica manual) ---------- */
+function ActivateAsaasDialog({ company, onClose }: { company: Subscriber; onClose: () => void }) {
+  const toast = useToast();
+  const invalidate = useInvalidateAll();
+  const [plan, setPlan] = useState<Plan>(company.plan ?? "solo");
+  const [document, setDocument] = useState("");
+  const [phone, setPhone] = useState("");
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const m = useMutation({
+    mutationFn: () =>
+      api<{ ok: true; nextDueDate: string }>(`/api/platform/companies/${company.id}/activate-asaas`, { method: "POST", body: { plan, document, phone } }),
+    onSuccess: () => invalidate(),
+  });
+  const today = todayISO();
+  const until = toISODate(company.accessValidUntil);
+  const due = !until ? null : until > today ? until : today;
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    const d = document.replace(/\D/g, "");
+    if (d.length !== 11 && d.length !== 14) return setErrors({ document: "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos)." });
+    setErrors({});
+    try {
+      const res = await m.mutateAsync();
+      toast(`Cobrança pelo Asaas ativada. 1ª mensalidade em ${date(res.nextDueDate)}`);
+      onClose();
+    } catch (err) {
+      const e2 = err as ApiError;
+      setErrors(e2.field ? { [e2.field]: e2.message } : { form: e2.message });
+    }
+  }
+
+  return (
+    <Dialog
+      title="Ativar cobrança pelo Asaas"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn btn--secondary" onClick={onClose} disabled={m.isPending}>
+            Cancelar
+          </button>
+          <button type="submit" form="activate-form" className="btn btn--primary" disabled={m.isPending}>
+            {m.isPending ? <Loader2 className="spin" /> : null}
+            Ativar
+          </button>
+        </>
+      }
+    >
+      <p className="muted" style={{ fontSize: 14, marginTop: -8 }}>
+        {company.name}. A clínica passa a pagar pelo Asaas (Pix, boleto ou cartão). A 1ª mensalidade vence{" "}
+        {due ? `em ${date(due)}` : "em 7 dias (a clínica não tem validade)"}, e os limites do plano passam a valer agora.
+      </p>
+      <form id="activate-form" onSubmit={onSubmit} noValidate className="form-grid">
+        <div className="field">
+          <label htmlFor="a-plan">Plano</label>
+          <select id="a-plan" className="select" value={plan} onChange={(e) => setPlan(e.target.value as Plan)}>
+            <option value="solo">Solo · {money(PLAN_PRICE.solo)}</option>
+            <option value="intermediario">Intermediário · {money(PLAN_PRICE.intermediario)}</option>
+            <option value="expert">Expert · {money(PLAN_PRICE.expert)}</option>
+          </select>
+          {errors.plan ? <div className="field-error">{errors.plan}</div> : null}
+        </div>
+        <div className="field">
+          <label htmlFor="a-doc">CPF ou CNPJ de quem paga</label>
+          <input id="a-doc" className="input" inputMode="numeric" value={document} aria-invalid={!!errors.document} onChange={(e) => setDocument(e.target.value)} />
+          {errors.document ? <div className="field-error">{errors.document}</div> : <div className="field-hint">Informado pela clínica</div>}
+        </div>
+        <div className="field">
+          <label htmlFor="a-phone">Celular (opcional)</label>
+          <input id="a-phone" className="input" inputMode="tel" value={phone} aria-invalid={!!errors.phone} onChange={(e) => setPhone(e.target.value)} />
+          {errors.phone ? <div className="field-error">{errors.phone}</div> : null}
+        </div>
+      </form>
+      {errors.form ? <div className="alert alert--danger" style={{ marginTop: 16 }}>{errors.form}</div> : null}
+    </Dialog>
+  );
+}
+
 /* ---------- Cobrança pelo Asaas (clínicas do cadastro pelo site) ---------- */
 function AsaasBox({ company: c }: { company: Subscriber }) {
+  const toast = useToast();
+  const invalidate = useInvalidateAll();
+  const [confirmUnlink, setConfirmUnlink] = useState(false);
+  const unlink = useMutation({
+    mutationFn: () => api(`/api/platform/companies/${c.id}/unlink-asaas`, { method: "POST" }),
+    onSuccess: () => {
+      invalidate();
+      setConfirmUnlink(false);
+      toast("Clínica voltou para a cobrança manual");
+    },
+  });
   const b = billingInfo(c);
   const situation =
     b.key === "trialing"
@@ -65,6 +154,26 @@ function AsaasBox({ company: c }: { company: Subscriber }) {
         {" · "}
         {c.asaasSubscriptionId ? <>Assinatura: <code>{c.asaasSubscriptionId}</code></> : "sem assinatura ativa"}
       </div>
+      <button type="button" className="btn btn--ghost btn--sm" style={{ marginTop: 8, paddingLeft: 0 }} onClick={() => setConfirmUnlink(true)}>
+        Voltar para cobrança manual
+      </button>
+      {confirmUnlink ? (
+        <ConfirmDialog
+          title="Voltar para cobrança manual"
+          confirmLabel="Voltar para manual"
+          danger
+          busy={unlink.isPending}
+          error={unlink.error ? (unlink.error as Error).message : undefined}
+          onClose={() => setConfirmUnlink(false)}
+          onConfirm={() => unlink.mutate()}
+        >
+          <p>
+            A assinatura de {c.name} é cancelada no Asaas (se ela não existir mais lá, por exemplo criada no sandbox, isso é ignorado) e a
+            clínica volta a ser controlada à mão neste painel. Plano, validade e CPF/CNPJ continuam; os códigos antigos ficam no histórico.
+            Depois ela pode ativar o pagamento automático de novo.
+          </p>
+        </ConfirmDialog>
+      ) : null}
     </div>
   );
 }
@@ -572,6 +681,7 @@ function AccessCard({ detail }: { detail: SubscriptionDetail }) {
 export function ClinicPage({ id }: { id: number }) {
   const q = useSubscription(id);
   const [payOpen, setPayOpen] = useState(false);
+  const [activateOpen, setActivateOpen] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const d = q.data;
@@ -635,6 +745,11 @@ export function ClinicPage({ id }: { id: number }) {
               {pdfBusy ? <Loader2 className="spin" /> : <Download />}
               Baixar PDF da clínica
             </button>
+            {c.billingProvider !== "asaas" ? (
+              <button className="btn btn--secondary" onClick={() => setActivateOpen(true)}>
+                Ativar cobrança pelo Asaas
+              </button>
+            ) : null}
             <button className="btn btn--primary" onClick={() => setPayOpen(true)}>
               <Plus />
               Registrar pagamento
@@ -697,6 +812,7 @@ export function ClinicPage({ id }: { id: number }) {
       </div>
 
       {payOpen ? <PaymentDialog company={c} onClose={() => setPayOpen(false)} /> : null}
+      {activateOpen ? <ActivateAsaasDialog company={c} onClose={() => setActivateOpen(false)} /> : null}
     </>
   );
 }

@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { ArrowLeftRight, CalendarX2, CreditCard, LogOut, Mail, RefreshCw } from 'lucide-react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { api } from '@/api/client';
+import { SubscriptionCard } from '@/components/profile/SubscriptionCard';
 
 import { AuthShell } from '@/components/brand/AuthShell';
 import { AppText } from '@/components/ui/AppText';
@@ -78,6 +79,12 @@ export default function AccessExpiredScreen() {
         {company.accessValidUntil ? ` foi até ${formatDay(company.accessValidUntil)}` : ' venceu'}. Os dados continuam guardados
         e voltam a ficar disponíveis assim que o acesso for renovado.
       </AppText>
+      {/* Clinic billed by hand: its admin can switch to the automatic payment right here */}
+      {!selfService && user.role === 'admin' && (
+        <View style={{ marginTop: 16 }}>
+          <SubscriptionCard />
+        </View>
+      )}
       {selfService && !canPay && (
         <AppText tone="muted" center style={{ marginTop: 8 }}>
           Peça ao administrador da clínica para regularizar a mensalidade.
