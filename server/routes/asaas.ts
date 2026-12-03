@@ -9,6 +9,7 @@ import { sendAppEmail, getAppUrl } from "../services/email";
 import { isPlatformAdmin } from "../lib/companies";
 import { billingEmailHtml as emailHtml, escapeHtml, syncPendingAsaasSubscriptions } from "../lib/billing";
 import { hasCronSecret } from "./twilio";
+import { sendRenewalReminders } from "../lib/renewal-reminders";
 
 // Mounted at /api — Asaas webhook (no session). Configure in Asaas → Integrações → Webhooks:
 //   URL  {APP_URL}/api/asaas/webhook   ·   token = ASAAS_WEBHOOK_TOKEN   ·   events: cobranças + assinaturas
@@ -186,5 +187,24 @@ const runAsaasSync = async (req: Request, res: any) => {
 };
 router.get("/cron/asaas-sync", runAsaasSync);
 router.post("/cron/asaas-sync", runAsaasSync);
+
+// Daily (Vercel Cron): e-mails clinic admins 2 days before and on the day the paid period ends.
+// ?dryRun=1 lists who would get it; ?companyId=X&to=e-mail sends a preview to that address only.
+const runRenewalReminders = async (req: Request, res: any) => {
+  if (!hasCronSecret(req)) return res.status(401).json({ message: "Não autorizado" });
+  const q = req.query as Record<string, string | undefined>;
+  const date = q.date && /^\d{4}-\d{2}-\d{2}$/.test(q.date) ? q.date : undefined;
+  const to = q.to && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q.to) ? q.to : undefined;
+  const companyId = q.companyId ? Number(q.companyId) || undefined : undefined;
+  if (to && !companyId) return res.status(400).json({ message: "Informe companyId para enviar a prévia." });
+  try {
+    res.json(await sendRenewalReminders({ dryRun: q.dryRun === "1" || (!!date && !to), today: date, companyId, to }));
+  } catch (error) {
+    console.error("cron renewal-reminders error:", error);
+    res.status(500).json({ message: "Falha ao enviar os avisos de vencimento" });
+  }
+};
+router.get("/cron/renewal-reminders", runRenewalReminders);
+router.post("/cron/renewal-reminders", runRenewalReminders);
 
 export default router;

@@ -220,6 +220,8 @@ export function eventText(type: string, details: Record<string, any> | null | un
       return "Assinatura reativada";
     case "billing_migrated":
       return `Passou para a cobrança pelo Asaas no plano ${planLabel(d.plan)} (1ª cobrança em ${date(d.nextDueDate)})`;
+    case "renewal_reminder_sent":
+      return `Aviso de vencimento enviado por e-mail (${d.kind === "due_today" ? "vence hoje" : "vence em breve"} · ${date(d.validUntil)}${d.recipients ? ` · ${d.recipients} admin${d.recipients > 1 ? "s" : ""}` : ""})`;
     case "billing_unlinked":
       return `Voltou para a cobrança manual${d.asaasSubscriptionId ? ` (assinatura ${d.asaasSubscriptionId} desvinculada)` : ""}`;
     default:

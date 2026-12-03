@@ -68,7 +68,8 @@ export type SubscriptionEventType =
   | "asaas_linked"
   | "asaas_sync_failed"
   | "billing_migrated"
-  | "billing_unlinked";
+  | "billing_unlinked"
+  | "renewal_reminder_sent";
 
 type Executor = Pick<typeof db, "insert">;
 

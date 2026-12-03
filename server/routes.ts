@@ -84,6 +84,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     { method: "POST", path: /^\/api\/asaas\/webhook$/ }, // Asaas billing events, guarded by its token
     { path: /^\/api\/cron\/asaas-sync$/ }, // daily retry of Asaas subscriptions, guarded by CRON_SECRET
     { method: "GET", path: /^\/api\/cron\/asaas-status$/ }, // read-only Asaas diagnosis, guarded by CRON_SECRET
+    { path: /^\/api\/cron\/renewal-reminders$/ }, // daily "assinatura vence em breve" e-mails, guarded by CRON_SECRET
     { method: "POST", path: /^\/api\/signup$/ }, // self-service sign-up (visitor or account without a clinic)
   ]));
 
