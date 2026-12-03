@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>ConsultaPsi brag</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=block" rel="stylesheet">
+<style>
+  :root {
+    --bg: #FBFAF7; --ink: #243647; --muted: #6B7480; --subtle: #8A929C; --border: #E7E3DC; --divider: #EEEAE4; --hover: #F5F2EC;
+    --action: #287EA5; --action-soft: #E5F0F6;
+    --sage: #8BA798; --sage-soft: #E3EBE5; --sage-ink: #4F6B5C;
+    --lav: #DCD8EA; --lav-soft: #F0EEF6; --lav-ink: #5B5486;
+    --sand: #EDE3D5; --sand-soft: #F7F1E8; --sand-ink: #8A6A45;
+    --success: #3E8E63; --success-soft: #E3F1E8; --warning: #B7791F; --warning-soft: #FBF0DC; --danger: #C2413A; --danger-soft: #FBE4E2;
+    --ai: #7C3AED; --ai-soft: #F1EAFB;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--bg); }
+  body { font-family: "DM Sans", sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+  #stage { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: var(--bg); }
+  .abs { position: absolute; }
+  .scene { position: absolute; inset: 0; }
+  .app { position: absolute; left: -760px; top: 520px; width: 1920px; height: 1080px; }
+  .cap { left: 60px !important; top: 290px !important; width: 960px !important; }
+  .cap .line { margin: 18px 0 26px !important; }
+  .cap h1 { font-size: 72px !important; }
+  .ico { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  .chip { position: absolute; display: flex; align-items: center; gap: 22px; padding: 26px 46px 26px 30px; border-radius: 999px;
+          font-size: 60px; font-weight: 600; white-space: nowrap; box-shadow: 0 18px 40px -22px rgba(36,54,71,.35); }
+  .chip .ic { width: 76px; height: 76px; border-radius: 22px; display: grid; place-items: center; background: rgba(255,255,255,.65); }
+  .chip svg { width: 44px; height: 44px; }
+
+  .logo { display: flex; align-items: center; gap: 22px; }
+  .word { font-weight: 500; letter-spacing: -0.02em; color: #1F3347; line-height: 1; }
+  .word b { font-weight: 600; color: #2E729B; }
+  .pillrow { display: flex; gap: 22px; }
+  .lchip { display: flex; align-items: center; gap: 14px; padding: 18px 32px; border-radius: 999px; font-size: 30px; font-weight: 500; }
+  .lchip svg { width: 32px; height: 32px; }
+
+  .cap { position: absolute; left: 130px; top: 0; width: 610px; }
+  .cap .lbl { font-size: 18px; letter-spacing: .45em; text-transform: uppercase; color: var(--subtle); }
+  .cap .line { width: 56px; height: 2px; background: #9AA08F; margin: 22px 0 34px; }
+  .cap h1 { font-size: 76px; line-height: 1.05; font-weight: 700; letter-spacing: -0.025em; color: var(--ink); }
+
+  .card { position: absolute; background: #fff; border: 1px solid var(--border); border-radius: 30px;
+          box-shadow: 0 40px 80px -50px rgba(36,54,71,.35), 0 2px 6px rgba(36,54,71,.04); }
+  .cardhead { display: flex; align-items: center; gap: 18px; padding: 32px 40px 24px; border-bottom: 1px solid var(--divider); }
+  .cardhead h2 { font-size: 34px; font-weight: 600; flex: 1; }
+  .cardhead .date { font-size: 22px; color: var(--muted); }
+  .cardhead > svg { width: 40px; height: 40px; color: var(--sage-ink); }
+  .hic { width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; }
+  .hic svg { width: 30px; height: 30px; }
+
+  .row { position: absolute; left: 40px; right: 40px; height: 104px; display: flex; align-items: center; }
+  .row .time { width: 96px; font-size: 26px; font-weight: 500; }
+  .row .dot { width: 14px; height: 14px; border-radius: 50%; margin: 0 34px 0 10px; }
+  .row .box { flex: 1; height: 92px; border-radius: 20px; display: flex; align-items: center; gap: 22px; padding: 0 26px; position: relative; overflow: hidden; }
+  .row .box svg.person { width: 36px; height: 36px; }
+  .nm { font-size: 27px; font-weight: 500; }
+  .sub { font-size: 21px; color: var(--muted); margin-top: 2px; }
+  .grow { flex: 1; }
+  .pill { display: inline-flex; align-items: center; gap: 10px; padding: 9px 20px; border-radius: 999px; font-size: 21px; font-weight: 500; white-space: nowrap; }
+  .pill i { width: 9px; height: 9px; border-radius: 50%; display: block; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; padding: 12px 30px; border-radius: 16px; border: 1.5px solid var(--border); background: #fff; font-size: 22px; font-weight: 500; white-space: nowrap; }
+  .btn.pri { background: var(--action); color: #fff; border-color: var(--action); }
+  .btn.ok { background: var(--success); color: #fff; border-color: var(--success); }
+  .btn svg { width: 24px; height: 24px; }
+  .chev { width: 26px; height: 26px; color: var(--subtle); margin-left: 18px; }
+  .layer { position: absolute; inset: 0; display: flex; align-items: center; gap: 22px; padding: 0 26px; }
+  .stack { position: relative; display: inline-block; }
+  .stack > * { position: absolute; right: 0; top: 0; }
+
+  .field { margin-bottom: 22px; }
+  .field label { display: block; font-size: 19px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
+  .inp { height: 62px; border: 1.5px solid var(--border); border-radius: 16px; display: flex; align-items: center; padding: 0 20px; font-size: 24px; gap: 12px; background: #fff; position: relative; }
+  .inp .ph { color: #A3A9B0; }
+  .inp .tag { margin-left: auto; font-size: 15px; font-weight: 700; color: var(--ai); background: var(--ai-soft); border-radius: 8px; padding: 4px 9px; letter-spacing: .04em; }
+
+  .toast { position: absolute; display: flex; align-items: center; gap: 16px; background: #fff; border: 1px solid var(--border);
+           border-radius: 20px; padding: 20px 30px 20px 22px; font-size: 24px; font-weight: 500; white-space: nowrap;
+           box-shadow: 0 30px 60px -30px rgba(36,54,71,.45); z-index: 20; }
+  .toast .ok { width: 40px; height: 40px; border-radius: 50%; background: var(--sage-soft); display: grid; place-items: center; color: var(--success); }
+  .toast .ok svg { width: 24px; height: 24px; }
+  .toast small { display: block; font-size: 19px; color: var(--muted); font-weight: 400; }
+
+  #cursor { position: absolute; left: 0; top: 0; width: 46px; height: 46px; z-index: 60; filter: drop-shadow(0 6px 8px rgba(0,0,0,.25)); opacity: 0; }
+  #ripple { position: absolute; left: 0; top: 0; width: 80px; height: 80px; margin: -40px 0 0 -40px; border-radius: 50%; border: 3px solid var(--action); z-index: 59; opacity: 0; }
+  #touch { position: absolute; left: 0; top: 0; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: rgba(36,54,71,.22); border: 2px solid rgba(255,255,255,.9); z-index: 60; opacity: 0; }
+
+  .sec { position: absolute; left: 44px; right: 44px; }
+  .sec h3 { font-size: 25px; font-weight: 600; display: flex; align-items: center; gap: 12px; }
+  .sec h3 i { width: 12px; height: 12px; border-radius: 4px; display: block; }
+  .sec .body { position: absolute; top: 36px; left: 0; right: 0; }
+  .sec p { font-size: 23px; color: #46525E; line-height: 1.4; }
+  .sk { height: 18px; border-radius: 9px; background: linear-gradient(90deg, #F1EEE8 0%, #F8F6F2 50%, #F1EEE8 100%); background-size: 600px 100%; margin-top: 12px; }
+
+  /* steps tracker */
+  .steps { position: absolute; left: 800px; top: 56px; width: 1000px; display: flex; align-items: center; gap: 16px; }
+  .step { display: flex; align-items: center; gap: 12px; padding: 10px 22px 10px 10px; border-radius: 999px; font-size: 21px; font-weight: 600; background: #fff; border: 1.5px solid var(--border); color: var(--subtle); white-space: nowrap; }
+  .step b { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 18px; background: var(--hover); color: var(--muted); }
+  .steps .bar { flex: 1; height: 2px; background: var(--border); position: relative; }
+  .steps .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--action); }
+
+  /* phones */
+  .phone { position: absolute; width: 430px; height: 900px; border-radius: 64px; background: #1C2530; padding: 14px; box-shadow: 0 60px 100px -50px rgba(36,54,71,.55); }
+  .phone .scr { position: relative; width: 402px; height: 872px; border-radius: 52px; overflow: hidden; background: var(--bg); }
+  .phone .notch { position: absolute; left: 50%; top: 18px; width: 26px; height: 26px; margin-left: -13px; border-radius: 50%; background: #1C2530; z-index: 5; }
+  .sb { position: absolute; left: 0; right: 0; top: 0; height: 54px; display: flex; justify-content: space-between; align-items: center; padding: 6px 34px 0; font-size: 17px; font-weight: 600; z-index: 4; }
+  .pg { position: absolute; left: 0; top: 0; width: 402px; height: 872px; }
+  .m-card { background: #fff; border: 1px solid var(--border); border-radius: 22px; }
+  .tabbar { position: absolute; left: 0; right: 0; bottom: 0; height: 92px; background: #fff; border-top: 1px solid var(--divider); display: flex; justify-content: space-around; padding-top: 12px; z-index: 4; }
+  .tabbar div { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 14px; color: var(--subtle); width: 76px; }
+  .tabbar svg { width: 26px; height: 26px; }
+  .tabbar .on { color: var(--action); font-weight: 600; }
+
+  /* chart */
+  .kpi { flex: 1; border: 1px solid var(--border); border-radius: 20px; padding: 18px 24px; }
+  .kpi .k { font-size: 16px; letter-spacing: .14em; text-transform: uppercase; color: var(--subtle); }
+  .kpi .v { font-size: 38px; font-weight: 700; margin-top: 6px; font-variant-numeric: tabular-nums; }
+
+  #banner { position: absolute; left: 800px; width: 1000px; top: 890px; height: 78px; border-radius: 22px; background: var(--success); color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 16px 0 28px; z-index: 30; font-size: 24px; font-weight: 500; box-shadow: 0 30px 60px -30px rgba(62,142,99,.7); }
+  #banner .live { width: 14px; height: 14px; border-radius: 50%; background: #fff; display: inline-block; margin-right: 14px; }
+  /* --- novidades (dez/2026) --- */
+  .card.pl { left: 60px; width: 960px; height: 260px; padding: 34px 40px; }
+  .pl .top { display: flex; align-items: baseline; gap: 16px; }
+  .pl h3 { font-size: 46px; font-weight: 700; letter-spacing: -0.02em; }
+  .pl .badge { font-size: 20px; font-weight: 600; color: var(--action); background: var(--action-soft); padding: 8px 16px; border-radius: 999px; align-self: center; }
+  .pl .price { margin-left: auto; font-size: 64px; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .pl .price small { font-size: 24px; font-weight: 500; color: var(--muted); letter-spacing: 0; margin-left: 6px; }
+  .pl .desc { font-size: 26px; color: var(--muted); margin-top: 6px; }
+  .pl .act { position: absolute; left: 40px; right: 40px; bottom: 30px; display: flex; gap: 14px; align-items: center; }
+  .pl .feat { font-size: 21px; color: var(--sage-ink); background: var(--sage-soft); border-radius: 999px; padding: 8px 16px; font-weight: 500; white-space: nowrap; }
+  .pl .act .btn { margin-left: auto; font-size: 24px; padding: 14px 28px; }
+  .card.pl.hot { border: 3px solid var(--action); box-shadow: 0 50px 90px -50px rgba(40,126,165,.55); }
+  .badge2 { display: inline-flex; align-items: center; gap: 10px; padding: 10px 22px; border-radius: 999px; font-size: 24px; font-weight: 600; white-space: nowrap; }
+  .badge2 i { width: 11px; height: 11px; border-radius: 50%; display: block; }
+  .ib { border-radius: 22px; padding: 26px 30px; }
+  .ib h4 { font-size: 28px; font-weight: 600; }
+  .ib p { font-size: 23px; color: #46525E; line-height: 1.4; margin-top: 8px; }
+  .meth { flex: 1; height: 110px; border-radius: 20px; border: 2px solid var(--border); background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font-size: 25px; font-weight: 600; }
+  .meth svg { width: 36px; height: 36px; }
+  .frow { display: flex; align-items: center; gap: 18px; padding: 22px 0; border-top: 1px solid var(--divider); font-size: 25px; }
+  .wa-in, .wa-out { position: absolute; max-width: 330px; padding: 12px 16px 26px; border-radius: 14px; font-size: 19px; line-height: 1.38; box-shadow: 0 1px 1px rgba(0,0,0,.08); }
+  .wa-in { left: 14px; background: #fff; border-top-left-radius: 4px; }
+  .wa-out { right: 14px; background: #D9FDD3; border-top-right-radius: 4px; }
+  .wa-in small, .wa-out small { position: absolute; right: 12px; bottom: 6px; font-size: 13px; color: #667781; display: flex; gap: 4px; align-items: center; }
+  .rrow { display: flex; align-items: center; gap: 20px; padding: 0 40px; height: 150px; border-top: 1px solid var(--divider); }
+  .rrow .av { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 24px; font-weight: 600; }
+  .rrow .nm { font-size: 28px; }
+  .rrow .sub { font-size: 21px; }
+  .rrow .val { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; margin-right: 10px; }
+  .cbx { display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 500; color: var(--muted); }
+  .cbx b { width: 40px; height: 40px; border-radius: 12px; border: 2px solid var(--border); display: grid; place-items: center; background: #fff; }
+  .cbx b svg { width: 26px; height: 26px; color: #fff; opacity: 0; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <svg id="bgTR" class="abs" style="right:-200px; top:-200px; width:760px; height:760px" viewBox="0 0 560 560">
+    <path d="M120 0 H560 V430 C 500 470, 410 450, 330 380 C 250 310, 150 230, 120 120 C 110 70, 112 30, 120 0 Z" fill="#E4DDEB"/>
+    <path d="M0 40 C 80 160, 220 200, 330 240 C 430 280, 500 330, 545 470" stroke="#D9C2AA" stroke-width="2" fill="none"/>
+  </svg>
+  <svg id="bgBL" class="abs" style="left:-160px; bottom:-60px; width:900px; height:734px" viewBox="0 0 760 620">
+    <path d="M300 620 C 330 470, 470 400, 590 440 C 690 475, 730 560, 740 620 Z" fill="#F1E7DB"/>
+    <path d="M0 40 C 90 70, 140 160, 170 260 C 200 360, 230 400, 330 410 C 260 470, 250 560, 280 620 H0 Z" fill="#D5DACD"/>
+    <path d="M0 260 C 160 300, 330 400, 360 520 C 370 570, 355 600, 330 620" stroke="#7E8A77" stroke-width="2" fill="none"/>
+  </svg>
+
+  <!-- 1 hook: 7 dias grátis -->
+  <div class="scene" id="s1">
+    <div class="abs" style="left:0; right:0; top:470px; display:flex; justify-content:center">
+      <div id="s1lbl" class="lchip" style="background:var(--sage-soft); color:var(--sage-ink); font-size:32px; padding:16px 30px">
+        <svg width="34" height="34" viewBox="0 0 48 48"><path d="M23 33 C 16 22, 24 6, 44 1 C 48 18, 40 32, 23 33 Z" fill="#9FAE96"/><path d="M11 47 C 1 36, 5 19, 22 13 C 30 29, 25 43, 11 47 Z" fill="#A99BBB"/></svg>Novo no ConsultaPsi</div>
+    </div>
+    <div id="s1num" class="abs" style="left:0; right:0; top:560px; text-align:center; font-size:560px; line-height:1; font-weight:700; letter-spacing:-0.05em; color:var(--action)">7</div>
+    <div id="s1a" class="abs" style="left:0; right:0; top:1150px; text-align:center; font-size:120px; font-weight:700; letter-spacing:-0.03em">dias grátis</div>
+    <div id="s1b" class="abs" style="left:0; right:0; top:1310px; text-align:center; font-size:56px; font-weight:500; color:var(--muted)">sem cartão de crédito</div>
+  </div>
+
+  <!-- 2 planos -->
+  <div class="scene" id="s2">
+    <div class="cap" id="s2c"><div class="lbl">Planos</div><div class="line"></div><h1>Planos a partir de R$&nbsp;39 por mês.</h1></div>
+    <div class="card pl" id="pl1" style="top:640px">
+      <div class="top"><h3>Solo</h3><div class="price">R$ 39<small>/ mês</small></div></div>
+      <div class="desc">Para quem atende sozinha, 1 psicóloga.</div>
+      <div class="act"><span class="feat">Lembretes pelo WhatsApp</span><span class="feat">Prontuário completo</span></div>
+    </div>
+    <div class="card pl hot" id="pl2" style="top:920px">
+      <div class="top"><h3>Intermediário</h3><span class="badge">Para equipes</span><div class="price">R$ 99<small>/ mês</small></div></div>
+      <div class="desc">Até 5 profissionais. Tudo do Solo e mais.</div>
+      <div class="act"><span class="feat">Salas sem conflito</span><span class="btn pri" id="s2btn">Começar 7 dias grátis</span></div>
+    </div>
+    <div class="card pl" id="pl3" style="top:1200px">
+      <div class="top"><h3>Expert</h3><div class="price">R$ 149<small>/ mês</small></div></div>
+      <div class="desc">Para equipes maiores. Tudo do Intermediário e mais.</div>
+      <div class="act"><span class="feat">Resumo de documentos com IA</span><span class="feat">Suporte prioritário</span></div>
+    </div>
+  </div>
+
+  <!-- 3 cadastro -->
+  <div class="scene" id="s3">
+    <div class="cap" id="s3c"><div class="lbl">Cadastro</div><div class="line"></div><h1>Sua clínica pronta em um minuto.</h1></div>
+    <div class="card" id="s3card" style="left:60px; top:650px; width:960px; height:800px; overflow:hidden">
+      <div id="s3form" class="abs" style="inset:0">
+        <div class="cardhead"><div class="hic" style="background:var(--action-soft); color:var(--action)"><svg class="ico" viewBox="0 0 24 24"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/></svg></div><h2>Criar sua clínica</h2>
+          <span class="pill" style="background:var(--sage-soft); color:var(--sage-ink); font-size:21px"><i style="background:var(--sage)"></i>Intermediário · 7 dias grátis</span></div>
+        <div style="padding:40px 44px">
+          <div class="field"><label>Nome da clínica</label><div class="inp" style="height:76px; font-size:28px"><span id="s3name"></span><span id="s3caret" style="width:2px; height:34px; background:var(--action); margin-left:-10px"></span></div></div>
+          <div class="field"><label>Seu nome</label><div class="inp" style="height:76px; font-size:28px"><span id="s3you"></span></div></div>
+          <div class="field"><label>Celular</label><div class="inp" style="height:76px; font-size:28px"><span id="s3tel"></span></div></div>
+          <div style="margin-top:34px"><span class="btn pri" id="s3btn" style="width:100%; justify-content:center; font-size:30px; padding:24px 0; border-radius:20px">Criar clínica</span></div>
+          <div style="text-align:center; margin-top:22px; font-size:22px; color:var(--muted)">Sem cartão de crédito.</div>
+        </div>
+      </div>
+      <div id="s3ok" class="abs" style="inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:28px; background:#fff; opacity:0">
+        <div id="s3okic" style="width:170px; height:170px; border-radius:50%; background:var(--success-soft); display:grid; place-items:center; color:var(--success)"><svg class="ico" viewBox="0 0 24 24" style="width:96px; height:96px; stroke-width:2.4"><path d="M20 6 9 17l-5-5"/></svg></div>
+        <div style="font-size:58px; font-weight:700; letter-spacing:-0.02em">Sua clínica está pronta</div>
+        <div style="font-size:32px; color:var(--muted)">Clínica Acolher</div>
+        <span class="badge2" style="background:var(--lav-soft); color:var(--lav-ink); font-size:28px"><i style="background:var(--lav-ink)"></i>Teste grátis · 7 dias</span>
+        <div style="font-size:22px; color:var(--subtle); width:640px; text-align:center; line-height:1.4">Você pode mudar de plano depois, em Configurações → Assinatura.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4 assinatura -->
+  <div class="scene" id="s4">
+    <div class="cap" id="s4c"><div class="lbl">Assinatura</div><div class="line"></div><h1>Pix, boleto ou cartão. O acesso renova sozinho.</h1></div>
+    <div class="card" id="s4card" style="left:60px; top:650px; width:960px; height:840px; overflow:hidden">
+      <div class="cardhead"><div class="hic" style="background:var(--sand-soft); color:var(--sand-ink)"><svg class="ico" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg></div><h2>Assinatura</h2>
+        <span class="stack" style="width:236px; height:56px">
+          <span class="badge2" id="bTrial" style="background:var(--lav-soft); color:var(--lav-ink)"><i style="background:var(--lav-ink)"></i>Teste grátis</span>
+          <span class="badge2" id="bActive" style="background:var(--success-soft); color:var(--success); opacity:0"><i style="background:var(--success)"></i>Ativa</span>
+        </span></div>
+      <div style="padding:30px 44px 0">
+        <div style="font-size:30px">Plano <b>Intermediário</b> · <span style="color:var(--muted)">R$ 99,00/mês</span></div>
+        <div style="position:relative; height:250px; margin-top:26px">
+          <div class="ib abs" id="ibOpen" style="inset:0; background:var(--action-soft)">
+            <h4>Mensalidade de R$ 99,00 · vence em 10/12</h4>
+            <p>Pague por Pix, boleto ou cartão. O acesso é renovado assim que o pagamento é confirmado.</p>
+            <span class="btn pri" id="s4paybtn" style="margin-top:18px; font-size:24px; padding:14px 30px">Pagar agora</span>
+          </div>
+          <div class="ib abs" id="ibPaid" style="inset:0; background:var(--success-soft); opacity:0">
+            <h4 style="color:var(--success)">Pagamento confirmado</h4>
+            <p>Mensalidade de dezembro paga por Pix.<br>Acesso renovado até <b>10/01/2027</b>.</p>
+          </div>
+        </div>
+        <h3 style="font-size:26px; font-weight:600; margin-top:36px; margin-bottom:6px">Faturas</h3>
+        <div class="frow" id="fr1"><span style="flex:1">Dezembro 2026</span><span style="font-weight:600; margin-right:18px">R$ 99,00</span>
+          <span class="stack" style="width:150px; height:46px">
+            <span class="pill" id="frOpen" style="background:var(--warning-soft); color:var(--warning)"><i style="background:var(--warning)"></i>Em aberto</span>
+            <span class="pill" id="frPaid" style="background:var(--success-soft); color:var(--success); opacity:0"><i style="background:var(--success)"></i>Paga</span>
+          </span></div>
+        <div class="frow" style="color:var(--subtle)"><span style="flex:1">Janeiro 2027</span><span style="margin-right:18px">R$ 99,00</span><span style="width:150px; text-align:right; font-size:21px">vence 10/01</span></div>
+      </div>
+      <!-- payment sheet -->
+      <div id="s4sheet" class="abs" style="left:0; right:0; bottom:0; height:560px; background:#fff; border-top:1px solid var(--border); border-radius:30px 30px 0 0; box-shadow:0 -30px 60px -30px rgba(36,54,71,.3); padding:34px 44px">
+        <div style="font-size:30px; font-weight:600">Como você quer pagar?</div>
+        <div style="display:flex; gap:20px; margin-top:24px">
+          <div class="meth" id="mPix"><svg class="ico" viewBox="0 0 24 24"><path d="M12 2 2 12l10 10 10-10Z"/><path d="m8 12 4-4 4 4-4 4Z"/></svg>Pix</div>
+          <div class="meth" id="mBol"><svg class="ico" viewBox="0 0 24 24"><path d="M3 5v14M7 5v14M10 5v14M14 5v14M17 5v14M21 5v14"/></svg>Boleto</div>
+          <div class="meth" id="mCar"><svg class="ico" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Cartão</div>
+        </div>
+        <div id="s4qr" style="display:flex; gap:30px; align-items:center; margin-top:30px">
+          <svg id="qr" width="230" height="230" viewBox="0 0 29 29" shape-rendering="crispEdges" style="border:1px solid var(--border); border-radius:16px; padding:10px; background:#fff"></svg>
+          <div style="flex:1">
+            <div style="font-size:26px; font-weight:600">R$ 99,00</div>
+            <div style="font-size:21px; color:var(--muted); margin-top:6px; line-height:1.4">Aponte a câmera do app do banco ou use o Pix copia e cola.</div>
+            <span class="btn" style="margin-top:18px; font-size:21px">Copiar código Pix</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="toast" id="s4toast" style="left:250px; top:1525px"><span class="ok"><svg class="ico" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span><div>Pagamento confirmado<small>Acesso renovado até 10/01/2027</small></div></div>
+  </div>
+
+  <!-- 5 whatsapp -->
+  <div class="scene" id="s5">
+    <div class="cap" id="s5c"><div class="lbl">Lembretes</div><div class="line"></div><h1>O lembrete da consulta chega sozinho no WhatsApp.</h1></div>
+    <div class="phone" id="s5ph" style="left:325px; top:620px">
+      <div class="scr" style="background:#EFEAE2"><div class="notch"></div><div class="sb" style="background:#fff"><span>8:00</span><span>●●● ▮</span></div>
+        <div class="abs" style="left:0; right:0; top:54px; height:84px; background:#fff; display:flex; align-items:center; gap:14px; padding:0 18px; border-bottom:1px solid #E9EDEF; z-index:3">
+          <span style="font-size:26px; color:#54656F">‹</span>
+          <div style="width:50px; height:50px; border-radius:50%; background:var(--sage-soft); display:grid; place-items:center"><svg width="32" height="32" viewBox="0 0 48 48"><path d="M23 33 C 16 22, 24 6, 44 1 C 48 18, 40 32, 23 33 Z" fill="#9FAE96"/><path d="M11 47 C 1 36, 5 19, 22 13 C 30 29, 25 43, 11 47 Z" fill="#A99BBB"/></svg></div>
+          <div><div style="font-size:20px; font-weight:600; display:flex; align-items:center; gap:6px">ConsultaPsi <svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="10" fill="#25D366"/><path d="m7.5 12.5 3 3 6-6.5" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg></div><div style="font-size:14px; color:#667781">Conta comercial</div></div>
+        </div>
+        <div class="abs" style="left:0; right:0; top:156px; text-align:center"><span style="background:#fff; border-radius:8px; padding:5px 12px; font-size:14px; color:#54656F; box-shadow:0 1px 1px rgba(0,0,0,.06)">HOJE</span></div>
+        <div class="wa-in" id="waIn" style="top:200px">Olá Beatriz, lembrando sua consulta na Clínica Acolher: quinta-feira, 11/12 às 14:00. Em caso de imprevisto, avise a clínica.<small>08:00</small></div>
+        <div class="wa-out" id="waOut" style="top:380px">Combinado, obrigada!<small>08:02 <svg viewBox="0 0 18 12" width="18" height="12"><path d="M1 6.5 4.5 10 11 2M7 9l1 1 7-8" stroke="#53BDEB" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></small></div>
+        <div class="abs" style="left:10px; right:10px; bottom:18px; height:64px; display:flex; gap:10px; align-items:center; z-index:3">
+          <div style="flex:1; height:56px; background:#fff; border-radius:28px; display:flex; align-items:center; padding:0 22px; font-size:19px; color:#8696A0"><span id="waType"></span><span id="waPh">Mensagem</span></div>
+          <div id="waSend" style="width:56px; height:56px; border-radius:50%; background:#00A884; display:grid; place-items:center"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M3 20.5 21 12 3 3.5l.01 6.6L15 12 3.01 13.9Z" fill="#fff"/></svg></div>
+        </div>
+      </div>
+    </div>
+    <div class="toast" id="s5tag" style="left:40px; top:1180px"><span class="ok"><svg class="ico" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span><div>Enviado automaticamente<small>Lembrete da véspera</small></div></div>
+  </div>
+
+  <!-- 6 recibos -->
+  <div class="scene" id="s6">
+    <div class="cap" id="s6c"><div class="lbl">Receita Saúde</div><div class="line"></div><h1>Recibos do mês com os dados prontos.</h1></div>
+    <div class="card" id="s6card" style="left:60px; top:650px; width:960px; height:820px; overflow:hidden">
+      <div class="cardhead" style="flex-wrap:wrap"><div class="hic" style="background:var(--sage-soft); color:var(--sage-ink)"><svg class="ico" viewBox="0 0 24 24"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></div><h2>Recibos (Receita Saúde)</h2>
+        <div style="width:100%; font-size:21px; color:var(--muted); margin-top:2px">Sessões concluídas do mês com os dados prontos para emitir o recibo</div></div>
+      <div style="display:flex; gap:20px; padding:24px 40px">
+        <div style="flex:1"><div style="font-size:18px; font-weight:600; color:var(--muted); margin-bottom:8px">Mês das sessões</div><div class="inp">Dezembro 2026</div></div>
+        <div style="flex:1"><div style="font-size:18px; font-weight:600; color:var(--muted); margin-bottom:8px">Psicóloga</div><div class="inp">Todas</div></div>
+      </div>
+      <div class="rrow" id="r1"><div class="av" style="background:var(--lav-soft); color:var(--lav-ink)">BL</div><div class="grow"><div class="nm">Beatriz Lima</div><div class="sub">CPF ***.482.517-** · 02/12</div></div><div class="val">R$ 180,00</div><div class="cbx" id="cb1"><b><svg class="ico" viewBox="0 0 24 24" style="stroke-width:3"><path d="M20 6 9 17l-5-5"/></svg></b>Emitido</div></div>
+      <div class="rrow" id="r2"><div class="av" style="background:var(--sage-soft); color:var(--sage-ink)">LF</div><div class="grow"><div class="nm">Lucas Ferraz</div><div class="sub">CPF ***.903.244-** · 02/12</div></div><div class="val">R$ 180,00</div><div class="cbx" id="cb2"><b><svg class="ico" viewBox="0 0 24 24" style="stroke-width:3"><path d="M20 6 9 17l-5-5"/></svg></b>Emitido</div></div>
+      <div class="rrow" id="r3"><div class="av" style="background:var(--sand-soft); color:var(--sand-ink)">AM</div><div class="grow"><div class="nm">Ana Martins</div><div class="sub">CPF ***.157.630-** · 03/12</div></div><div class="val">R$ 200,00</div><div class="cbx" id="cb3"><b><svg class="ico" viewBox="0 0 24 24" style="stroke-width:3"><path d="M20 6 9 17l-5-5"/></svg></b>Emitido</div></div>
+      <div id="s6sum" style="position:absolute; left:40px; right:40px; bottom:30px; height:70px; border-radius:18px; background:var(--success-soft); color:var(--success); display:flex; align-items:center; justify-content:center; font-size:25px; font-weight:600">3 de 3 recibos emitidos</div>
+    </div>
+  </div>
+
+  <!-- 7 outro -->
+  <div class="scene" id="s7">
+    <div class="abs" style="left:0; right:0; top:640px; display:flex; justify-content:center">
+      <div class="logo">
+        <svg id="leaf7" width="130" height="130" viewBox="0 0 48 48">
+          <path d="M23 33 C 16 22, 24 6, 44 1 C 48 18, 40 32, 23 33 Z" fill="#9FAE96"/>
+          <path d="M11 47 C 1 36, 5 19, 22 13 C 30 29, 25 43, 11 47 Z" fill="#A99BBB"/>
+          <path d="M22 13 C 26 21, 27 28, 25 33 C 21 30, 20 22, 22 13 Z" fill="#E9E6EE" opacity="0.9"/>
+        </svg>
+        <div id="w7" class="word" style="font-size:112px">Consulta<b>Psi</b></div>
+      </div>
+    </div>
+    <div id="s7tag" class="abs" style="left:60px; right:60px; top:860px; text-align:center; font-size:70px; font-weight:600; letter-spacing:-0.02em">7 dias grátis, sem cartão.</div>
+    <div id="s7sub" class="abs" style="left:60px; right:60px; top:970px; text-align:center; font-size:38px; color:var(--muted)">Planos a partir de R$ 39 por mês.</div>
+    <div class="abs" style="left:0; right:0; top:1080px; display:flex; justify-content:center">
+      <div class="pillrow">
+        <div id="o1" class="lchip" style="background:var(--action-soft); color:var(--action)"><svg class="ico" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Web</div>
+        <div id="o2" class="lchip" style="background:var(--sage-soft); color:var(--sage-ink)"><svg class="ico" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>App Android</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="ripple"></div>
+  <div id="touch"></div>
+  <svg id="cursor" viewBox="0 0 24 24"><path d="M4 2.5 L4 19.5 L8.6 15.4 L11.6 22 L14.6 20.7 L11.7 14.2 L18 14.2 Z" fill="#1F2937" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+</div>
+
+<script>
+const B = 60 / 96;
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const p = (t, a, b) => clamp((t - a) / (b - a));
+const eo = (x) => 1 - Math.pow(1 - x, 3);
+const eio = (x) => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const back = (x) => { const c = 1.6; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const lerp = (a, b, x) => a + (b - a) * x;
+const bump = (t, t0, d = 0.2) => Math.sin(p(t, t0 - d / 2, t0 + d / 2) * Math.PI);
+
+function show(el, t, tin, tout, o = {}) {
+  if (typeof el === 'string') el = $(el);
+  const dy = o.dy ?? 30, dur = o.dur ?? 0.45, outDur = o.outDur ?? 0.25;
+  const i = eo(p(t, tin, tin + dur));
+  const out = tout == null ? 0 : eio(p(t, tout, tout + outDur));
+  const sc = o.scale ? lerp(o.scale, 1, o.bounce ? back(p(t, tin, tin + dur)) : i) : 1;
+  const ox = (o.dx ? o.dx * (1 - i) : 0) + (o.outDx ? o.outDx * out : 0);
+  el.style.opacity = (i * (1 - out)).toFixed(4);
+  el.style.transform = `translate(${ox.toFixed(2)}px, ${(dy * (1 - i) - (o.outDy ?? (o.outDx ? 0 : 24)) * out).toFixed(2)}px) scale(${sc.toFixed(4)})`;
+  return i * (1 - out);
+}
+const swap = (a, b, t, t0, d = 0.3) => { const s = eo(p(t, t0, t0 + d)); $(a).style.opacity = 1 - s; $(b).style.opacity = s; $(b).style.transform = `scale(${lerp(0.75, 1, back(p(t, t0, t0 + d))).toFixed(3)})`; return s; };
+const type = (el, text, t, t0, cps = 22) => { $(el).textContent = text.slice(0, Math.max(0, Math.floor((t - t0) * cps))); };
+const press = (id, t, t0, k = 0.07) => { $(id).style.transform = `scale(${(1 - bump(t, t0) * k).toFixed(3)})`; };
+
+const SB = [0, 6, 14, 20, 30, 38, 44, 50];
+const S = SB.map(b => b * B);
+const OUT = (k) => S[k] - 0.3;
+const at = (beat) => beat * B;
+const DURATION = S[S.length - 1];
+
+let P = {};
+function measure() {
+  document.querySelectorAll('#stage *').forEach(e => { if (e.style) e.style.transform = ''; });
+  const c = (id) => { const b = $(id).getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; };
+  ['s2btn', 's3btn', 's4paybtn', 'mPix', 'waSend', 'cb1', 'cb2', 'cb3'].forEach(id => P[id] = c(id));
+  P.waSend = [540 + (P.waSend[0] - 540) * 1.06, 620 + (P.waSend[1] - 620) * 1.06];
+  P.cb1 = [P.cb1[0] - 50, P.cb1[1]]; P.cb2 = [P.cb2[0] - 50, P.cb2[1]]; P.cb3 = [P.cb3[0] - 50, P.cb3[1]];
+}
+function track(t, keys) {
+  if (t <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    if (t <= keys[i][0]) { const k = eio(p(t, keys[i - 1][0], keys[i][0])); const a = keys[i - 1][1], b = keys[i][1]; return [lerp(a[0], b[0], k), lerp(a[1], b[1], k) - Math.sin(k * Math.PI) * 30]; }
+  }
+  return keys[keys.length - 1][1];
+}
+const off = (pt, dx, dy) => [pt[0] + dx, pt[1] + dy];
+
+function buildQR() {
+  // decorative QR-like pattern (not a real code)
+  let h = '<rect width="29" height="29" fill="#fff"/>';
+  const finder = (x, y) => `<rect x="${x}" y="${y}" width="7" height="7" fill="#243647"/><rect x="${x + 1}" y="${y + 1}" width="5" height="5" fill="#fff"/><rect x="${x + 2}" y="${y + 2}" width="3" height="3" fill="#243647"/>`;
+  let s = 7;
+  for (let y = 0; y < 29; y++) for (let x = 0; x < 29; x++) {
+    if ((x < 8 && y < 8) || (x > 20 && y < 8) || (x < 8 && y > 20)) continue;
+    s = (s * 1103515245 + 12345) & 0x7fffffff;
+    if ((s >> 16) % 100 < 46) h += `<rect class="q" x="${x}" y="${y}" width="1" height="1" fill="#243647"/>`;
+  }
+  $('qr').innerHTML = h + finder(0, 0) + finder(22, 0) + finder(0, 22);
+}
+
+function render(t) {
+  $('bgTR').style.transform = `translate(${(Math.sin(t * 0.35) * 18).toFixed(2)}px, ${(Math.cos(t * 0.3) * 14).toFixed(2)}px) rotate(${(Math.sin(t * .2) * 1.5).toFixed(2)}deg)`;
+  $('bgBL').style.transform = `translate(${(Math.cos(t * 0.3) * 16).toFixed(2)}px, ${(Math.sin(t * 0.33) * 12).toFixed(2)}px)`;
+  const on = (k) => t >= S[k - 1] - 0.05 && t < S[k] + 0.05;
+  for (let k = 1; k <= 7; k++) $('s' + k).style.visibility = on(k) ? 'visible' : 'hidden';
+  let cur = null, clicks = [], taps = [];
+
+  // 1 hook
+  if (on(1)) {
+    show('s1lbl', t, 0.1, OUT(1), { dy: 16, dur: 0.35 });
+    const n = p(t, at(1), at(1) + 0.55), no = eio(p(t, OUT(1), OUT(1) + 0.25));
+    $('s1num').style.opacity = (clamp(n * 4) * (1 - no)).toFixed(4);
+    $('s1num').style.transform = `translateY(${(-30 * no).toFixed(1)}px) scale(${(n <= 0 ? 0.3 : lerp(0.3, 1, back(n))).toFixed(4)}) rotate(${((1 - eo(n)) * -8).toFixed(2)}deg)`;
+    show('s1a', t, at(2), OUT(1), { dy: 40, dur: 0.4 });
+    show('s1b', t, at(3), OUT(1), { dy: 30, dur: 0.4 });
+  }
+
+  // 2 planos (beats 6–14)
+  if (on(2)) {
+    show('s2c', t, S[1] + 0.1, OUT(2), { dy: 0, dx: -40 });
+    ['pl1', 'pl2', 'pl3'].forEach((id, i) => show(id, t, at(7 + i * 0.5), OUT(2), { dy: 0, dx: i === 1 ? -140 : 140, dur: 0.5 }));
+    const hot = eo(p(t, at(9.5), at(10.2)));
+    $('pl2').style.transform += ` scale(${(1 + 0.03 * hot).toFixed(4)})`;
+    press('s2btn', t, at(12));
+    cur = { pt: track(t, [[at(10), [880, 1560]], [at(12) - 0.1, P.s2btn], [at(13.3), off(P.s2btn, 70, 110)]]), o: p(t, at(9.9), at(10.1)) * (1 - p(t, OUT(2), OUT(2) + 0.2)) };
+    clicks.push([at(12), P.s2btn]);
+  }
+
+  // 3 cadastro (beats 14–20)
+  if (on(3)) {
+    show('s3c', t, S[2] + 0.1, OUT(3), { dy: 0, dx: -40 });
+    show('s3card', t, S[2], OUT(3), { dy: 60, dur: 0.5 });
+    type('s3name', 'Clínica Acolher', t, S[2] + 0.4, 24);
+    type('s3you', 'Helena Prado', t, at(15.5), 26);
+    type('s3tel', '(51) 9 8765-4321', t, at(16) + 0.05, 34);
+    $('s3caret').style.opacity = t < at(15.5) ? (Math.floor(t * 3) % 2 ? 0.2 : 1) : 0;
+    press('s3btn', t, at(17));
+    const ok = eo(p(t, at(17) + 0.08, at(17) + 0.4));
+    $('s3ok').style.opacity = ok;
+    $('s3okic').style.transform = `scale(${lerp(0.4, 1, back(p(t, at(17) + 0.1, at(17) + 0.55))).toFixed(3)})`;
+    cur = { pt: track(t, [[at(15.7), [900, 1600]], [at(17) - 0.1, P.s3btn], [at(18.3), off(P.s3btn, 160, 140)]]), o: p(t, at(15.6), at(15.8)) * (1 - p(t, at(18), at(18.3))) };
+    clicks.push([at(17), P.s3btn]);
+  }
+
+  // 4 assinatura (beats 20–30)
+  if (on(4)) {
+    show('s4c', t, S[3] + 0.1, OUT(4), { dy: 0, dx: -40 });
+    show('s4card', t, S[3], OUT(4), { dy: 60, dur: 0.5 });
+    press('s4paybtn', t, at(22));
+    // sheet up at 22, down at 26
+    const up = eo(p(t, at(22) + 0.05, at(22) + 0.45)), dn = eio(p(t, at(26) + 0.1, at(26) + 0.45));
+    $('s4sheet').style.transform = `translateY(${((1 - up) * 600 + dn * 600).toFixed(1)}px)`;
+    const pix = t >= at(24) + 0.04;
+    $('mPix').style.background = pix ? 'var(--action-soft)' : '#fff'; $('mPix').style.borderColor = pix ? 'var(--action)' : 'var(--border)'; $('mPix').style.color = pix ? 'var(--action)' : 'var(--ink)';
+    press('mPix', t, at(24), 0.06);
+    show('s4qr', t, at(24) + 0.1, null, { dy: 20, dur: 0.4 });
+    swap('ibOpen', 'ibPaid', t, at(26) + 0.4);
+    $('ibPaid').style.transform = '';
+    swap('bTrial', 'bActive', t, at(26) + 0.5);
+    swap('frOpen', 'frPaid', t, at(27));
+    show('s4toast', t, at(26) + 0.2, OUT(4), { dy: -20, scale: 0.92 });
+    cur = { pt: track(t, [[S[3] + 0.6, [900, 1580]], [at(22) - 0.1, P.s4paybtn], [at(24) - 0.1, P.mPix], [at(25.6), off(P.mPix, 120, 160)]]), o: p(t, S[3] + 0.5, S[3] + 0.7) * (1 - p(t, at(25.4), at(25.7))) };
+    clicks.push([at(22), P.s4paybtn], [at(24), P.mPix]);
+  }
+
+  // 5 whatsapp (beats 30–38)
+  if (on(5)) {
+    show('s5c', t, S[4] + 0.1, OUT(5), { dy: 0, dx: -40 });
+    const pi = eo(p(t, S[4], S[4] + 0.6)), po = eio(p(t, OUT(5), OUT(5) + 0.25));
+    $('s5ph').style.opacity = pi * (1 - po);
+    $('s5ph').style.transform = `translateY(${(120 * (1 - pi) - 30 * po).toFixed(1)}px) rotate(${(3 * (1 - pi) + Math.sin(t * 0.8) * 0.5).toFixed(2)}deg) scale(1.06)`; $("s5ph").style.transformOrigin = "50% 0";
+    const mi = p(t, at(31), at(31) + 0.45);
+    $('waIn').style.opacity = clamp(mi * 3); $('waIn').style.transformOrigin = '0 0';
+    $('waIn').style.transform = `scale(${(mi <= 0 ? 0.6 : lerp(0.6, 1, back(mi))).toFixed(3)})`;
+    show('s5tag', t, at(32), OUT(5), { dy: 20, scale: 0.9, dx: -40 });
+    type('waType', 'Combinado, obrigada!', t, at(33.5), 18);
+    $('waPh').style.display = t >= at(33.5) && t < at(35) ? 'none' : '';
+    if (t >= at(35)) $('waType').textContent = '';
+    press('waSend', t, at(35), 0.12);
+    const ro = p(t, at(35) + 0.05, at(35) + 0.45);
+    $('waOut').style.opacity = clamp(ro * 3); $('waOut').style.transformOrigin = '100% 0';
+    $('waOut').style.transform = `scale(${(ro <= 0 ? 0.6 : lerp(0.6, 1, back(ro))).toFixed(3)})`;
+    taps.push([at(35), P.waSend]);
+  }
+
+  // 6 recibos (beats 38–44)
+  if (on(6)) {
+    show('s6c', t, S[5] + 0.1, OUT(6), { dy: 0, dx: -40 });
+    show('s6card', t, S[5], OUT(6), { dy: 60, dur: 0.5 });
+    ['r1', 'r2', 'r3'].forEach((id, i) => show(id, t, S[5] + 0.3 + i * 0.1, null, { dy: 16, dx: 24 }));
+    [40, 41, 42].forEach((bt, i) => {
+      const f = eo(p(t, at(bt) + 0.03, at(bt) + 0.2)), el = $('cb' + (i + 1));
+      el.querySelector('b').style.background = f > 0.5 ? 'var(--success)' : '#fff';
+      el.querySelector('b').style.borderColor = f > 0.5 ? 'var(--success)' : 'var(--border)';
+      el.querySelector('svg').style.opacity = f;
+      el.querySelector('b').style.transform = `scale(${(1 - bump(t, at(bt)) * 0.15).toFixed(3)})`;
+      el.style.color = f > 0.5 ? 'var(--success)' : 'var(--muted)';
+    });
+    show('s6sum', t, at(42.5), OUT(6), { dy: 20, scale: 0.95 });
+    cur = { pt: track(t, [[S[5] + 0.7, [700, 1600]], [at(40) - 0.1, P.cb1], [at(41) - 0.1, P.cb2], [at(42) - 0.1, P.cb3], [at(43.3), off(P.cb3, 40, 160)]]), o: p(t, S[5] + 0.6, S[5] + 0.8) * (1 - p(t, OUT(6), OUT(6) + 0.2)) };
+    clicks.push([at(40), P.cb1], [at(41), P.cb2], [at(42), P.cb3]);
+  }
+
+  // 7 outro
+  if (on(7)) {
+    const li = p(t, S[6], S[6] + 0.6), leaf = $('leaf7');
+    leaf.style.transform = `scale(${(li <= 0 ? 0 : back(li)).toFixed(4)}) rotate(${((1 - eo(li)) * -30).toFixed(2)}deg)`; leaf.style.opacity = clamp(li * 3);
+    const wi = eo(p(t, S[6] + 0.15, S[6] + 0.7)); $('w7').style.opacity = wi; $('w7').style.clipPath = `inset(0 ${((1 - wi) * 100).toFixed(2)}% 0 0)`;
+    show('s7tag', t, S[6] + B, null);
+    show('s7sub', t, S[6] + 2 * B, null, { dy: 20 });
+    show('o1', t, S[6] + 3 * B, null, { scale: 0.7, bounce: true, dy: 10 });
+    show('o2', t, S[6] + 3.5 * B, null, { scale: 0.7, bounce: true, dy: 10 });
+  }
+
+  const c = $('cursor'), last = clicks.filter(k => t >= k[0]).pop();
+  if (cur && cur.o > 0) { c.style.opacity = cur.o; c.style.transform = `translate(${(cur.pt[0] - 8).toFixed(1)}px, ${(cur.pt[1] - 6).toFixed(1)}px) scale(${last && t - last[0] < 0.15 ? 0.88 : 1})`; }
+  else c.style.opacity = 0;
+  const r = $('ripple');
+  if (last && t - last[0] < 0.5) { const k = (t - last[0]) / 0.5; r.style.left = last[1][0] + 'px'; r.style.top = last[1][1] + 'px'; r.style.opacity = (1 - k) * 0.7; r.style.transform = `scale(${(0.3 + eo(k) * 1.1).toFixed(3)})`; }
+  else r.style.opacity = 0;
+  const th = $('touch'); let tv = 0;
+  for (const [t0, pt] of taps) { const k = (t - (t0 - 0.25)) / 0.6; if (k >= 0 && k <= 1) { tv = Math.sin(k * Math.PI); th.style.left = pt[0] + 'px'; th.style.top = pt[1] + 'px'; th.style.transform = `scale(${(1.2 - 0.3 * Math.sin(clamp((t - t0 + 0.08) / 0.16) * Math.PI)).toFixed(3)})`; } }
+  th.style.opacity = tv.toFixed(3);
+}
+
+window.__ready = (async () => {
+  await document.fonts.ready;
+  for (const w of [400, 500, 600, 700]) await document.fonts.load(`${w} 40px "DM Sans"`);
+  buildQR();
+  measure();
+  render(0);
+  return document.fonts.check('600 40px "DM Sans"');
+})();
+window.render = render;
+</script>
+</body>
+</html>

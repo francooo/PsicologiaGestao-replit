@@ -42,3 +42,11 @@ brag-output/work/stills/
 brag-output/work/stills2/
 brag-output/work/*.png
 brag-output/work/*.wav
+# same for timestamped runs (brag-output-YYYY-MM-DD-HHmmss/)
+brag-output-*/work/chrome-profile/
+brag-output-*/work/frames/
+brag-output-*/work/stills*/
+brag-output-*/work/seq/
+brag-output-*/work/*.png
+brag-output-*/work/*.wav
+brag-output-*/work/raw.mp4
