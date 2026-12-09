@@ -11,6 +11,7 @@ import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { DateTimeField } from '@/components/ui/DateTimeField';
+import { DurationPicker } from '@/components/agenda/DurationPicker';
 import { Screen } from '@/components/ui/Screen';
 import { Segmented } from '@/components/ui/Segmented';
 import { SelectField } from '@/components/ui/SelectField';
@@ -35,7 +36,7 @@ const schema = z
     date: z.string().min(1, 'Data é obrigatória'),
     startTime: z.string().min(1, 'Horário de início é obrigatório'),
     endTime: z.string().min(1, 'Horário de término é obrigatório'),
-    duration: z.enum(['50', '60', '90']),
+    duration: z.string().regex(/^\d+$/),
     notes: z.string().optional(),
   })
   .refine((d) => d.modality === 'online' || d.roomId > 0, { message: 'Selecione a sala', path: ['roomId'] })
@@ -50,11 +51,6 @@ const statusOptions = [
   { label: 'Primeira sessão', value: 'first-session' },
 ];
 
-const durationOptions = [
-  { label: '50 minutos', value: '50' as const },
-  { label: '60 minutos', value: '60' as const },
-  { label: '90 minutos', value: '90' as const },
-];
 
 
 export default function NewAppointmentScreen() {
@@ -276,13 +272,11 @@ export default function NewAppointmentScreen() {
             control={control}
             name="duration"
             render={({ field }) => (
-              <SelectField
-                label="Duração"
-                value={field.value}
-                options={durationOptions}
-                onChange={(v) => {
-                  field.onChange(v);
-                  setValue('endTime', addMinutes(getValues('startTime'), Number(v)), { shouldValidate: true });
+              <DurationPicker
+                value={Number(field.value) || 50}
+                onChange={(m) => {
+                  field.onChange(String(m));
+                  setValue('endTime', addMinutes(getValues('startTime'), m), { shouldValidate: true });
                 }}
               />
             )}

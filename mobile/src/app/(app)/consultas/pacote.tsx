@@ -8,6 +8,7 @@ import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { DateTimeField } from '@/components/ui/DateTimeField';
+import { DurationPicker } from '@/components/agenda/DurationPicker';
 import { Screen } from '@/components/ui/Screen';
 import { Segmented } from '@/components/ui/Segmented';
 import { SelectField } from '@/components/ui/SelectField';
@@ -35,7 +36,6 @@ import {
 import { colors, radius } from '@/theme/tokens';
 
 const SESSION_TYPES = ['Terapia Individual', 'Retorno', 'Avaliação Inicial', 'Acompanhamento', 'Orientação Familiar', 'Outro'];
-const DURATIONS = ['50', '60', '90'] as const;
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 type Row = { key: string; date: string; startTime: string; endTime: string; included: boolean; extra?: boolean };
@@ -74,7 +74,7 @@ export default function PackageScreen() {
   const [modality, setModality] = useState<'presential' | 'online'>('presential');
   const [roomId, setRoomId] = useState(0);
   const [sessionType, setSessionType] = useState<string | null>(null);
-  const [duration, setDuration] = useState<(typeof DURATIONS)[number]>('50');
+  const [duration, setDuration] = useState('50');
   const [notes, setNotes] = useState('');
   const [filledFrom, setFilledFrom] = useState<string | null>(null);
   const [month, setMonth] = useState(defaultMonth);
@@ -135,7 +135,7 @@ export default function PackageScreen() {
       setRoomId(last.roomId);
     }
     const mins = String(minutesBetween(last.startTime.slice(0, 5), last.endTime.slice(0, 5)));
-    if ((DURATIONS as readonly string[]).includes(mins)) setDuration(mins as (typeof DURATIONS)[number]);
+    if (Number(mins) >= 10 && Number(mins) <= 240) setDuration(mins);
     const lastType = (last as { sessionType?: string | null }).sessionType;
     if (lastType) setSessionType(lastType);
     if (!Object.keys(weekdays).length) setWeekdays({ [weekdayOf(last.date)]: last.startTime.slice(0, 5) });
@@ -416,8 +416,7 @@ export default function PackageScreen() {
             />
           ))}
 
-          <AppText variant="label">Duração</AppText>
-          <Segmented segments={DURATIONS.map((d) => ({ label: `${d} min`, value: d }))} value={duration} onChange={setDuration} />
+          <DurationPicker value={durationMin} onChange={(m) => setDuration(String(m))} />
           <AppText variant="label">Frequência</AppText>
           <Segmented
             segments={[

@@ -27,6 +27,7 @@ import whatsappRouter from "./routes/whatsapp";
 import twilioRouter from "./routes/twilio";
 import healthReceiptsRouter from "./routes/health-receipts";
 import appointmentPackagesRouter from "./routes/appointment-packages";
+import appointmentDurationsRouter from "./routes/appointment-durations";
 import asaasRouter from "./routes/asaas";
 import asaasStatusRouter from "./routes/asaas-status";
 import signupRouter from "./routes/signup";
@@ -1752,6 +1753,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/health-receipts", healthReceiptsRouter);
   // Agendar pacote: every session of a patient's month at once
   app.use("/api/appointment-packages", appointmentPackagesRouter);
+  // Session lengths: 50/60/90 + the clinic's own ("+ Outra")
+  app.use("/api/appointment-durations", appointmentDurationsRouter);
 
   // Care module — public response routes (no auth required) — MUST be mounted FIRST
   // so that /api/care/respond/:token is reachable before the authenticated dispatch

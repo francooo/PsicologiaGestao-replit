@@ -71,6 +71,8 @@ export const companies = pgTable("companies", {
   // Who Asaas bills (CPF or CNPJ digits) and their mobile, from the self-service sign-up
   billingDocument: text("billing_document"),
   billingPhone: text("billing_phone"),
+  // Session lengths the clinic added with "+ Outra" (minutes), on top of 50/60/90
+  appointmentDurations: jsonb("appointment_durations").$type<number[]>(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

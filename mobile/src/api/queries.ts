@@ -49,3 +49,13 @@ export function usePsychologists(enabled = true) {
     enabled,
   });
 }
+
+/** The clinic's session lengths: 50/60/90 + the ones added with "+ Outra" (defaults while loading). */
+export function useDurations() {
+  const q = useQuery({
+    queryKey: ['/api/appointment-durations'],
+    queryFn: () => api<{ durations: number[]; custom: number[] }>('/api/appointment-durations'),
+    staleTime: 5 * 60_000,
+  });
+  return { durations: q.data?.durations ?? [50, 60, 90], custom: q.data?.custom ?? [] };
+}

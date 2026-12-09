@@ -90,3 +90,16 @@ export function splitPackagePrice(total: number, sessions: number): number[] {
   const each = Math.floor(cents / sessions);
   return Array.from({ length: sessions }, (_, i) => (i === sessions - 1 ? cents - each * (sessions - 1) : each) / 100);
 }
+
+/** Session lengths every clinic has (minutes); clinics add their own with "+ Outra". */
+export const DEFAULT_DURATIONS = [50, 60, 90] as const;
+/** Extra lengths a clinic may keep. */
+export const MAX_CUSTOM_DURATIONS = 8;
+
+/** A session length the clinic may save: whole minutes from 10 to 240, in steps of 5. */
+export const validDuration = (n: number) => Number.isInteger(n) && n >= 10 && n <= 240 && n % 5 === 0;
+
+/** Default + clinic lengths (+ any other one in use), sorted, no repeats. */
+export function mergeDurations(...lists: (readonly number[] | null | undefined)[]) {
+  return Array.from(new Set(lists.flatMap((l) => l ?? []).filter((n) => Number.isFinite(n) && n > 0))).sort((a, b) => a - b);
+}

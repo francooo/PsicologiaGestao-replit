@@ -29,6 +29,7 @@ import { Calendar as DayCalendar } from "@/components/ui/calendar";
 import { Checkbox } from "@/components/ui/checkbox";
 import { IconField, InfoBanner, ModalHeader } from "@/components/cp/fields";
 import { cpButton } from "@/components/cp/PageHeader";
+import { DurationPicker } from "@/components/appointments/DurationPicker";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { ApiError, errorMessage } from "@/lib/api-error";
@@ -49,7 +50,6 @@ import {
 } from "@shared/packages";
 
 const SESSION_TYPES = ["Terapia Individual", "Retorno", "Avaliação Inicial", "Acompanhamento", "Orientação Familiar", "Outro"];
-const DURATIONS = ["50", "60", "90"];
 // Monday first: how a Brazilian week reads
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
@@ -199,7 +199,7 @@ export function PackageDialog({ psychologists, rooms, patients, allAppointments,
       setRoomId(last.roomId);
     }
     const mins = minutesBetween(last.startTime.slice(0, 5), last.endTime.slice(0, 5));
-    if (DURATIONS.includes(String(mins))) setDuration(String(mins));
+    if (mins >= 10 && mins <= 240) setDuration(String(mins));
     if (last.sessionType) setSessionType(last.sessionType);
     if (!Object.keys(weekdays).length) setWeekdays({ [weekdayOf(last.date)]: last.startTime.slice(0, 5) });
     setFilledFrom(`${dayLabel(last.date)} às ${last.startTime.slice(0, 5)}`);
@@ -542,16 +542,7 @@ export function PackageDialog({ psychologists, rooms, patients, allAppointments,
           )}
 
           <div className="flex flex-wrap items-end gap-4">
-            <div>
-              <span className={labelCls}>Duração</span>
-              <div className="mt-1.5 flex w-fit overflow-hidden rounded-xl border border-cp-border" role="group" aria-label="Duração">
-                {DURATIONS.map((d, i) => (
-                  <button key={d} type="button" aria-pressed={duration === d} onClick={() => setDuration(d)} className={cn(modalityBtn(duration === d), i > 0 && "border-l border-cp-border")}>
-                    {d} min
-                  </button>
-                ))}
-              </div>
-            </div>
+            <DurationPicker value={durationMin} onChange={(m) => setDuration(String(m))} />
             <div>
               <span className={labelCls}>Frequência</span>
               <div className="mt-1.5 flex w-fit overflow-hidden rounded-xl border border-cp-border" role="group" aria-label="Frequência">

@@ -93,6 +93,7 @@ import { appointmentStatus, statusOf, toneClasses, type Tone } from "@/component
 import { WhatsAppIcon } from "@/components/cp/WhatsAppIcon";
 import { ReminderDialog } from "@/components/whatsapp/ReminderDialog";
 import { PackageDialog } from "@/components/appointments/PackageDialog";
+import { DurationPicker } from "@/components/appointments/DurationPicker";
 import { PackageDetailsDialog } from "@/components/appointments/PackageDetailsDialog";
 import { professionalTitleLabel } from "@shared/professional-title";
 
@@ -109,7 +110,7 @@ const appointmentFormSchema = insertAppointmentSchema.extend({
   startTime: z.string().min(1, "Informe o horário de início"),
   endTime: z.string().min(1, "Informe o horário de término"),
   notes: z.string().max(500, "Use no máximo 500 caracteres").nullable().optional(),
-  duration: z.enum(["50", "60", "90"]).optional(),
+  duration: z.string().regex(/^\d+$/).optional(),
 });
 type AppointmentFormValues = z.infer<typeof appointmentFormSchema>;
 
@@ -1511,17 +1512,10 @@ function AppointmentDialog({
               </div>
               <FormField control={form.control} name="duration" render={({ field }: any) => (
                 <FormItem>
-                  <FormLabel className={labelCls}>Duração</FormLabel>
-                  <IconField icon={Clock}>
-                    <Select onValueChange={v => { field.onChange(v); updateEndTime(form.getValues("startTime"), v); }} value={field.value}>
-                      <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
-                      <SelectContent>
-                        <SelectItem value="50">50 minutos</SelectItem>
-                        <SelectItem value="60">60 minutos</SelectItem>
-                        <SelectItem value="90">90 minutos</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </IconField>
+                  <DurationPicker
+                    value={Number(field.value) || 50}
+                    onChange={(m) => { field.onChange(String(m)); updateEndTime(form.getValues("startTime"), String(m)); }}
+                  />
                   <FormMessage />
                 </FormItem>
               )} />
