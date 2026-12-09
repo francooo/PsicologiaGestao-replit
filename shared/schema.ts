@@ -283,7 +283,33 @@ export const appointments = pgTable("appointments", {
   notes: text("notes"),
   // Terapia Individual, Retorno, Avaliação Inicial, Acompanhamento, Orientação Familiar, Outro (optional)
   sessionType: text("session_type"),
+  // Session of a monthly package (Agendar pacote) and its share of the package price
+  packageId: integer("package_id").references(() => appointmentPackages.id, { onDelete: "set null" }),
+  sessionPrice: decimal("session_price", { precision: 10, scale: 2 }),
 });
+
+// A patient's package (e.g. every Tuesday in December): its sessions are appointments with packageId
+export const appointmentPackages = pgTable(
+  "appointment_packages",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("company_id").notNull().references(() => companies.id),
+    patientName: text("patient_name").notNull(),
+    psychologistId: integer("psychologist_id").notNull(),
+    label: text("label").notNull(), // "Dezembro/2026"
+    sessionsCount: integer("sessions_count").notNull(),
+    // Optional agreed price; sessionPrice = total / sessions (the last session takes the leftover cents)
+    totalPrice: decimal("total_price", { precision: 10, scale: 2 }),
+    sessionPrice: decimal("session_price", { precision: 10, scale: 2 }),
+    notes: text("notes"),
+    status: text("status").notNull().default("active"), // active, canceled
+    createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("appointment_packages_company_idx").on(t.companyId)]
+);
+
+export type AppointmentPackage = typeof appointmentPackages.$inferSelect;
 
 export const insertAppointmentSchema = createInsertSchema(appointments).pick({
   patientName: true,

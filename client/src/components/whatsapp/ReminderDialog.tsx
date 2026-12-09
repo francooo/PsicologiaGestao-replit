@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Loader2, Phone } from "lucide-react";
+import { Loader2, Phone, Repeat } from "lucide-react";
+import { packagePosition, usePackage } from "@/components/appointments/PackageDetailsDialog";
 import { MESSAGE_MAX_LENGTH, toWhatsAppNumber, whatsappLink } from "@shared/whatsapp-message";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -25,16 +26,41 @@ async function getJson<T>(url: string): Promise<T> {
  * "Lembrar pelo WhatsApp": the clinic's text already filled for this appointment, editable, and a
  * button that opens the WhatsApp of whoever is using the system in the chat with the patient.
  */
-export function ReminderDialog({ appointmentId, onClose }: { appointmentId: number | null; onClose: () => void }) {
+export function ReminderDialog({
+  appointmentId,
+  packageId,
+  onOpenPackage,
+  onClose,
+}: {
+  appointmentId: number | null;
+  /** The appointment is a session of this package (Agendar pacote): shows its position and "Ver pacote". */
+  packageId?: number | null;
+  onOpenPackage?: (packageId: number) => void;
+  onClose: () => void;
+}) {
   return (
     <Dialog open={appointmentId !== null} onOpenChange={(open) => !open && onClose()}>
-      {appointmentId !== null && <ReminderContent key={appointmentId} appointmentId={appointmentId} onClose={onClose} />}
+      {appointmentId !== null && (
+        <ReminderContent key={appointmentId} appointmentId={appointmentId} packageId={packageId ?? null} onOpenPackage={onOpenPackage} onClose={onClose} />
+      )}
     </Dialog>
   );
 }
 
-function ReminderContent({ appointmentId, onClose }: { appointmentId: number; onClose: () => void }) {
+function ReminderContent({
+  appointmentId,
+  packageId,
+  onOpenPackage,
+  onClose,
+}: {
+  appointmentId: number;
+  packageId: number | null;
+  onOpenPackage?: (packageId: number) => void;
+  onClose: () => void;
+}) {
   const { toast } = useToast();
+  const pkg = usePackage(packageId);
+  const position = packagePosition(pkg.data, appointmentId);
   const { data, isLoading, error } = useQuery({
     queryKey: reminderKey(appointmentId),
     queryFn: () => getJson<ReminderItem>(`/api/whatsapp/appointments/${appointmentId}/reminder`),
@@ -98,6 +124,19 @@ function ReminderContent({ appointmentId, onClose }: { appointmentId: number; on
         </div>
       ) : (
         <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
+          {packageId && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cp-action/30 bg-cp-action-soft px-4 py-2.5">
+              <span className="flex items-center gap-2 text-[14px] font-medium text-cp-ink">
+                <Repeat className="h-4 w-4 text-cp-action" />
+                {position ?? "Sessão de um pacote"}
+              </span>
+              {onOpenPackage && (
+                <button type="button" onClick={() => onOpenPackage(packageId)} className="text-[13px] font-semibold text-cp-action hover:underline">
+                  Ver pacote
+                </button>
+              )}
+            </div>
+          )}
           {sent && <InfoBanner variant="success" title={sent}>Você pode enviar de novo, se quiser.</InfoBanner>}
 
           <div>

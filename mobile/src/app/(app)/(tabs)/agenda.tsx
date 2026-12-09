@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { addDays, endOfMonth, startOfMonth } from 'date-fns';
-import { CalendarDays, ChevronLeft, ChevronRight, DoorOpen, Plus, Send, Trash2 } from 'lucide-react-native';
+import { CalendarDays, ChevronLeft, ChevronRight, DoorOpen, Plus, Repeat, Send, Trash2 } from 'lucide-react-native';
 
 import { MonthCalendar } from '@/components/agenda/MonthCalendar';
 import { AppText } from '@/components/ui/AppText';
@@ -106,6 +106,12 @@ function AppointmentsView({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void 
           style={{ flex: 1 }}
         />
       </View>
+      <Button
+        title="Agendar pacote do mês"
+        variant="outline"
+        icon={<Repeat size={18} color={colors.primary} />}
+        onPress={() => router.push('/consultas/pacote')}
+      />
 
       <View style={{ gap: 10 }}>
         <AppText variant="subtitle" style={{ textTransform: 'capitalize' }}>

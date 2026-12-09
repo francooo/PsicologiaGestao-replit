@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Monitor, MapPin, User } from 'lucide-react-native';
+import { Monitor, MapPin, Repeat, User } from 'lucide-react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { Button } from '@/components/ui/Button';
@@ -56,9 +56,6 @@ const durationOptions = [
   { label: '90 minutos', value: '90' as const },
 ];
 
-const serverErrors: Record<string, string> = {
-  'Room is not available for the specified time': 'A sala já está ocupada neste horário.',
-};
 
 export default function NewAppointmentScreen() {
   const params = useLocalSearchParams<{ date?: string; time?: string }>();
@@ -100,7 +97,7 @@ export default function NewAppointmentScreen() {
       savedToast('Agendamento criado', 'O agendamento foi criado com sucesso.', saved?.googleCalendar);
       router.back();
     },
-    onError: (e: Error) => toast.error('Erro ao agendar', serverErrors[e.message] ?? e.message),
+    onError: (e: Error) => toast.error('Erro ao agendar', e.message),
   });
 
   const onSubmit = handleSubmit((data) => create.mutate(data));
@@ -121,6 +118,13 @@ export default function NewAppointmentScreen() {
       <Stack.Screen options={{ title: 'Nova consulta' }} />
       <Screen
         footer={<Button title="Criar agendamento" onPress={onSubmit} loading={create.isPending || formState.isSubmitting} />}>
+        <Button
+          title="Várias sessões no mês? Agendar pacote"
+          variant="ghost"
+          size="sm"
+          icon={<Repeat size={16} color={colors.primary} />}
+          onPress={() => router.replace('/consultas/pacote')}
+        />
         <Card style={styles.section}>
           <Controller
             control={control}

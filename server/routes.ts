@@ -26,11 +26,12 @@ import agentRouter from "./routes/agent";
 import whatsappRouter from "./routes/whatsapp";
 import twilioRouter from "./routes/twilio";
 import healthReceiptsRouter from "./routes/health-receipts";
+import appointmentPackagesRouter from "./routes/appointment-packages";
 import asaasRouter from "./routes/asaas";
 import asaasStatusRouter from "./routes/asaas-status";
 import signupRouter from "./routes/signup";
 import billingRouter from "./routes/billing";
-import { BookingError, createRoomBookingChecked } from "./lib/room-bookings";
+import { BookingError, createRoomBookingChecked, normalizeTime } from "./lib/room-bookings";
 import { removeAppointmentFromCalendar, removeRoomBookingFromCalendar, syncAppointmentToCalendar, syncRoomBookingToCalendar } from "./lib/calendar-sync";
 import { companyCan, companyPlan, professionalSeatError, publicClinic } from "./lib/companies";
 import careTemplatesRouter from "./routes/care-templates";
@@ -580,6 +581,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const data = insertAppointmentSchema.parse(body);
       const problem = await appointmentProblem(req.companyId!, data);
       if (problem) return res.status(400).json(problem);
+      // "14:00" vs the stored "14:00:00": compare and save times as HH:MM:SS
+      data.startTime = normalizeTime(data.startTime) ?? data.startTime;
+      data.endTime = normalizeTime(data.endTime) ?? data.endTime;
 
       // Online appointments take no room: no availability check and no room booking
       const online = data.roomId === ONLINE_ROOM_ID;
@@ -1746,6 +1750,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api", billingRouter);
   // Receita Saúde assistant: completed sessions with the receipt data, marked as issued
   app.use("/api/health-receipts", healthReceiptsRouter);
+  // Agendar pacote: every session of a patient's month at once
+  app.use("/api/appointment-packages", appointmentPackagesRouter);
 
   // Care module — public response routes (no auth required) — MUST be mounted FIRST
   // so that /api/care/respond/:token is reachable before the authenticated dispatch

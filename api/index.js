@@ -31,6 +31,7 @@ __export(schema_exports, {
   agentActions: () => agentActions,
   agentConversations: () => agentConversations,
   agentMessages: () => agentMessages,
+  appointmentPackages: () => appointmentPackages,
   appointmentReminders: () => appointmentReminders,
   appointments: () => appointments,
   appointmentsRelations: () => appointmentsRelations,
@@ -714,7 +715,9 @@ var psychologists = pgTable2("psychologists", {
   crpNumber: text2("crp_number"),
   cpf: text2("cpf"),
   // digits only; needed on the Receita Saúde receipt
-  startedAtClinic: date2("started_at_clinic")
+  startedAtClinic: date2("started_at_clinic"),
+  // How this person is called in the system: psicologa (default) or psicanalista (shared/professional-title.ts)
+  professionalTitle: text2("professional_title").notNull().default("psicologa")
 });
 var insertPsychologistSchema = createInsertSchema2(psychologists).pick({
   userId: true,
@@ -723,12 +726,14 @@ var insertPsychologistSchema = createInsertSchema2(psychologists).pick({
   hourlyRate: true,
   phone: true,
   crpNumber: true,
-  startedAtClinic: true
+  startedAtClinic: true,
+  professionalTitle: true
 }).extend({
   hourlyRate: z.union([
     z.string().transform((val) => parseFloat(val)),
     z.number()
-  ])
+  ]),
+  professionalTitle: z.enum(["psicologa", "psicanalista"]).optional()
 });
 var specializationAreas = pgTable2("specialization_areas", {
   id: serial2("id").primaryKey(),
@@ -793,8 +798,32 @@ var appointments = pgTable2("appointments", {
   // scheduled, confirmed, canceled, completed, pending-confirmation (para agendamentos rápidos via WhatsApp)
   notes: text2("notes"),
   // Terapia Individual, Retorno, Avaliação Inicial, Acompanhamento, Orientação Familiar, Outro (optional)
-  sessionType: text2("session_type")
+  sessionType: text2("session_type"),
+  // Session of a monthly package (Agendar pacote) and its share of the package price
+  packageId: integer2("package_id").references(() => appointmentPackages.id, { onDelete: "set null" }),
+  sessionPrice: decimal2("session_price", { precision: 10, scale: 2 })
 });
+var appointmentPackages = pgTable2(
+  "appointment_packages",
+  {
+    id: serial2("id").primaryKey(),
+    companyId: integer2("company_id").notNull().references(() => companies.id),
+    patientName: text2("patient_name").notNull(),
+    psychologistId: integer2("psychologist_id").notNull(),
+    label: text2("label").notNull(),
+    // "Dezembro/2026"
+    sessionsCount: integer2("sessions_count").notNull(),
+    // Optional agreed price; sessionPrice = total / sessions (the last session takes the leftover cents)
+    totalPrice: decimal2("total_price", { precision: 10, scale: 2 }),
+    sessionPrice: decimal2("session_price", { precision: 10, scale: 2 }),
+    notes: text2("notes"),
+    status: text2("status").notNull().default("active"),
+    // active, canceled
+    createdBy: integer2("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp2("created_at").notNull().defaultNow()
+  },
+  (t) => [index("appointment_packages_company_idx").on(t.companyId)]
+);
 var insertAppointmentSchema = createInsertSchema2(appointments).pick({
   patientName: true,
   psychologistId: true,
@@ -3901,15 +3930,16 @@ router2.get("/", async (req, res) => {
       patientsList = patientsList.filter((p) => isPatientOwned(p, psychologistId, user.id));
     }
     if (user.role === "admin") {
-      const allPsychologists = await db.select({ id: psychologists.id, fullName: users.fullName }).from(psychologists).innerJoin(users, eq6(psychologists.userId, users.id)).where(eq6(psychologists.companyId, req.companyId));
-      const psychologistNames2 = {};
-      for (const row of allPsychologists) {
-        psychologistNames2[row.id] = row.fullName;
-      }
-      const enriched = patientsList.map((p) => ({
-        ...p,
-        psychologistName: p.psychologistId ? psychologistNames2[p.psychologistId] ?? null : null
-      }));
+      const allPsychologists = await db.select({ id: psychologists.id, fullName: users.fullName, professionalTitle: psychologists.professionalTitle }).from(psychologists).innerJoin(users, eq6(psychologists.userId, users.id)).where(eq6(psychologists.companyId, req.companyId));
+      const byId = new Map(allPsychologists.map((row) => [row.id, row]));
+      const enriched = patientsList.map((p) => {
+        const psych = p.psychologistId ? byId.get(p.psychologistId) : void 0;
+        return {
+          ...p,
+          psychologistName: psych?.fullName ?? null,
+          psychologistTitle: psych?.professionalTitle ?? null
+        };
+      });
       return res.json(enriched);
     }
     res.json(patientsList);
@@ -4754,6 +4784,20 @@ var meetings_default = router3;
 import { Router as Router4 } from "express";
 import { and as and7, eq as eq8 } from "drizzle-orm";
 import multer2 from "multer";
+
+// shared/professional-title.ts
+var PROFESSIONAL_TITLES = ["psicologa", "psicanalista"];
+function isProfessionalTitle(v) {
+  return typeof v === "string" && PROFESSIONAL_TITLES.includes(v);
+}
+function professionalTitleLabel(t) {
+  return t === "psicanalista" ? "Psicanalista" : "Psic\xF3loga";
+}
+function professionalTitleLower(t) {
+  return professionalTitleLabel(t).toLowerCase();
+}
+
+// server/routes/profile.ts
 var router4 = Router4();
 var avatarUpload = multer2({
   storage: multer2.memoryStorage(),
@@ -4806,9 +4850,12 @@ router4.get("/", async (req, res) => {
 router4.patch("/", async (req, res) => {
   try {
     const user = req.user;
-    const { fullName, phone, birthDate, crpNumber, cpf, bio } = req.body;
+    const { fullName, phone, birthDate, crpNumber, cpf, bio, professionalTitle } = req.body;
     const cpfDigits = cpf === void 0 ? void 0 : String(cpf ?? "").replace(/\D/g, "");
     if (cpfDigits && cpfDigits.length !== 11) return res.status(400).json({ message: "CPF deve ter 11 d\xEDgitos.", field: "cpf" });
+    if (professionalTitle !== void 0 && !isProfessionalTitle(professionalTitle)) {
+      return res.status(400).json({ message: "T\xEDtulo profissional inv\xE1lido.", field: "professionalTitle" });
+    }
     const userUpdate = {};
     if (fullName !== void 0) userUpdate.fullName = fullName;
     if (birthDate !== void 0) userUpdate.birthDate = birthDate || null;
@@ -4820,6 +4867,7 @@ router4.patch("/", async (req, res) => {
     if (crpNumber !== void 0) psychUpdate.crpNumber = crpNumber || null;
     if (cpfDigits !== void 0) psychUpdate.cpf = cpfDigits || null;
     if (bio !== void 0) psychUpdate.bio = bio || null;
+    if (professionalTitle !== void 0) psychUpdate.professionalTitle = professionalTitle;
     if (Object.keys(psychUpdate).length > 0) {
       const [existing] = await db.select().from(psychologists).where(ownProfile(req.companyId, user.id));
       if (existing) {
@@ -5059,9 +5107,12 @@ router6.patch("/:id", async (req, res) => {
     const companyId = req.companyId;
     const psych = await findPsych(companyId, id);
     if (!psych) return res.status(404).json({ error: "Psic\xF3loga n\xE3o encontrada." });
-    const { fullName, email, birthDate, status, phone, crpNumber, cpf, bio, startedAtClinic } = req.body;
+    const { fullName, email, birthDate, status, phone, crpNumber, cpf, bio, startedAtClinic, professionalTitle } = req.body;
     const cpfDigits = cpf === void 0 ? void 0 : String(cpf ?? "").replace(/\D/g, "");
     if (cpfDigits && cpfDigits.length !== 11) return res.status(400).json({ message: "CPF deve ter 11 d\xEDgitos.", field: "cpf" });
+    if (professionalTitle !== void 0 && !isProfessionalTitle(professionalTitle)) {
+      return res.status(400).json({ message: "T\xEDtulo profissional inv\xE1lido.", field: "professionalTitle" });
+    }
     const userUpdate = {};
     if (fullName !== void 0) userUpdate.fullName = fullName;
     if (email !== void 0) userUpdate.email = email;
@@ -5082,6 +5133,7 @@ router6.patch("/:id", async (req, res) => {
     if (crpNumber !== void 0) psychUpdate.crpNumber = crpNumber || null;
     if (cpfDigits !== void 0) psychUpdate.cpf = cpfDigits || null;
     if (bio !== void 0) psychUpdate.bio = bio || null;
+    if (professionalTitle !== void 0) psychUpdate.professionalTitle = professionalTitle;
     if (startedAtClinic !== void 0) psychUpdate.startedAtClinic = startedAtClinic || null;
     if (Object.keys(psychUpdate).length > 0) {
       await db.update(psychologists).set(psychUpdate).where(eq10(psychologists.id, id));
@@ -5395,12 +5447,35 @@ function createSubscription(input) {
 function updateSubscriptionValue(id, value, description) {
   return asaas("POST", `/subscriptions/${id}`, { value, description, updatePendingPayments: true });
 }
+function getSubscription(id) {
+  return asaas("GET", `/subscriptions/${id}`);
+}
 function deleteSubscription(id) {
   return asaas("DELETE", `/subscriptions/${id}`);
 }
 async function listCustomerPayments(customerId) {
   const res = await asaas("GET", `/payments?customer=${encodeURIComponent(customerId)}&limit=36`);
   return res.data.filter((p) => !p.deleted);
+}
+async function listWebhooks() {
+  const pick = (w) => ({
+    id: w.id,
+    name: w.name,
+    url: w.url,
+    enabled: !!w.enabled,
+    interrupted: !!w.interrupted,
+    apiVersion: w.apiVersion,
+    sendType: w.sendType,
+    events: w.events
+  });
+  try {
+    const res = await asaas("GET", "/webhooks");
+    return (res?.data ?? []).map(pick);
+  } catch (error) {
+    if (!(error instanceof AsaasError && error.status === 404)) throw error;
+    const legacy = await asaas("GET", "/webhook");
+    return legacy?.url ? [pick(legacy)] : [];
+  }
 }
 function asaasEnvironment() {
   const url = process.env.ASAAS_BASE_URL;
@@ -6361,6 +6436,7 @@ async function agentContext(req) {
     userName: user.fullName,
     role: user.role,
     ownPsychologistId: own?.id ?? null,
+    ownProfessionalTitle: own?.professionalTitle ?? null,
     today: todayInBrazil(now),
     now
   };
@@ -6507,10 +6583,11 @@ var ActionError = class extends Error {
   }
 };
 var isStaff = (ctx) => ctx.role === "admin" || ctx.role === "receptionist";
-async function psychologistName(companyId, psychologistId) {
+async function psychologistInfo(companyId, psychologistId) {
   const psych = await storage.getPsychologist(companyId, psychologistId);
   const user = psych ? await storage.getUser(psych.userId) : void 0;
-  return user?.fullName ?? `Psic\xF3loga #${psychologistId}`;
+  const psychologistTitle = psych?.professionalTitle ?? "psicologa";
+  return { psychologistName: user?.fullName ?? `${professionalTitleLabel(psychologistTitle)} #${psychologistId}`, psychologistTitle };
 }
 async function checkBooking(ctx, p) {
   if (!isStaff(ctx) && p.psychologistId !== ctx.ownPsychologistId) {
@@ -6534,7 +6611,7 @@ async function proposeRoomBooking(ctx, conversationId, args) {
     endTime: checked.endTime,
     purpose: checked.purpose ?? null,
     roomName: room.name,
-    psychologistName: await psychologistName(ctx.companyId, checked.psychologistId)
+    ...await psychologistInfo(ctx.companyId, checked.psychologistId)
   };
   return insertAction(ctx, conversationId, "room_booking.create", payload);
 }
@@ -6554,7 +6631,7 @@ async function proposeBookingCancel(ctx, conversationId, bookingId) {
     startTime: booking.startTime,
     endTime: booking.endTime,
     roomName: room?.name ?? `Sala #${booking.roomId}`,
-    psychologistName: await psychologistName(ctx.companyId, booking.psychologistId)
+    ...await psychologistInfo(ctx.companyId, booking.psychologistId)
   };
   return insertAction(ctx, conversationId, "room_booking.cancel", payload);
 }
@@ -6654,10 +6731,10 @@ import { and as and13, asc as asc2, desc as desc5, eq as eq19, gt, gte as gte4, 
 var ROLE_NAMES = { admin: "administrador(a)", psychologist: "psic\xF3loga", receptionist: "recepcionista" };
 function systemPrompt(ctx) {
   const { weekday, date: date3, time: time3 } = describeNow(ctx.now);
-  const roleRule = ctx.role === "psychologist" ? "- Esta pessoa \xE9 psic\xF3loga: ela s\xF3 v\xEA as pr\xF3prias consultas, reservas e pacientes, e s\xF3 reserva sala para si mesma (use o id dela nas reservas)." : ctx.role === "admin" ? "- Esta pessoa \xE9 administradora: pode ver tudo da cl\xEDnica, inclusive financeiro e repasses, e reservar para qualquer psic\xF3loga." : "- Esta pessoa \xE9 recepcionista: pode ver agenda, salas e pacientes da cl\xEDnica e reservar para qualquer psic\xF3loga; n\xE3o tem acesso ao financeiro.";
+  const roleRule = ctx.role === "psychologist" ? `- Esta pessoa \xE9 ${professionalTitleLower(ctx.ownProfessionalTitle)}: ela s\xF3 v\xEA as pr\xF3prias consultas, reservas e pacientes, e s\xF3 reserva sala para si mesma (use o id dela nas reservas).` : ctx.role === "admin" ? "- Esta pessoa \xE9 administradora: pode ver tudo da cl\xEDnica, inclusive financeiro e repasses, e reservar para qualquer psic\xF3loga." : "- Esta pessoa \xE9 recepcionista: pode ver agenda, salas e pacientes da cl\xEDnica e reservar para qualquer psic\xF3loga; n\xE3o tem acesso ao financeiro.";
   return `Voc\xEA \xE9 o Assistente do ConsultaPsi, o sistema de gest\xE3o da cl\xEDnica "${ctx.companyName}".
 Hoje \xE9 ${weekday}, ${date3} (${ctx.today}), ${time3} no hor\xE1rio de Bras\xEDlia.
-Voc\xEA est\xE1 conversando com ${ctx.userName}, ${ROLE_NAMES[ctx.role] ?? ctx.role} nesta cl\xEDnica.
+Voc\xEA est\xE1 conversando com ${ctx.userName}, ${ctx.role === "psychologist" ? professionalTitleLower(ctx.ownProfessionalTitle) : ROLE_NAMES[ctx.role] ?? ctx.role} nesta cl\xEDnica.
 
 Como agir:
 - Responda sempre em portugu\xEAs do Brasil, curto e direto. Suas respostas podem ser lidas em voz alta: prefira frases e listas simples, sem tabelas, sem emojis e sem markdown al\xE9m de negrito e listas.
@@ -6667,6 +6744,7 @@ Como agir:
 - Converta datas relativas ("amanh\xE3", "sexta", "este m\xEAs", "semana que vem") em datas exatas a partir de hoje antes de chamar as ferramentas. "Este m\xEAs" vai do dia 1 ao \xFAltimo dia do m\xEAs atual.
 - Para saber "quantas pessoas/psic\xF3logas t\xEAm reserva", use o campo psicologasDistintas de reservas_de_sala.
 - Para reservar ou cancelar uma reserva, use propor_reserva_sala ou propor_cancelamento_reserva. Elas N\xC3O gravam nada: o usu\xE1rio confirma num cart\xE3o que aparece no chat. Nunca diga que j\xE1 reservou ou cancelou; diga que deixou pronto para ele confirmar no cart\xE3o.
+- Cada profissional tem um t\xEDtulo (psic\xF3loga ou psicanalista), no campo titulo de buscar_psicologas. Ao falar de uma pessoa espec\xEDfica, use o t\xEDtulo dela.
 - Antes de propor, descubra os ids com buscar_salas e buscar_psicologas. Se o nome bater com mais de uma pessoa ou sala, pergunte qual. Se faltar a sala, o dia ou o hor\xE1rio, pergunte. Sem dura\xE7\xE3o informada, use 1 hora e diga isso.
 - Se uma ferramenta devolver "erro", explique o problema com suas palavras e, quando fizer sentido, sugira uma alternativa (por exemplo, outro hor\xE1rio livre de disponibilidade_salas).
 ${roleRule}
@@ -6710,8 +6788,9 @@ var tools = [
     description: "Lista as psic\xF3logas da cl\xEDnica, ou procura pelo nome (aceita parte do nome, sem acento). Use para descobrir o id antes de consultar ou reservar.",
     params: { nome: { type: "string", description: "Nome ou parte do nome" } },
     run: async (ctx, a) => {
-      const names = await psychologistNames(ctx.companyId);
-      const list = Array.from(names, ([id, nome]) => ({ id, nome })).filter((p) => matches(p.nome, a.nome));
+      const [names, psychs] = await Promise.all([psychologistNames(ctx.companyId), storage.getAllPsychologists(ctx.companyId)]);
+      const titles = new Map(psychs.map((p) => [p.id, professionalTitleLower(p.professionalTitle)]));
+      const list = Array.from(names, ([id, nome]) => ({ id, nome, titulo: titles.get(id) ?? "psic\xF3loga" })).filter((p) => matches(p.nome, a.nome));
       return { data: { total: list.length, psicologas: list.slice(0, LIST_LIMIT) } };
     }
   },
@@ -7883,11 +7962,398 @@ router13.delete("/:appointmentId", async (req, res) => {
 });
 var health_receipts_default = router13;
 
-// server/routes/asaas.ts
+// server/routes/appointment-packages.ts
 import { Router as Router14 } from "express";
-import { timingSafeEqual as timingSafeEqual4 } from "crypto";
-import { and as and17, eq as eq24, or as or4 } from "drizzle-orm";
+import { z as z13 } from "zod";
+import { and as and18, asc as asc4, eq as eq25, inArray as inArray4 } from "drizzle-orm";
+
+// shared/packages.ts
+var MAX_PACKAGE_SESSIONS = 31;
+function splitPackagePrice(total, sessions) {
+  if (!sessions || !(total > 0)) return [];
+  const cents = Math.round(total * 100);
+  const each = Math.floor(cents / sessions);
+  return Array.from({ length: sessions }, (_, i) => (i === sessions - 1 ? cents - each * (sessions - 1) : each) / 100);
+}
+
+// server/lib/appointment-packages.ts
+import { and as and17, eq as eq24, gte as gte7, lte as lte6, ne as ne6 } from "drizzle-orm";
+var ONLINE_ROOM_ID = 0;
+var hhmm2 = (t) => t.slice(0, 5);
+var overlaps = (aStart, aEnd, bStart, bEnd) => aStart < bEnd && aEnd > bStart;
+function normalizeItems(items) {
+  const out = [];
+  for (const it of items) {
+    const startTime = normalizeTime(it.startTime);
+    const endTime = normalizeTime(it.endTime);
+    if (!startTime || !endTime) return null;
+    out.push({ date: it.date, startTime, endTime });
+  }
+  return out;
+}
+async function findPackageConflicts(companyId, data, { selfBooking = false } = {}) {
+  if (!data.items.length) return [];
+  const dates = data.items.map((i) => i.date).sort();
+  const [from, to] = [dates[0], dates[dates.length - 1]];
+  const busy = await db.select({ date: appointments.date, startTime: appointments.startTime, endTime: appointments.endTime }).from(appointments).where(
+    and17(
+      eq24(appointments.companyId, companyId),
+      eq24(appointments.psychologistId, data.psychologistId),
+      ne6(appointments.status, "canceled"),
+      gte7(appointments.date, from),
+      lte6(appointments.date, to)
+    )
+  );
+  const online = data.roomId === ONLINE_ROOM_ID;
+  const bookings = online ? [] : await db.select({ date: roomBookings.date, startTime: roomBookings.startTime, endTime: roomBookings.endTime }).from(roomBookings).where(and17(eq24(roomBookings.companyId, companyId), eq24(roomBookings.roomId, data.roomId), gte7(roomBookings.date, from), lte6(roomBookings.date, to)));
+  const [room] = online ? [] : await db.select({ name: rooms.name }).from(rooms).where(and17(eq24(rooms.id, data.roomId), eq24(rooms.companyId, companyId)));
+  const roomName = room?.name ?? "A sala";
+  const conflicts = [];
+  data.items.forEach((it, index2) => {
+    const reasons = [];
+    const appt = busy.find((b) => b.date === it.date && overlaps(it.startTime, it.endTime, b.startTime, b.endTime));
+    if (appt) {
+      reasons.push(`${selfBooking ? "Voc\xEA j\xE1 tem" : "A psic\xF3loga j\xE1 tem"} consulta das ${hhmm2(appt.startTime)} \xE0s ${hhmm2(appt.endTime)}`);
+    }
+    const booking = bookings.find((b) => b.date === it.date && overlaps(it.startTime, it.endTime, b.startTime, b.endTime));
+    if (booking && !(appt && hhmm2(appt.startTime) === hhmm2(booking.startTime))) {
+      reasons.push(`${roomName} ocupada das ${hhmm2(booking.startTime)} \xE0s ${hhmm2(booking.endTime)}`);
+    }
+    const twin = data.items.findIndex((o, j) => j !== index2 && o.date === it.date && overlaps(it.startTime, it.endTime, o.startTime, o.endTime));
+    if (twin !== -1) reasons.push("Choca com outra sess\xE3o deste pacote no mesmo dia");
+    if (reasons.length) conflicts.push({ index: index2, reasons });
+  });
+  return conflicts;
+}
+
+// server/routes/appointment-packages.ts
 var router14 = Router14();
+router14.use(requireAuth, requireCompany);
+var STAFF3 = ["admin", "receptionist"];
+var itemSchema = z13.object({
+  date: z13.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inv\xE1lida."),
+  startTime: z13.string().min(4),
+  endTime: z13.string().min(4)
+});
+var packageSchema = z13.object({
+  patientName: z13.string().trim().min(1, "Informe o nome do paciente.").max(200),
+  psychologistId: z13.coerce.number().int().min(0),
+  roomId: z13.coerce.number().int().min(0),
+  sessionType: z13.string().trim().max(80).nullish(),
+  status: z13.enum(["scheduled", "confirmed"]).default("scheduled"),
+  notes: z13.string().trim().max(500).nullish(),
+  label: z13.string().trim().min(1).max(60),
+  totalPrice: z13.coerce.number().min(0).max(1e6).nullish(),
+  items: z13.array(itemSchema).min(1, "Escolha pelo menos uma data.").max(MAX_PACKAGE_SESSIONS, `No m\xE1ximo ${MAX_PACKAGE_SESSIONS} sess\xF5es por pacote.`)
+});
+async function prepare(req) {
+  const parsed = packageSchema.safeParse(req.body);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return { status: 400, body: { message: issue.message, field: String(issue.path[0] ?? "") } };
+  }
+  const data = parsed.data;
+  const user = req.user;
+  const companyId = req.companyId;
+  let self = false;
+  if (user.role === "psychologist") {
+    const profile = await storage.getPsychologistByUserId(companyId, user.id);
+    if (!profile) return { status: 400, body: { message: "Perfil de psic\xF3loga n\xE3o encontrado. Pe\xE7a ao administrador para criar seu perfil." } };
+    data.psychologistId = profile.id;
+    self = true;
+  }
+  if (!data.psychologistId || !await storage.getPsychologist(companyId, data.psychologistId)) {
+    return { status: 400, body: { message: "Selecione uma psic\xF3loga.", field: "psychologistId" } };
+  }
+  if (data.roomId !== ONLINE_ROOM_ID && !await storage.getRoom(companyId, data.roomId)) {
+    return { status: 400, body: { message: "Selecione uma sala ou escolha a modalidade online.", field: "roomId" } };
+  }
+  const items = normalizeItems(data.items);
+  if (!items) return { status: 400, body: { message: "H\xE1 um hor\xE1rio inv\xE1lido na lista de sess\xF5es.", field: "items" } };
+  const bad = items.findIndex((i) => i.endTime <= i.startTime);
+  if (bad !== -1) return { status: 400, body: { message: "O t\xE9rmino precisa ser depois do in\xEDcio.", field: "items", conflicts: [{ index: bad, reasons: ["T\xE9rmino antes do in\xEDcio"] }] } };
+  const today = todaySaoPaulo();
+  const past = items.findIndex((i) => i.date < today);
+  if (past !== -1) return { status: 400, body: { message: "H\xE1 uma data que j\xE1 passou.", field: "items", conflicts: [{ index: past, reasons: ["Data que j\xE1 passou"] }] } };
+  return { data: { ...data, items }, self };
+}
+router14.post("/preview", async (req, res) => {
+  try {
+    const prepared = await prepare(req);
+    if ("status" in prepared) return res.status(prepared.status).json(prepared.body);
+    const { data, self } = prepared;
+    const conflicts = await findPackageConflicts(req.companyId, data, { selfBooking: self });
+    res.json({ conflicts, sessionPrices: splitPackagePrice(data.totalPrice ?? 0, data.items.length) });
+  } catch (error) {
+    console.error("POST /api/appointment-packages/preview:", error);
+    res.status(500).json({ message: "N\xE3o foi poss\xEDvel conferir as datas. Tente novamente." });
+  }
+});
+router14.post("/", async (req, res) => {
+  try {
+    const prepared = await prepare(req);
+    if ("status" in prepared) return res.status(prepared.status).json(prepared.body);
+    const { data, self } = prepared;
+    const companyId = req.companyId;
+    const conflicts = await findPackageConflicts(companyId, data, { selfBooking: self });
+    if (conflicts.length) {
+      return res.status(409).json({
+        message: conflicts.length === 1 ? "Uma data tem conflito de hor\xE1rio. Ajuste ou remova antes de criar." : `${conflicts.length} datas t\xEAm conflito de hor\xE1rio. Ajuste ou remova antes de criar.`,
+        field: "items",
+        conflicts
+      });
+    }
+    const items = [...data.items].sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
+    const prices = splitPackagePrice(data.totalPrice ?? 0, items.length);
+    const online = data.roomId === ONLINE_ROOM_ID;
+    const user = req.user;
+    const { pkg, created } = await db.transaction(async (tx) => {
+      const [pkg2] = await tx.insert(appointmentPackages).values({
+        companyId,
+        patientName: data.patientName,
+        psychologistId: data.psychologistId,
+        label: data.label,
+        sessionsCount: items.length,
+        totalPrice: data.totalPrice ? data.totalPrice.toFixed(2) : null,
+        sessionPrice: prices.length ? prices[0].toFixed(2) : null,
+        notes: data.notes || null,
+        createdBy: user.id
+      }).returning();
+      const created2 = await tx.insert(appointments).values(
+        items.map((it, i) => ({
+          companyId,
+          patientName: data.patientName,
+          psychologistId: data.psychologistId,
+          roomId: data.roomId,
+          date: it.date,
+          startTime: it.startTime,
+          endTime: it.endTime,
+          status: data.status,
+          notes: data.notes || null,
+          sessionType: data.sessionType || null,
+          packageId: pkg2.id,
+          sessionPrice: prices.length ? prices[i].toFixed(2) : null
+        }))
+      ).returning();
+      if (!online) {
+        await tx.insert(roomBookings).values(
+          items.map((it) => ({
+            companyId,
+            roomId: data.roomId,
+            psychologistId: data.psychologistId,
+            date: it.date,
+            startTime: it.startTime,
+            endTime: it.endTime,
+            purpose: `Appointment with ${data.patientName}`
+          }))
+        );
+      }
+      return { pkg: pkg2, created: created2 };
+    });
+    const sync = {};
+    for (const appt of created) {
+      const r = await syncAppointmentToCalendar(companyId, appt);
+      sync[r] = (sync[r] ?? 0) + 1;
+    }
+    const googleCalendar = sync.failed ? "failed" : sync.synced ? "synced" : sync.not_connected ? "not_connected" : "skipped";
+    res.status(201).json({ package: pkg, appointments: created, googleCalendar, googleCalendarCounts: sync });
+  } catch (error) {
+    console.error("POST /api/appointment-packages:", error);
+    res.status(500).json({ message: "N\xE3o foi poss\xEDvel criar o pacote. Nenhuma consulta foi criada; tente novamente." });
+  }
+});
+async function loadPackage(req, id) {
+  const [pkg] = await db.select().from(appointmentPackages).where(and18(eq25(appointmentPackages.id, id), eq25(appointmentPackages.companyId, req.companyId)));
+  if (!pkg) return null;
+  const user = req.user;
+  if (!STAFF3.includes(user.role)) {
+    const profile = await storage.getPsychologistByUserId(req.companyId, user.id);
+    if (profile?.id !== pkg.psychologistId) return null;
+  }
+  return pkg;
+}
+var sessionsOf = (companyId, packageId) => db.select().from(appointments).where(and18(eq25(appointments.companyId, companyId), eq25(appointments.packageId, packageId))).orderBy(asc4(appointments.date), asc4(appointments.startTime));
+router14.get("/:id", async (req, res) => {
+  try {
+    const pkg = await loadPackage(req, Number(req.params.id));
+    if (!pkg) return res.status(404).json({ message: "Pacote n\xE3o encontrado." });
+    res.json({ ...pkg, appointments: await sessionsOf(req.companyId, pkg.id) });
+  } catch (error) {
+    console.error("GET /api/appointment-packages/:id:", error);
+    res.status(500).json({ message: "N\xE3o foi poss\xEDvel carregar o pacote." });
+  }
+});
+router14.post("/:id/cancel", async (req, res) => {
+  try {
+    const companyId = req.companyId;
+    const pkg = await loadPackage(req, Number(req.params.id));
+    if (!pkg) return res.status(404).json({ message: "Pacote n\xE3o encontrado." });
+    const today = todaySaoPaulo();
+    const upcoming = (await sessionsOf(companyId, pkg.id)).filter(
+      (a) => a.date >= today && !["canceled", "cancelled", "completed"].includes(a.status)
+    );
+    const canceled = await db.transaction(async (tx) => {
+      const rows = upcoming.length ? await tx.update(appointments).set({ status: "canceled" }).where(and18(eq25(appointments.companyId, companyId), inArray4(appointments.id, upcoming.map((a) => a.id)))).returning() : [];
+      for (const a of rows) {
+        if (a.roomId === ONLINE_ROOM_ID) continue;
+        await tx.delete(roomBookings).where(
+          and18(
+            eq25(roomBookings.companyId, companyId),
+            eq25(roomBookings.roomId, a.roomId),
+            eq25(roomBookings.psychologistId, a.psychologistId),
+            eq25(roomBookings.date, a.date),
+            eq25(roomBookings.startTime, a.startTime),
+            eq25(roomBookings.purpose, `Appointment with ${a.patientName}`)
+          )
+        );
+      }
+      await tx.update(appointmentPackages).set({ status: "canceled" }).where(eq25(appointmentPackages.id, pkg.id));
+      return rows;
+    });
+    for (const a of canceled) await syncAppointmentToCalendar(companyId, a);
+    res.json({ ok: true, canceled: canceled.length });
+  } catch (error) {
+    console.error("POST /api/appointment-packages/:id/cancel:", error);
+    res.status(500).json({ message: "N\xE3o foi poss\xEDvel cancelar as sess\xF5es. Tente novamente." });
+  }
+});
+var appointment_packages_default = router14;
+
+// server/routes/asaas.ts
+import { Router as Router15 } from "express";
+import { timingSafeEqual as timingSafeEqual4 } from "crypto";
+import { and as and20, eq as eq27, or as or4 } from "drizzle-orm";
+
+// server/lib/renewal-reminders.ts
+import { and as and19, eq as eq26, gte as gte8, isNotNull, lte as lte7 } from "drizzle-orm";
+var RENEWAL_NOTICE_DAYS = 2;
+var brl = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+var brDate = (iso) => iso.split("-").reverse().join("/");
+async function clinicAdmins(companyId) {
+  const rows = await db.select({ email: users.email, fullName: users.fullName }).from(companyMemberships).innerJoin(users, eq26(users.id, companyMemberships.userId)).where(and19(eq26(companyMemberships.companyId, companyId), eq26(companyMemberships.role, "admin"), eq26(companyMemberships.status, "active")));
+  return rows.filter((r) => r.email && !isPlatformAdmin(r.email));
+}
+async function openInvoiceUrl(customerId) {
+  if (!customerId || !isAsaasConfigured()) return null;
+  try {
+    const open = (await listCustomerPayments(customerId)).filter((p) => p.status === "PENDING" || p.status === "OVERDUE").sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
+    return open?.invoiceUrl ?? null;
+  } catch (error) {
+    console.error("renewal reminder: could not read Asaas charges:", error);
+    return null;
+  }
+}
+function renewalReminderEmail(p) {
+  const when2 = p.daysLeft === 0 ? "hoje" : p.daysLeft === 1 ? "amanh\xE3" : `em ${p.daysLeft} dias`;
+  const what = p.trialing ? "O teste gr\xE1tis" : "A assinatura";
+  const subject = p.daysLeft === 0 ? `${p.trialing ? "Seu teste gr\xE1tis" : "Sua assinatura"} do ConsultaPsi vence hoje` : `${p.trialing ? "Seu teste gr\xE1tis" : "Sua assinatura"} do ConsultaPsi vence ${when2} (${brDate(p.validUntil)})`;
+  const firstName = p.adminName.trim().split(/\s+/)[0] || "";
+  const appUrl = getAppUrl();
+  const lines = [
+    `Ol\xE1${firstName ? `, ${escapeHtml2(firstName)}` : ""}!`,
+    `${what} da cl\xEDnica <b>${escapeHtml2(p.clinicName)}</b> no ConsultaPsi vence <b>${when2}</b>, em ${brDate(p.validUntil)}.`
+  ];
+  let cta;
+  if (p.selfService) {
+    lines.push(
+      `${p.price != null ? `A mensalidade de ${brl(p.price)}` : "A mensalidade"} pode ser paga por Pix, boleto ou cart\xE3o. Assim que o pagamento \xE9 confirmado, o acesso renova sozinho por mais um m\xEAs.`,
+      `Se o pagamento atrasar, o sistema continua funcionando por mais ${PAYMENT_GRACE_DAYS} dias; depois disso o acesso fica bloqueado at\xE9 o pagamento (os dados ficam guardados).`
+    );
+    cta = { label: "Pagar agora", href: p.payUrl ?? `${appUrl}/profile` };
+  } else {
+    lines.push(
+      "Para continuar usando o sistema sem interrup\xE7\xE3o, renove a mensalidade com a gente antes do vencimento. Depois dessa data o acesso fica bloqueado at\xE9 a renova\xE7\xE3o (os dados ficam guardados).",
+      "Se preferir, ative o pagamento autom\xE1tico em <b>Perfil \u2192 Assinatura</b>: a mensalidade chega por e-mail para pagar por Pix, boleto ou cart\xE3o, e o acesso renova sozinho."
+    );
+    cta = { label: "Ativar pagamento autom\xE1tico", href: `${appUrl}/profile` };
+  }
+  lines.push(`<span style="font-size:13px;color:#6B7178">Voc\xEA recebe este aviso por ser administrador(a) da cl\xEDnica. Se j\xE1 pagou, desconsidere.</span>`);
+  return { subject, html: billingEmailHtml(escapeHtml2(subject), lines, cta) };
+}
+async function alreadySent(companyId) {
+  const rows = await db.select({ details: subscriptionEvents.details }).from(subscriptionEvents).where(and19(eq26(subscriptionEvents.companyId, companyId), eq26(subscriptionEvents.type, "renewal_reminder_sent")));
+  return new Set(rows.map((r) => {
+    const d = r.details ?? {};
+    return `${d.kind}|${d.validUntil}`;
+  }));
+}
+async function sendRenewalReminders(opts = {}) {
+  const today = opts.today ?? todaySaoPaulo();
+  const last = plusDays2(today, RENEWAL_NOTICE_DAYS);
+  const conds = [
+    eq26(companies.status, "active"),
+    isNotNull(companies.accessValidUntil),
+    gte8(companies.accessValidUntil, today),
+    lte7(companies.accessValidUntil, last)
+  ];
+  if (opts.companyId) conds.push(eq26(companies.id, opts.companyId));
+  const clinics = await db.select({
+    id: companies.id,
+    name: companies.name,
+    accessValidUntil: companies.accessValidUntil,
+    plan: companies.plan,
+    monthlyPrice: companies.monthlyPrice,
+    billingProvider: companies.billingProvider,
+    billingStatus: companies.billingStatus,
+    asaasCustomerId: companies.asaasCustomerId
+  }).from(companies).where(and19(...conds));
+  const preview = !!opts.to;
+  const results = [];
+  for (const c of clinics) {
+    const selfService = c.billingProvider === "asaas";
+    const daysLeft = daysBetween(today, c.accessValidUntil);
+    const kind = daysLeft === 0 ? "due_today" : "before";
+    const base = { companyId: c.id, clinic: c.name, validUntil: c.accessValidUntil, kind };
+    if (selfService && c.billingStatus === "canceled") {
+      results.push({ ...base, result: "skipped: subscription canceled" });
+      continue;
+    }
+    if (!preview && (await alreadySent(c.id)).has(`${kind}|${c.accessValidUntil}`)) {
+      results.push({ ...base, result: "skipped: already sent" });
+      continue;
+    }
+    const admins = await clinicAdmins(c.id);
+    if (!preview && !admins.length) {
+      results.push({ ...base, result: "skipped: no admin" });
+      continue;
+    }
+    if (opts.dryRun) {
+      results.push({ ...base, result: "would send", recipients: preview ? [opts.to] : admins.map((a) => a.email) });
+      continue;
+    }
+    const price = c.monthlyPrice != null ? Number(c.monthlyPrice) : c.plan && isPlanKey(c.plan) ? PLANS[c.plan].price : null;
+    const payUrl = selfService ? await openInvoiceUrl(c.asaasCustomerId) : null;
+    const targets = preview ? [{ email: opts.to, fullName: admins[0]?.fullName ?? "" }] : admins;
+    let sent = 0;
+    for (const a of targets) {
+      const { subject, html } = renewalReminderEmail({
+        clinicName: c.name,
+        adminName: a.fullName,
+        validUntil: c.accessValidUntil,
+        daysLeft,
+        selfService,
+        trialing: selfService && c.billingStatus === "trialing",
+        price,
+        payUrl
+      });
+      if (await sendAppEmail({ to: a.email, subject, html })) sent++;
+    }
+    if (sent && !preview) {
+      await recordSubscriptionEvent(c.id, "renewal_reminder_sent", { kind, validUntil: c.accessValidUntil, recipients: sent }, null);
+    }
+    results.push({ ...base, result: sent ? `sent to ${sent}` : "failed: e-mail not sent" });
+  }
+  return {
+    today,
+    checked: clinics.length,
+    sent: results.filter((r) => r.result.startsWith("sent")).length,
+    failed: results.filter((r) => r.result.startsWith("failed")).length,
+    results: results.map(({ recipients, ...r }) => opts.dryRun ? { ...r, recipients: recipients?.length ?? 0 } : r)
+  };
+}
+
+// server/routes/asaas.ts
+var router15 = Router15();
 function hasValidToken(req) {
   const expected = process.env.ASAAS_WEBHOOK_TOKEN;
   const given = req.header("asaas-access-token");
@@ -7900,21 +8366,21 @@ async function findCompany(body) {
   const subscriptionId = body.payment?.subscription ?? body.subscription?.id ?? null;
   const customerId = body.payment?.customer ?? body.subscription?.customer ?? null;
   const conds = [];
-  if (subscriptionId) conds.push(eq24(companies.asaasSubscriptionId, subscriptionId));
-  if (customerId) conds.push(eq24(companies.asaasCustomerId, customerId));
+  if (subscriptionId) conds.push(eq27(companies.asaasSubscriptionId, subscriptionId));
+  if (customerId) conds.push(eq27(companies.asaasCustomerId, customerId));
   const ref = Number(body.payment?.externalReference ?? body.subscription?.externalReference);
-  if (Number.isInteger(ref) && ref > 0) conds.push(eq24(companies.id, ref));
+  if (Number.isInteger(ref) && ref > 0) conds.push(eq27(companies.id, ref));
   if (!conds.length) return void 0;
   const [company] = await db.select({ id: companies.id, name: companies.name, billingProvider: companies.billingProvider, asaasSubscriptionId: companies.asaasSubscriptionId }).from(companies).where(or4(...conds));
   return company?.billingProvider === "asaas" ? company : void 0;
 }
 async function clinicAdminEmails(companyId) {
-  const rows = await db.select({ email: users.email }).from(companyMemberships).innerJoin(users, eq24(users.id, companyMemberships.userId)).where(and17(eq24(companyMemberships.companyId, companyId), eq24(companyMemberships.role, "admin"), eq24(companyMemberships.status, "active")));
+  const rows = await db.select({ email: users.email }).from(companyMemberships).innerJoin(users, eq27(users.id, companyMemberships.userId)).where(and20(eq27(companyMemberships.companyId, companyId), eq27(companyMemberships.role, "admin"), eq27(companyMemberships.status, "active")));
   return rows.map((r) => r.email).filter((e) => e && !isPlatformAdmin(e));
 }
 var platformEmails = () => (process.env.PLATFORM_ADMIN_EMAILS || "").split(",").map((e) => e.trim()).filter(Boolean);
-var brl = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-var brDate = (iso) => iso.split("-").reverse().join("/");
+var brl2 = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+var brDate2 = (iso) => iso.split("-").reverse().join("/");
 async function handlePaid(companyId, payment) {
   const paidAt = (payment.paymentDate || payment.clientPaymentDate || payment.confirmedDate || saoPauloDate(/* @__PURE__ */ new Date())).slice(0, 10);
   const result = await recordSubscriptionPayment({
@@ -7929,16 +8395,16 @@ async function handlePaid(companyId, payment) {
     createdBy: null,
     externalId: payment.id
   });
-  await db.update(companies).set({ billingStatus: "active" }).where(eq24(companies.id, companyId));
+  await db.update(companies).set({ billingStatus: "active" }).where(eq27(companies.id, companyId));
   return result?.duplicate ? "duplicate payment" : "access extended";
 }
 async function handleOverdue(company, payment) {
-  await db.update(companies).set({ billingStatus: "overdue" }).where(eq24(companies.id, company.id));
+  await db.update(companies).set({ billingStatus: "overdue" }).where(eq27(companies.id, company.id));
   await recordSubscriptionEvent(company.id, "payment_overdue", { asaasPaymentId: payment.id, dueDate: payment.dueDate, value: payment.value }, null);
   const html = billingEmailHtml(
     "Mensalidade do ConsultaPsi em aberto",
     [
-      `A mensalidade de ${brl(Number(payment.value))} da cl\xEDnica <b>${escapeHtml2(company.name)}</b> venceu em ${brDate(payment.dueDate)}.`,
+      `A mensalidade de ${brl2(Number(payment.value))} da cl\xEDnica <b>${escapeHtml2(company.name)}</b> venceu em ${brDate2(payment.dueDate)}.`,
       "O sistema continua funcionando por mais 5 dias. Depois disso o acesso fica bloqueado at\xE9 o pagamento (os dados ficam guardados)."
     ],
     { label: "Pagar agora (Pix, boleto ou cart\xE3o)", href: payment.invoiceUrl }
@@ -7968,7 +8434,7 @@ async function handleEvent(body) {
     case "PAYMENT_CHARGEBACK_DISPUTE":
       await recordSubscriptionEvent(company.id, "payment_refunded", { event, asaasPaymentId: payment?.id, value: payment?.value }, null);
       await notifyPlatform(`Asaas: ${event} \u2014 ${company.name}`, [
-        `Evento <b>${event}</b> na mensalidade da cl\xEDnica <b>${escapeHtml2(company.name)}</b> (cobran\xE7a ${payment?.id ?? "?"}, ${payment ? brl(Number(payment.value)) : ""}).`,
+        `Evento <b>${event}</b> na mensalidade da cl\xEDnica <b>${escapeHtml2(company.name)}</b> (cobran\xE7a ${payment?.id ?? "?"}, ${payment ? brl2(Number(payment.value)) : ""}).`,
         "O acesso da cl\xEDnica n\xE3o foi alterado. Confira no painel do Asaas e ajuste a validade no painel do dono, se for o caso."
       ]);
       return { companyId: company.id, result: "owner notified" };
@@ -7977,14 +8443,14 @@ async function handleEvent(body) {
       if (body.subscription?.id && body.subscription.id !== company.asaasSubscriptionId) {
         return { companyId: company.id, result: "old subscription ignored" };
       }
-      await db.update(companies).set({ billingStatus: "canceled" }).where(eq24(companies.id, company.id));
+      await db.update(companies).set({ billingStatus: "canceled" }).where(eq27(companies.id, company.id));
       await recordSubscriptionEvent(company.id, "billing_canceled", { event, asaasSubscriptionId: body.subscription?.id }, null);
       return { companyId: company.id, result: "subscription canceled" };
     default:
       return { companyId: company.id, result: "ignored" };
   }
 }
-router14.post("/asaas/webhook", async (req, res) => {
+router15.post("/asaas/webhook", async (req, res) => {
   if (!process.env.ASAAS_WEBHOOK_TOKEN) return res.status(503).json({ message: "Webhook do Asaas n\xE3o configurado." });
   if (!hasValidToken(req)) return res.status(403).json({ message: "Token inv\xE1lido." });
   const body = req.body ?? {};
@@ -7993,15 +8459,15 @@ router14.post("/asaas/webhook", async (req, res) => {
   try {
     const [inserted] = await db.insert(asaasWebhookEvents).values({ id: eventId, event: body.event, payload: body }).onConflictDoNothing().returning({ id: asaasWebhookEvents.id });
     if (!inserted) {
-      const [previous] = await db.select({ processedAt: asaasWebhookEvents.processedAt }).from(asaasWebhookEvents).where(eq24(asaasWebhookEvents.id, eventId));
+      const [previous] = await db.select({ processedAt: asaasWebhookEvents.processedAt }).from(asaasWebhookEvents).where(eq27(asaasWebhookEvents.id, eventId));
       if (previous?.processedAt) return res.json({ ok: true, result: "already processed" });
     }
     const { companyId, result } = await handleEvent(body);
-    await db.update(asaasWebhookEvents).set({ processedAt: /* @__PURE__ */ new Date(), companyId, error: null }).where(eq24(asaasWebhookEvents.id, eventId));
+    await db.update(asaasWebhookEvents).set({ processedAt: /* @__PURE__ */ new Date(), companyId, error: null }).where(eq27(asaasWebhookEvents.id, eventId));
     res.json({ ok: true, result });
   } catch (error) {
     console.error("asaas webhook error:", error);
-    await db.update(asaasWebhookEvents).set({ error: error.message?.slice(0, 500) ?? "erro" }).where(eq24(asaasWebhookEvents.id, eventId)).catch(() => {
+    await db.update(asaasWebhookEvents).set({ error: error.message?.slice(0, 500) ?? "erro" }).where(eq27(asaasWebhookEvents.id, eventId)).catch(() => {
     });
     res.status(500).json({ message: "Erro ao processar o evento." });
   }
@@ -8015,15 +8481,109 @@ var runAsaasSync = async (req, res) => {
     res.status(500).json({ message: "Falha ao sincronizar com o Asaas" });
   }
 };
-router14.get("/cron/asaas-sync", runAsaasSync);
-router14.post("/cron/asaas-sync", runAsaasSync);
-var asaas_default = router14;
+router15.get("/cron/asaas-sync", runAsaasSync);
+router15.post("/cron/asaas-sync", runAsaasSync);
+var runRenewalReminders = async (req, res) => {
+  if (!hasCronSecret(req)) return res.status(401).json({ message: "N\xE3o autorizado" });
+  const q = req.query;
+  const date3 = q.date && /^\d{4}-\d{2}-\d{2}$/.test(q.date) ? q.date : void 0;
+  const to = q.to && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q.to) ? q.to : void 0;
+  const companyId = q.companyId ? Number(q.companyId) || void 0 : void 0;
+  if (to && !companyId) return res.status(400).json({ message: "Informe companyId para enviar a pr\xE9via." });
+  try {
+    res.json(await sendRenewalReminders({ dryRun: q.dryRun === "1" || !!date3 && !to, today: date3, companyId, to }));
+  } catch (error) {
+    console.error("cron renewal-reminders error:", error);
+    res.status(500).json({ message: "Falha ao enviar os avisos de vencimento" });
+  }
+};
+router15.get("/cron/renewal-reminders", runRenewalReminders);
+router15.post("/cron/renewal-reminders", runRenewalReminders);
+var asaas_default = router15;
+
+// server/routes/asaas-status.ts
+import { Router as Router16 } from "express";
+import { desc as desc6, eq as eq28 } from "drizzle-orm";
+var router16 = Router16();
+async function safe(fn) {
+  try {
+    return await fn();
+  } catch (error) {
+    return { error: error.message };
+  }
+}
+router16.get("/cron/asaas-status", async (req, res) => {
+  if (!hasCronSecret(req)) return res.status(401).json({ message: "N\xE3o autorizado" });
+  try {
+    const webhookEvents = await db.select({
+      id: asaasWebhookEvents.id,
+      event: asaasWebhookEvents.event,
+      companyId: asaasWebhookEvents.companyId,
+      receivedAt: asaasWebhookEvents.receivedAt,
+      processedAt: asaasWebhookEvents.processedAt,
+      error: asaasWebhookEvents.error
+    }).from(asaasWebhookEvents).orderBy(desc6(asaasWebhookEvents.receivedAt)).limit(15);
+    const out = {
+      environment: asaasEnvironment(),
+      webhookTokenSet: !!process.env.ASAAS_WEBHOOK_TOKEN,
+      webhooks: await safe(listWebhooks),
+      recentWebhookEvents: webhookEvents
+    };
+    const companyId = Number(req.query.companyId);
+    if (Number.isInteger(companyId) && companyId > 0) {
+      const [company] = await db.select({
+        id: companies.id,
+        name: companies.name,
+        billingProvider: companies.billingProvider,
+        billingStatus: companies.billingStatus,
+        accessValidUntil: companies.accessValidUntil,
+        asaasCustomerId: companies.asaasCustomerId,
+        asaasSubscriptionId: companies.asaasSubscriptionId
+      }).from(companies).where(eq28(companies.id, companyId));
+      if (!company) return res.status(404).json({ ...out, message: "Cl\xEDnica n\xE3o encontrada." });
+      const ourPayments = await db.select({
+        amount: subscriptionPayments.amount,
+        paidAt: subscriptionPayments.paidAt,
+        method: subscriptionPayments.method,
+        validUntilAfter: subscriptionPayments.validUntilAfter,
+        externalId: subscriptionPayments.externalId
+      }).from(subscriptionPayments).where(eq28(subscriptionPayments.companyId, companyId)).orderBy(desc6(subscriptionPayments.createdAt)).limit(12);
+      const sub = company.asaasSubscriptionId;
+      const subscription = sub ? await safe(async () => {
+        const s = await getSubscription(sub);
+        return { id: s.id, status: s.status, value: s.value, cycle: s.cycle, nextDueDate: s.nextDueDate, deleted: s.deleted ?? false };
+      }) : null;
+      const asaasPayments = company.asaasCustomerId ? await safe(
+        async () => (await listCustomerPayments(company.asaasCustomerId)).slice(0, 12).map((p) => ({
+          id: p.id,
+          subscription: p.subscription ?? null,
+          status: p.status,
+          value: p.value,
+          billingType: p.billingType,
+          dueDate: p.dueDate,
+          paymentDate: p.paymentDate ?? null,
+          confirmedDate: p.confirmedDate ?? null,
+          inOurRecords: ourPayments.some((o) => o.externalId === p.id)
+        }))
+      ) : null;
+      out.company = company;
+      out.ourPayments = ourPayments;
+      out.asaasSubscription = subscription;
+      out.asaasPayments = asaasPayments;
+    }
+    res.json(out);
+  } catch (error) {
+    console.error("cron asaas-status error:", error);
+    res.status(500).json({ message: "Falha ao consultar o status do Asaas" });
+  }
+});
+var asaas_status_default = router16;
 
 // server/routes/signup.ts
-import { Router as Router15 } from "express";
-import { and as and18, eq as eq25, sql as sql10 } from "drizzle-orm";
-import { z as z13 } from "zod";
-var router15 = Router15();
+import { Router as Router17 } from "express";
+import { and as and21, eq as eq29, sql as sql10 } from "drizzle-orm";
+import { z as z14 } from "zod";
+var router17 = Router17();
 var attempts = /* @__PURE__ */ new Map();
 var WINDOW_MS = 60 * 60 * 1e3;
 var MAX_PER_WINDOW = 5;
@@ -8035,20 +8595,20 @@ function tooManyAttempts(req) {
   attempts.set(ip, recent);
   return recent.length > MAX_PER_WINDOW;
 }
-var clinicSchema = z13.object({
-  plan: z13.enum(PLAN_KEYS, { message: "Escolha um plano." }),
+var clinicSchema = z14.object({
+  plan: z14.enum(PLAN_KEYS, { message: "Escolha um plano." }),
   clinicName: companyNameSchema,
-  document: z13.string({ required_error: "Informe o CPF ou CNPJ." }).transform(onlyDigits).refine(isValidCpfCnpj, "CPF ou CNPJ inv\xE1lido."),
-  phone: z13.string().optional().transform((v) => onlyDigits(v)).refine((v) => v === "" || v.length === 10 || v.length === 11, "Celular inv\xE1lido. Use DDD + n\xFAmero."),
-  attends: z13.boolean().default(true),
-  acceptTerms: z13.literal(true, { errorMap: () => ({ message: "Aceite os Termos de Uso e a Pol\xEDtica de Privacidade." }) }),
-  website: z13.string().optional()
+  document: z14.string({ required_error: "Informe o CPF ou CNPJ." }).transform(onlyDigits).refine(isValidCpfCnpj, "CPF ou CNPJ inv\xE1lido."),
+  phone: z14.string().optional().transform((v) => onlyDigits(v)).refine((v) => v === "" || v.length === 10 || v.length === 11, "Celular inv\xE1lido. Use DDD + n\xFAmero."),
+  attends: z14.boolean().default(true),
+  acceptTerms: z14.literal(true, { errorMap: () => ({ message: "Aceite os Termos de Uso e a Pol\xEDtica de Privacidade." }) }),
+  website: z14.string().optional()
   // honeypot: people never fill it
 });
-var accountSchema = z13.object({
-  fullName: z13.string().trim().min(3, "Informe seu nome completo.").max(120),
-  email: z13.string().trim().email("Informe um e-mail v\xE1lido.").transform(normalizeEmail),
-  password: z13.string().min(8, "A senha deve ter pelo menos 8 caracteres.").max(200)
+var accountSchema = z14.object({
+  fullName: z14.string().trim().min(3, "Informe seu nome completo.").max(120),
+  email: z14.string().trim().email("Informe um e-mail v\xE1lido.").transform(normalizeEmail),
+  password: z14.string().min(8, "A senha deve ter pelo menos 8 caracteres.").max(200)
 });
 var fieldError = (error) => ({ message: error.issues[0].message, field: error.issues[0].path[0] });
 async function freeUsername(email) {
@@ -8060,7 +8620,7 @@ async function freeUsername(email) {
   return `${base}${Date.now()}`;
 }
 async function hasSelfServiceClinic(userId) {
-  const [row] = await db.select({ id: companies.id }).from(companyMemberships).innerJoin(companies, eq25(companies.id, companyMemberships.companyId)).where(and18(eq25(companyMemberships.userId, userId), eq25(companyMemberships.role, "admin"), eq25(companies.billingProvider, "asaas"))).limit(1);
+  const [row] = await db.select({ id: companies.id }).from(companyMemberships).innerJoin(companies, eq29(companies.id, companyMemberships.companyId)).where(and21(eq29(companyMemberships.userId, userId), eq29(companyMemberships.role, "admin"), eq29(companies.billingProvider, "asaas"))).limit(1);
   return !!row;
 }
 var loginAs = (req, user) => new Promise((resolve2, reject) => req.login(user, (err) => err ? reject(err) : resolve2()));
@@ -8077,7 +8637,7 @@ async function sendWelcomeEmail(to, name, clinicName, planName, trialEndsAt) {
   );
   await sendAppEmail({ to, subject: "Sua cl\xEDnica no ConsultaPsi est\xE1 pronta", html });
 }
-router15.post("/signup", async (req, res, next) => {
+router17.post("/signup", async (req, res, next) => {
   if (tooManyAttempts(req)) return res.status(429).json({ message: "Muitas tentativas. Tente de novo em uma hora." });
   const clinic = clinicSchema.safeParse(req.body ?? {});
   if (!clinic.success) return res.status(400).json(fieldError(clinic.error));
@@ -8150,21 +8710,21 @@ router15.post("/signup", async (req, res, next) => {
     next(error);
   }
 });
-var signup_default = router15;
+var signup_default = router17;
 
 // server/routes/billing.ts
-import { Router as Router16 } from "express";
-import { eq as eq26 } from "drizzle-orm";
-import { z as z14 } from "zod";
-var router16 = Router16();
+import { Router as Router18 } from "express";
+import { eq as eq30 } from "drizzle-orm";
+import { z as z15 } from "zod";
+var router18 = Router18();
 function requireClinicAdmin(req, res, next) {
   if (!req.isAuthenticated() || !req.companyId) return res.status(401).json({ message: "N\xE3o autenticado" });
   if (req.user.role !== "admin") return res.status(403).json({ message: "S\xF3 o administrador da cl\xEDnica gerencia a assinatura." });
   next();
 }
-router16.use("/billing", requireClinicAdmin);
+router18.use("/billing", requireClinicAdmin);
 async function loadCompany(id) {
-  const [company] = await db.select().from(companies).where(eq26(companies.id, id));
+  const [company] = await db.select().from(companies).where(eq30(companies.id, id));
   return company;
 }
 var notSelfService = { message: "A assinatura desta cl\xEDnica \xE9 gerenciada pelo suporte. Fale com a gente para mudar o plano.", code: "MANUAL_BILLING" };
@@ -8178,7 +8738,7 @@ var invoice = (p) => ({
   invoiceUrl: p.invoiceUrl
 });
 var OPEN_STATUSES = ["PENDING", "OVERDUE"];
-router16.get("/billing", async (req, res) => {
+router18.get("/billing", async (req, res) => {
   try {
     const company = await loadCompany(req.companyId);
     if (!company) return res.status(404).json({ message: "Cl\xEDnica n\xE3o encontrada." });
@@ -8224,7 +8784,7 @@ router16.get("/billing", async (req, res) => {
     res.status(500).json({ message: "Erro ao carregar a assinatura." });
   }
 });
-router16.get("/billing/payments", async (req, res) => {
+router18.get("/billing/payments", async (req, res) => {
   try {
     const company = await loadCompany(req.companyId);
     if (!company?.asaasCustomerId) return res.json([]);
@@ -8235,7 +8795,7 @@ router16.get("/billing/payments", async (req, res) => {
     res.status(502).json({ message: "N\xE3o foi poss\xEDvel consultar as faturas no Asaas agora. Tente de novo em instantes." });
   }
 });
-router16.post("/billing/activate", async (req, res) => {
+router18.post("/billing/activate", async (req, res) => {
   const parsed = activationSchema.safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0].message, field: parsed.error.issues[0].path[0] });
   try {
@@ -8248,8 +8808,8 @@ router16.post("/billing/activate", async (req, res) => {
   }
 });
 var asaasMessage = (error) => error instanceof AsaasError ? `O Asaas recusou a altera\xE7\xE3o: ${error.message}` : "N\xE3o foi poss\xEDvel falar com o Asaas agora. Tente de novo em instantes.";
-router16.post("/billing/plan", async (req, res) => {
-  const parsed = z14.object({ plan: z14.enum(PLAN_KEYS, { message: "Plano inv\xE1lido." }) }).safeParse(req.body ?? {});
+router18.post("/billing/plan", async (req, res) => {
+  const parsed = z15.object({ plan: z15.enum(PLAN_KEYS, { message: "Plano inv\xE1lido." }) }).safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0].message });
   const { plan } = parsed.data;
   try {
@@ -8269,7 +8829,7 @@ router16.post("/billing/plan", async (req, res) => {
         return res.status(502).json({ message: asaasMessage(error) });
       }
     }
-    await db.update(companies).set({ plan, monthlyPrice: String(target.price) }).where(eq26(companies.id, company.id));
+    await db.update(companies).set({ plan, monthlyPrice: String(target.price) }).where(eq30(companies.id, company.id));
     await recordSubscriptionEvent(company.id, "plan_changed", { from: company.plan, to: plan }, req.user.id);
     await recordSubscriptionEvent(company.id, "price_changed", { from: company.monthlyPrice, to: target.price }, req.user.id);
     if (!company.asaasSubscriptionId) await ensureAsaasSubscription(company.id);
@@ -8279,7 +8839,7 @@ router16.post("/billing/plan", async (req, res) => {
     res.status(500).json({ message: "Erro ao mudar o plano." });
   }
 });
-router16.post("/billing/cancel", async (req, res) => {
+router18.post("/billing/cancel", async (req, res) => {
   try {
     const company = await loadCompany(req.companyId);
     if (!company) return res.status(404).json({ message: "Cl\xEDnica n\xE3o encontrada." });
@@ -8295,7 +8855,7 @@ router16.post("/billing/cancel", async (req, res) => {
         }
       }
     }
-    await db.update(companies).set({ billingStatus: "canceled", asaasSubscriptionId: null }).where(eq26(companies.id, company.id));
+    await db.update(companies).set({ billingStatus: "canceled", asaasSubscriptionId: null }).where(eq30(companies.id, company.id));
     await recordSubscriptionEvent(company.id, "billing_canceled", { by: "clinic", asaasSubscriptionId: company.asaasSubscriptionId }, req.user.id);
     res.json({ ok: true, accessValidUntil: company.accessValidUntil });
   } catch (error) {
@@ -8303,8 +8863,8 @@ router16.post("/billing/cancel", async (req, res) => {
     res.status(500).json({ message: "Erro ao cancelar a assinatura." });
   }
 });
-router16.post("/billing/reactivate", async (req, res) => {
-  const parsed = z14.object({ plan: z14.enum(PLAN_KEYS).optional() }).safeParse(req.body ?? {});
+router18.post("/billing/reactivate", async (req, res) => {
+  const parsed = z15.object({ plan: z15.enum(PLAN_KEYS).optional() }).safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ message: "Plano inv\xE1lido." });
   try {
     const company = await loadCompany(req.companyId);
@@ -8315,10 +8875,10 @@ router16.post("/billing/reactivate", async (req, res) => {
     const blocker = plan !== company.plan ? await downgradeBlocker(company.id, plan) : null;
     if (blocker) return res.status(409).json({ message: blocker, code: "PLAN_DOWNGRADE_BLOCKED" });
     const stillPaid = !!company.accessValidUntil && company.accessValidUntil >= todaySaoPaulo();
-    await db.update(companies).set({ plan, monthlyPrice: String(PLANS[plan].price), billingStatus: stillPaid ? "active" : "overdue" }).where(eq26(companies.id, company.id));
+    await db.update(companies).set({ plan, monthlyPrice: String(PLANS[plan].price), billingStatus: stillPaid ? "active" : "overdue" }).where(eq30(companies.id, company.id));
     const result = await ensureAsaasSubscription(company.id);
     if (!result.ok) {
-      await db.update(companies).set({ billingStatus: "canceled" }).where(eq26(companies.id, company.id));
+      await db.update(companies).set({ billingStatus: "canceled" }).where(eq30(companies.id, company.id));
       return res.status(502).json({ message: `N\xE3o foi poss\xEDvel reativar agora: ${result.message}` });
     }
     await recordSubscriptionEvent(company.id, "billing_reactivated", { plan }, req.user.id);
@@ -8328,25 +8888,25 @@ router16.post("/billing/reactivate", async (req, res) => {
     res.status(500).json({ message: "Erro ao reativar a assinatura." });
   }
 });
-var billing_default = router16;
+var billing_default = router18;
 
 // server/routes/care-templates.ts
-import { Router as Router17 } from "express";
-import { eq as eq27, or as or5, isNull as isNull7, and as and19, count as count2 } from "drizzle-orm";
-import { z as z15 } from "zod";
-var router17 = Router17();
+import { Router as Router19 } from "express";
+import { eq as eq31, or as or5, isNull as isNull7, and as and22, count as count2 } from "drizzle-orm";
+import { z as z16 } from "zod";
+var router19 = Router19();
 var checkAuth2 = (req, res, next) => {
   if (!req.isAuthenticated()) return res.status(401).json({ message: "N\xE3o autenticado" });
   next();
 };
-router17.use(checkAuth2);
-var ownTemplate = (req) => and19(eq27(careTemplates.psychologistId, req.user.id), eq27(careTemplates.companyId, req.companyId));
-router17.get("/", async (req, res) => {
+router19.use(checkAuth2);
+var ownTemplate = (req) => and22(eq31(careTemplates.psychologistId, req.user.id), eq31(careTemplates.companyId, req.companyId));
+router19.get("/", async (req, res) => {
   try {
     const templates = await db.select().from(careTemplates).where(or5(ownTemplate(req), isNull7(careTemplates.psychologistId)));
     const result = await Promise.all(
       templates.map(async (t) => {
-        const questions = await db.select().from(careTemplateQuestions).where(eq27(careTemplateQuestions.templateId, t.id)).orderBy(careTemplateQuestions.orderIndex);
+        const questions = await db.select().from(careTemplateQuestions).where(eq31(careTemplateQuestions.templateId, t.id)).orderBy(careTemplateQuestions.orderIndex);
         return { ...t, questions, questionCount: questions.length };
       })
     );
@@ -8356,7 +8916,7 @@ router17.get("/", async (req, res) => {
     res.status(500).json({ message: "Erro ao listar templates" });
   }
 });
-router17.post("/", async (req, res) => {
+router19.post("/", async (req, res) => {
   try {
     const userId = req.user.id;
     const { questions = [], ...body } = req.body;
@@ -8372,77 +8932,77 @@ router17.post("/", async (req, res) => {
       );
       await db.insert(careTemplateQuestions).values(qs);
     }
-    const allQuestions = await db.select().from(careTemplateQuestions).where(eq27(careTemplateQuestions.templateId, template.id)).orderBy(careTemplateQuestions.orderIndex);
+    const allQuestions = await db.select().from(careTemplateQuestions).where(eq31(careTemplateQuestions.templateId, template.id)).orderBy(careTemplateQuestions.orderIndex);
     res.status(201).json({ ...template, questions: allQuestions });
   } catch (e) {
-    if (e instanceof z15.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z16.ZodError) return res.status(400).json({ message: e.errors[0].message });
     console.error(e);
     res.status(500).json({ message: "Erro ao criar template" });
   }
 });
-router17.get("/:id", async (req, res) => {
+router19.get("/:id", async (req, res) => {
   try {
     const id = parseInt(req.params.id);
     const [template] = await db.select().from(careTemplates).where(
-      and19(
-        eq27(careTemplates.id, id),
+      and22(
+        eq31(careTemplates.id, id),
         or5(ownTemplate(req), isNull7(careTemplates.psychologistId))
       )
     );
     if (!template) return res.status(404).json({ message: "Template n\xE3o encontrado" });
-    const questions = await db.select().from(careTemplateQuestions).where(eq27(careTemplateQuestions.templateId, id)).orderBy(careTemplateQuestions.orderIndex);
+    const questions = await db.select().from(careTemplateQuestions).where(eq31(careTemplateQuestions.templateId, id)).orderBy(careTemplateQuestions.orderIndex);
     res.json({ ...template, questions });
   } catch (e) {
     console.error(e);
     res.status(500).json({ message: "Erro ao buscar template" });
   }
 });
-router17.patch("/:id", async (req, res) => {
+router19.patch("/:id", async (req, res) => {
   try {
     const id = parseInt(req.params.id);
-    const [template] = await db.select().from(careTemplates).where(and19(eq27(careTemplates.id, id), ownTemplate(req)));
+    const [template] = await db.select().from(careTemplates).where(and22(eq31(careTemplates.id, id), ownTemplate(req)));
     if (!template) return res.status(404).json({ message: "Template n\xE3o encontrado" });
-    const editableSchema = z15.object({
-      title: z15.string().min(1).max(100).optional(),
-      description: z15.string().max(500).optional()
+    const editableSchema = z16.object({
+      title: z16.string().min(1).max(100).optional(),
+      description: z16.string().max(500).optional()
     });
     const updateData = editableSchema.parse(req.body);
-    const [updated] = await db.update(careTemplates).set({ ...updateData, updatedAt: /* @__PURE__ */ new Date() }).where(eq27(careTemplates.id, id)).returning();
+    const [updated] = await db.update(careTemplates).set({ ...updateData, updatedAt: /* @__PURE__ */ new Date() }).where(eq31(careTemplates.id, id)).returning();
     res.json(updated);
   } catch (e) {
-    if (e instanceof z15.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z16.ZodError) return res.status(400).json({ message: e.errors[0].message });
     console.error(e);
     res.status(500).json({ message: "Erro ao atualizar template" });
   }
 });
-router17.delete("/:id", async (req, res) => {
+router19.delete("/:id", async (req, res) => {
   try {
     const id = parseInt(req.params.id);
-    const [template] = await db.select().from(careTemplates).where(and19(eq27(careTemplates.id, id), ownTemplate(req)));
+    const [template] = await db.select().from(careTemplates).where(and22(eq31(careTemplates.id, id), ownTemplate(req)));
     if (!template) return res.status(404).json({ message: "Template n\xE3o encontrado" });
-    const [{ value: dispatchCount }] = await db.select({ value: count2() }).from(careDispatches).where(eq27(careDispatches.templateId, id));
+    const [{ value: dispatchCount }] = await db.select({ value: count2() }).from(careDispatches).where(eq31(careDispatches.templateId, id));
     if (Number(dispatchCount) > 0) {
       return res.status(409).json({
         message: "N\xE3o \xE9 poss\xEDvel excluir este template pois ele possui envios vinculados."
       });
     }
-    await db.delete(careTemplates).where(eq27(careTemplates.id, id));
+    await db.delete(careTemplates).where(eq31(careTemplates.id, id));
     res.sendStatus(204);
   } catch (e) {
     console.error(e);
     res.status(500).json({ message: "Erro ao excluir template" });
   }
 });
-router17.put("/:id/questions", async (req, res) => {
+router19.put("/:id/questions", async (req, res) => {
   try {
     const templateId = parseInt(req.params.id);
-    const [template] = await db.select().from(careTemplates).where(and19(eq27(careTemplates.id, templateId), ownTemplate(req)));
+    const [template] = await db.select().from(careTemplates).where(and22(eq31(careTemplates.id, templateId), ownTemplate(req)));
     if (!template) return res.status(404).json({ message: "Template n\xE3o encontrado" });
-    const questionsSchema = z15.array(
-      insertCareTemplateQuestionSchema.omit({ templateId: true }).extend({ orderIndex: z15.number().int() })
+    const questionsSchema = z16.array(
+      insertCareTemplateQuestionSchema.omit({ templateId: true }).extend({ orderIndex: z16.number().int() })
     );
     const questions = questionsSchema.parse(req.body);
-    await db.delete(careTemplateQuestions).where(eq27(careTemplateQuestions.templateId, templateId));
+    await db.delete(careTemplateQuestions).where(eq31(careTemplateQuestions.templateId, templateId));
     if (questions.length > 0) {
       await db.insert(careTemplateQuestions).values(
         questions.map((q, i) => ({
@@ -8452,63 +9012,63 @@ router17.put("/:id/questions", async (req, res) => {
         }))
       );
     }
-    const saved = await db.select().from(careTemplateQuestions).where(eq27(careTemplateQuestions.templateId, templateId)).orderBy(careTemplateQuestions.orderIndex);
+    const saved = await db.select().from(careTemplateQuestions).where(eq31(careTemplateQuestions.templateId, templateId)).orderBy(careTemplateQuestions.orderIndex);
     res.json(saved);
   } catch (e) {
-    if (e instanceof z15.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z16.ZodError) return res.status(400).json({ message: e.errors[0].message });
     console.error(e);
     res.status(500).json({ message: "Erro ao salvar perguntas do template" });
   }
 });
-router17.post("/:id/questions", async (req, res) => {
+router19.post("/:id/questions", async (req, res) => {
   try {
     const templateId = parseInt(req.params.id);
-    const [template] = await db.select().from(careTemplates).where(and19(eq27(careTemplates.id, templateId), ownTemplate(req)));
+    const [template] = await db.select().from(careTemplates).where(and22(eq31(careTemplates.id, templateId), ownTemplate(req)));
     if (!template) return res.status(404).json({ message: "Template n\xE3o encontrado" });
     const data = insertCareTemplateQuestionSchema.parse({ ...req.body, templateId });
     const [q] = await db.insert(careTemplateQuestions).values(data).returning();
     res.status(201).json(q);
   } catch (e) {
-    if (e instanceof z15.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z16.ZodError) return res.status(400).json({ message: e.errors[0].message });
     console.error(e);
     res.status(500).json({ message: "Erro ao adicionar pergunta" });
   }
 });
-router17.patch("/:id/questions/:qId", async (req, res) => {
+router19.patch("/:id/questions/:qId", async (req, res) => {
   try {
     const templateId = parseInt(req.params.id);
     const qId = parseInt(req.params.qId);
-    const [template] = await db.select().from(careTemplates).where(and19(eq27(careTemplates.id, templateId), ownTemplate(req)));
+    const [template] = await db.select().from(careTemplates).where(and22(eq31(careTemplates.id, templateId), ownTemplate(req)));
     if (!template) return res.status(404).json({ message: "Template n\xE3o encontrado" });
     const editableQuestionSchema = insertCareTemplateQuestionSchema.omit({ templateId: true }).partial();
     const data = editableQuestionSchema.parse(req.body);
-    const [updated] = await db.update(careTemplateQuestions).set(data).where(and19(eq27(careTemplateQuestions.id, qId), eq27(careTemplateQuestions.templateId, templateId))).returning();
+    const [updated] = await db.update(careTemplateQuestions).set(data).where(and22(eq31(careTemplateQuestions.id, qId), eq31(careTemplateQuestions.templateId, templateId))).returning();
     if (!updated) return res.status(404).json({ message: "Pergunta n\xE3o encontrada" });
     res.json(updated);
   } catch (e) {
-    if (e instanceof z15.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z16.ZodError) return res.status(400).json({ message: e.errors[0].message });
     console.error(e);
     res.status(500).json({ message: "Erro ao atualizar pergunta" });
   }
 });
-router17.delete("/:id/questions/:qId", async (req, res) => {
+router19.delete("/:id/questions/:qId", async (req, res) => {
   try {
     const templateId = parseInt(req.params.id);
     const qId = parseInt(req.params.qId);
-    const [template] = await db.select().from(careTemplates).where(and19(eq27(careTemplates.id, templateId), ownTemplate(req)));
+    const [template] = await db.select().from(careTemplates).where(and22(eq31(careTemplates.id, templateId), ownTemplate(req)));
     if (!template) return res.status(404).json({ message: "Template n\xE3o encontrado" });
-    await db.delete(careTemplateQuestions).where(and19(eq27(careTemplateQuestions.id, qId), eq27(careTemplateQuestions.templateId, templateId)));
+    await db.delete(careTemplateQuestions).where(and22(eq31(careTemplateQuestions.id, qId), eq31(careTemplateQuestions.templateId, templateId)));
     res.sendStatus(204);
   } catch (e) {
     console.error(e);
     res.status(500).json({ message: "Erro ao remover pergunta" });
   }
 });
-var care_templates_default = router17;
+var care_templates_default = router19;
 
 // server/routes/care-dispatch.ts
-import { Router as Router18 } from "express";
-import { eq as eq28, desc as desc6, count as count3, and as and20, or as or6, isNull as isNull8 } from "drizzle-orm";
+import { Router as Router20 } from "express";
+import { eq as eq32, desc as desc7, count as count3, and as and23, or as or6, isNull as isNull8 } from "drizzle-orm";
 
 // server/lib/validate-email.ts
 function isValidEmail(email) {
@@ -8623,29 +9183,29 @@ async function sendCareFormEmail(params) {
 }
 
 // server/routes/care-dispatch.ts
-import { z as z16 } from "zod";
-var router18 = Router18();
+import { z as z17 } from "zod";
+var router20 = Router20();
 var checkAuth3 = (req, res, next) => {
   if (!req.isAuthenticated()) return res.status(401).json({ message: "N\xE3o autenticado" });
   next();
 };
-router18.use(checkAuth3);
-function substituteVariables(text3, patientName, psychologistName2) {
+router20.use(checkAuth3);
+function substituteVariables(text3, patientName, psychologistName) {
   const firstName = patientName.split(" ")[0];
-  return text3.replace(/\{patient_name\}/g, firstName).replace(/\{patient_full_name\}/g, patientName).replace(/\{psychologist_name\}/g, psychologistName2);
+  return text3.replace(/\{patient_name\}/g, firstName).replace(/\{patient_full_name\}/g, patientName).replace(/\{psychologist_name\}/g, psychologistName);
 }
 async function canAccessPatient(req, patientRow) {
   const user = req.user;
   if (user.role === "admin") return true;
   if (user.role === "psychologist") {
-    const [psychRow] = await db.select().from(psychologists).where(and20(eq28(psychologists.userId, user.id), eq28(psychologists.companyId, req.companyId)));
+    const [psychRow] = await db.select().from(psychologists).where(and23(eq32(psychologists.userId, user.id), eq32(psychologists.companyId, req.companyId)));
     const psychId = psychRow?.id ?? -1;
     return patientRow.psychologistId === psychId || patientRow.createdBy === user.id;
   }
   return false;
 }
 async function findPatient2(companyId, patientId) {
-  const [patient] = await db.select().from(patients).where(and20(eq28(patients.id, patientId), eq28(patients.companyId, companyId)));
+  const [patient] = await db.select().from(patients).where(and23(eq32(patients.id, patientId), eq32(patients.companyId, companyId)));
   return patient;
 }
 function canAccessDispatch(req, dispatch) {
@@ -8653,7 +9213,7 @@ function canAccessDispatch(req, dispatch) {
   if (req.user.role === "admin") return true;
   return dispatch.psychologistId === req.user.id;
 }
-router18.post("/patients/:patientId/dispatch", async (req, res) => {
+router20.post("/patients/:patientId/dispatch", async (req, res) => {
   try {
     const user = req.user;
     const patientId = parseInt(req.params.patientId);
@@ -8674,27 +9234,27 @@ router18.post("/patients/:patientId/dispatch", async (req, res) => {
         message: "O paciente n\xE3o possui e-mail v\xE1lido cadastrado. Atualize o perfil antes de enviar."
       });
     }
-    const [psychUser] = await db.select().from(users).where(eq28(users.id, user.id));
+    const [psychUser] = await db.select().from(users).where(eq32(users.id, user.id));
     if (!psychUser) return res.status(400).json({ message: "Usu\xE1rio n\xE3o encontrado" });
     const [template] = await db.select().from(careTemplates).where(
-      and20(
-        eq28(careTemplates.id, parseInt(template_id)),
+      and23(
+        eq32(careTemplates.id, parseInt(template_id)),
         or6(
-          and20(eq28(careTemplates.psychologistId, user.id), eq28(careTemplates.companyId, req.companyId)),
+          and23(eq32(careTemplates.psychologistId, user.id), eq32(careTemplates.companyId, req.companyId)),
           isNull8(careTemplates.psychologistId)
         )
       )
     );
     if (!template) return res.status(404).json({ message: "Template n\xE3o encontrado" });
-    const templateQuestions = await db.select().from(careTemplateQuestions).where(eq28(careTemplateQuestions.templateId, template.id)).orderBy(careTemplateQuestions.orderIndex);
+    const templateQuestions = await db.select().from(careTemplateQuestions).where(eq32(careTemplateQuestions.templateId, template.id)).orderBy(careTemplateQuestions.orderIndex);
     const psychName = psychUser.fullName || psychUser.username;
-    const overrideSchema = z16.array(
-      z16.object({
-        questionText: z16.string().min(1),
-        questionType: z16.string(),
-        options: z16.array(z16.string()).nullable().optional(),
-        isRequired: z16.boolean(),
-        orderIndex: z16.number().int()
+    const overrideSchema = z17.array(
+      z17.object({
+        questionText: z17.string().min(1),
+        questionType: z17.string(),
+        options: z17.array(z17.string()).nullable().optional(),
+        isRequired: z17.boolean(),
+        orderIndex: z17.number().int()
       })
     );
     let renderedQuestions;
@@ -8770,7 +9330,7 @@ router18.post("/patients/:patientId/dispatch", async (req, res) => {
     res.status(500).json({ message: "Erro ao enviar formul\xE1rio" });
   }
 });
-router18.get("/patients/:patientId/dispatches", async (req, res) => {
+router20.get("/patients/:patientId/dispatches", async (req, res) => {
   try {
     const patientId = parseInt(req.params.patientId);
     const patient = await findPatient2(req.companyId, patientId);
@@ -8782,15 +9342,15 @@ router18.get("/patients/:patientId/dispatches", async (req, res) => {
         code: "FORBIDDEN"
       });
     }
-    const dispatches = await db.select().from(careDispatches).where(and20(eq28(careDispatches.patientId, patientId), eq28(careDispatches.companyId, req.companyId))).orderBy(desc6(careDispatches.sentAt));
+    const dispatches = await db.select().from(careDispatches).where(and23(eq32(careDispatches.patientId, patientId), eq32(careDispatches.companyId, req.companyId))).orderBy(desc7(careDispatches.sentAt));
     const now = /* @__PURE__ */ new Date();
     const result = await Promise.all(
       dispatches.map(async (d) => {
         if (d.status !== "answered" && d.tokenExpiresAt < now) {
-          await db.update(careDispatches).set({ status: "expired" }).where(eq28(careDispatches.id, d.id));
+          await db.update(careDispatches).set({ status: "expired" }).where(eq32(careDispatches.id, d.id));
           d = { ...d, status: "expired" };
         }
-        const [{ value: responseCount }] = await db.select({ value: count3() }).from(careResponses).where(eq28(careResponses.dispatchId, d.id));
+        const [{ value: responseCount }] = await db.select({ value: count3() }).from(careResponses).where(eq32(careResponses.dispatchId, d.id));
         return { ...d, responseCount: Number(responseCount) };
       })
     );
@@ -8800,10 +9360,10 @@ router18.get("/patients/:patientId/dispatches", async (req, res) => {
     res.status(500).json({ message: "Erro ao listar hist\xF3rico de envios" });
   }
 });
-router18.get("/dispatches/:dispatchId/responses", async (req, res) => {
+router20.get("/dispatches/:dispatchId/responses", async (req, res) => {
   try {
     const dispatchId = parseInt(req.params.dispatchId);
-    const [dispatch] = await db.select().from(careDispatches).where(eq28(careDispatches.id, dispatchId));
+    const [dispatch] = await db.select().from(careDispatches).where(eq32(careDispatches.id, dispatchId));
     if (!dispatch) return res.status(404).json({ message: "Envio n\xE3o encontrado" });
     if (!canAccessDispatch(req, dispatch)) {
       return res.status(403).json({
@@ -8811,8 +9371,8 @@ router18.get("/dispatches/:dispatchId/responses", async (req, res) => {
         code: "FORBIDDEN"
       });
     }
-    const questions = await db.select().from(careDispatchQuestions).where(eq28(careDispatchQuestions.dispatchId, dispatchId)).orderBy(careDispatchQuestions.orderIndex);
-    const responses = await db.select().from(careResponses).where(eq28(careResponses.dispatchId, dispatchId));
+    const questions = await db.select().from(careDispatchQuestions).where(eq32(careDispatchQuestions.dispatchId, dispatchId)).orderBy(careDispatchQuestions.orderIndex);
+    const responses = await db.select().from(careResponses).where(eq32(careResponses.dispatchId, dispatchId));
     const merged = questions.map((q) => ({
       ...q,
       response: responses.find((r) => r.dispatchQuestionId === q.id) ?? null
@@ -8823,27 +9383,30 @@ router18.get("/dispatches/:dispatchId/responses", async (req, res) => {
     res.status(500).json({ message: "Erro ao buscar respostas" });
   }
 });
-var care_dispatch_default = router18;
+var care_dispatch_default = router20;
 
 // server/routes/care-public.ts
-import { Router as Router19 } from "express";
-import { eq as eq29 } from "drizzle-orm";
-import { z as z17 } from "zod";
-var router19 = Router19();
-router19.get("/respond/:token", async (req, res) => {
+import { Router as Router21 } from "express";
+import { and as and24, eq as eq33 } from "drizzle-orm";
+import { z as z18 } from "zod";
+var router21 = Router21();
+router21.get("/respond/:token", async (req, res) => {
   try {
     const { token } = req.params;
-    const [dispatch] = await db.select().from(careDispatches).where(eq29(careDispatches.responseToken, token));
+    const [dispatch] = await db.select().from(careDispatches).where(eq33(careDispatches.responseToken, token));
     if (!dispatch) {
       return res.status(404).json({ error: "not_found", message: "Formul\xE1rio n\xE3o encontrado." });
     }
+    const [psychRow] = await db.select({ professionalTitle: psychologists.professionalTitle }).from(psychologists).where(and24(eq33(psychologists.userId, dispatch.psychologistId), eq33(psychologists.companyId, dispatch.companyId)));
+    const professionalTitle = psychRow?.professionalTitle ?? "psicologa";
+    const yourProfessional = `sua ${professionalTitleLower(professionalTitle)}`;
     if (/* @__PURE__ */ new Date() > dispatch.tokenExpiresAt) {
       if (dispatch.status !== "expired" && dispatch.status !== "answered") {
-        await db.update(careDispatches).set({ status: "expired" }).where(eq29(careDispatches.id, dispatch.id));
+        await db.update(careDispatches).set({ status: "expired" }).where(eq33(careDispatches.id, dispatch.id));
       }
       return res.status(410).json({
         error: "expired",
-        message: "Este link expirou. Entre em contato com sua psic\xF3loga para receber um novo formul\xE1rio."
+        message: `Este link expirou. Entre em contato com ${yourProfessional} para receber um novo formul\xE1rio.`
       });
     }
     if (dispatch.status === "answered") {
@@ -8853,19 +9416,20 @@ router19.get("/respond/:token", async (req, res) => {
       });
     }
     if (dispatch.status === "sent") {
-      await db.update(careDispatches).set({ status: "opened", openedAt: /* @__PURE__ */ new Date() }).where(eq29(careDispatches.id, dispatch.id));
+      await db.update(careDispatches).set({ status: "opened", openedAt: /* @__PURE__ */ new Date() }).where(eq33(careDispatches.id, dispatch.id));
     }
-    const questions = await db.select().from(careDispatchQuestions).where(eq29(careDispatchQuestions.dispatchId, dispatch.id)).orderBy(careDispatchQuestions.orderIndex);
-    const [patient] = await db.select({ firstName: patients.fullName }).from(patients).where(eq29(patients.id, dispatch.patientId));
-    const [psychUser] = await db.select({ fullName: users.fullName, username: users.username }).from(users).where(eq29(users.id, dispatch.psychologistId));
+    const questions = await db.select().from(careDispatchQuestions).where(eq33(careDispatchQuestions.dispatchId, dispatch.id)).orderBy(careDispatchQuestions.orderIndex);
+    const [patient] = await db.select({ firstName: patients.fullName }).from(patients).where(eq33(patients.id, dispatch.patientId));
+    const [psychUser] = await db.select({ fullName: users.fullName, username: users.username }).from(users).where(eq33(users.id, dispatch.psychologistId));
     const clinic = await publicClinic(dispatch.companyId);
     const patientFirstName = patient?.firstName?.split(" ")[0] ?? "Paciente";
-    const psychologistName2 = psychUser?.fullName || psychUser?.username || "sua psic\xF3loga";
+    const psychologistName = psychUser?.fullName || psychUser?.username || yourProfessional;
     return res.json({
       clinicName: clinic.name,
       clinicLogoUrl: clinic.logoUrl,
       patientFirstName,
-      psychologistName: psychologistName2,
+      psychologistName,
+      professionalTitle,
       subject: dispatch.subject,
       customMessage: dispatch.customMessage,
       questions
@@ -8875,26 +9439,26 @@ router19.get("/respond/:token", async (req, res) => {
     res.status(500).json({ message: "Erro ao buscar formul\xE1rio" });
   }
 });
-var answerSchema = z17.object({
-  answers: z17.array(
-    z17.object({
-      dispatch_question_id: z17.number().int().positive(),
-      answer_text: z17.string().optional().nullable(),
-      answer_choice: z17.string().optional().nullable(),
-      answer_scale: z17.number().int().min(1).max(10).optional().nullable()
+var answerSchema = z18.object({
+  answers: z18.array(
+    z18.object({
+      dispatch_question_id: z18.number().int().positive(),
+      answer_text: z18.string().optional().nullable(),
+      answer_choice: z18.string().optional().nullable(),
+      answer_scale: z18.number().int().min(1).max(10).optional().nullable()
     })
   )
 });
-router19.post("/respond/:token", async (req, res) => {
+router21.post("/respond/:token", async (req, res) => {
   try {
     const { token } = req.params;
-    const [dispatch] = await db.select().from(careDispatches).where(eq29(careDispatches.responseToken, token));
+    const [dispatch] = await db.select().from(careDispatches).where(eq33(careDispatches.responseToken, token));
     if (!dispatch) {
       return res.status(404).json({ error: "not_found", message: "Formul\xE1rio n\xE3o encontrado." });
     }
     if (/* @__PURE__ */ new Date() > dispatch.tokenExpiresAt) {
       if (dispatch.status !== "expired") {
-        await db.update(careDispatches).set({ status: "expired" }).where(eq29(careDispatches.id, dispatch.id));
+        await db.update(careDispatches).set({ status: "expired" }).where(eq33(careDispatches.id, dispatch.id));
       }
       return res.status(410).json({
         error: "expired",
@@ -8909,7 +9473,7 @@ router19.post("/respond/:token", async (req, res) => {
     }
     const parsed = answerSchema.parse(req.body);
     const { answers } = parsed;
-    const questions = await db.select().from(careDispatchQuestions).where(eq29(careDispatchQuestions.dispatchId, dispatch.id));
+    const questions = await db.select().from(careDispatchQuestions).where(eq33(careDispatchQuestions.dispatchId, dispatch.id));
     const validQuestionIds = new Set(questions.map((q) => q.id));
     for (const a of answers) {
       if (!validQuestionIds.has(a.dispatch_question_id)) {
@@ -8940,28 +9504,28 @@ router19.post("/respond/:token", async (req, res) => {
         }))
       );
     }
-    await db.update(careDispatches).set({ status: "answered", answeredAt: /* @__PURE__ */ new Date() }).where(eq29(careDispatches.id, dispatch.id));
+    await db.update(careDispatches).set({ status: "answered", answeredAt: /* @__PURE__ */ new Date() }).where(eq33(careDispatches.id, dispatch.id));
     return res.json({ success: true, message: "Respostas enviadas com sucesso!" });
   } catch (e) {
-    if (e instanceof z17.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z18.ZodError) return res.status(400).json({ message: e.errors[0].message });
     console.error("care respond POST error:", e);
     res.status(500).json({ message: "Erro ao salvar respostas" });
   }
 });
-var care_public_default = router19;
+var care_public_default = router21;
 
 // server/routes/commissions.ts
-import { Router as Router20 } from "express";
-import { eq as eq30, and as and21, gte as gte7, lte as lte6 } from "drizzle-orm";
-import { z as z18 } from "zod";
-var router20 = Router20();
+import { Router as Router22 } from "express";
+import { eq as eq34, and as and25, gte as gte9, lte as lte8 } from "drizzle-orm";
+import { z as z19 } from "zod";
+var router22 = Router22();
 function adminOnly(req, res, next) {
   if (!req.user || req.user.role !== "admin") {
     return res.status(403).json({ message: "Acesso negado. Somente administradores." });
   }
   next();
 }
-router20.use(adminOnly);
+router22.use(adminOnly);
 function hoursFromTime(start, end) {
   const [sh, sm] = start.split(":").map(Number);
   const [eh, em] = end.split(":").map(Number);
@@ -8976,12 +9540,12 @@ async function calcCommissionPreview(companyId, psychologistId, periodStart, per
     roomId: roomBookings.roomId,
     roomName: rooms.name,
     roomHourlyRate: rooms.hourlyRate
-  }).from(roomBookings).leftJoin(rooms, eq30(roomBookings.roomId, rooms.id)).where(
-    and21(
-      eq30(roomBookings.companyId, companyId),
-      eq30(roomBookings.psychologistId, psychologistId),
-      gte7(roomBookings.date, periodStart),
-      lte6(roomBookings.date, periodEnd)
+  }).from(roomBookings).leftJoin(rooms, eq34(roomBookings.roomId, rooms.id)).where(
+    and25(
+      eq34(roomBookings.companyId, companyId),
+      eq34(roomBookings.psychologistId, psychologistId),
+      gte9(roomBookings.date, periodStart),
+      lte8(roomBookings.date, periodEnd)
     )
   );
   const allConfigs = await storage.listCommissionPayoutConfigs(companyId, psychologistId);
@@ -9016,7 +9580,7 @@ async function calcCommissionPreview(companyId, psychologistId, periodStart, per
   const totalRepasse = items.reduce((acc, i) => acc + i.repasseValue, 0);
   return { items, totalRoomsValue, totalRepasse, totalBookings: items.length };
 }
-router20.get("/dashboard", async (req, res) => {
+router22.get("/dashboard", async (req, res) => {
   try {
     const month = req.query.month || (/* @__PURE__ */ new Date()).toISOString().slice(0, 7);
     const data = await storage.getCommissionDashboard(req.companyId, month);
@@ -9025,7 +9589,7 @@ router20.get("/dashboard", async (req, res) => {
     res.status(500).json({ message: "Erro ao buscar dashboard" });
   }
 });
-router20.get("/", async (req, res) => {
+router22.get("/", async (req, res) => {
   try {
     const { psychologistId, status, periodStart, periodEnd } = req.query;
     const list = await storage.listCommissions(req.companyId, {
@@ -9038,7 +9602,7 @@ router20.get("/", async (req, res) => {
       list.map(async (c) => {
         const psych = await storage.getPsychologist(req.companyId, c.psychologistId);
         const user = psych ? await storage.getUser(psych.userId) : null;
-        return { ...c, psychologistName: user?.fullName ?? null };
+        return { ...c, psychologistName: user?.fullName ?? null, psychologistTitle: psych?.professionalTitle ?? null };
       })
     );
     res.json(enriched);
@@ -9046,7 +9610,7 @@ router20.get("/", async (req, res) => {
     res.status(500).json({ message: "Erro ao listar comissionamentos" });
   }
 });
-router20.get("/preview", async (req, res) => {
+router22.get("/preview", async (req, res) => {
   try {
     const { psychologistId, periodStart, periodEnd } = req.query;
     if (!psychologistId || !periodStart || !periodEnd) {
@@ -9063,18 +9627,18 @@ router20.get("/preview", async (req, res) => {
     res.status(500).json({ message: "Erro ao calcular preview" });
   }
 });
-router20.get("/:id", async (req, res) => {
+router22.get("/:id", async (req, res) => {
   try {
     const c = await storage.getCommission(req.companyId, parseInt(req.params.id));
     if (!c) return res.status(404).json({ message: "Comissionamento n\xE3o encontrado" });
     const psych = await storage.getPsychologist(req.companyId, c.psychologistId);
     const user = psych ? await storage.getUser(psych.userId) : null;
-    res.json({ ...c, psychologistName: user?.fullName ?? null });
+    res.json({ ...c, psychologistName: user?.fullName ?? null, psychologistTitle: psych?.professionalTitle ?? null });
   } catch (e) {
     res.status(500).json({ message: "Erro ao buscar comissionamento" });
   }
 });
-router20.get("/:id/items", async (req, res) => {
+router22.get("/:id/items", async (req, res) => {
   try {
     const c = await storage.getCommission(req.companyId, parseInt(req.params.id));
     if (!c) return res.status(404).json({ message: "Comissionamento n\xE3o encontrado" });
@@ -9084,12 +9648,12 @@ router20.get("/:id/items", async (req, res) => {
     res.status(500).json({ message: "Erro ao buscar itens" });
   }
 });
-router20.post("/generate", async (req, res) => {
+router22.post("/generate", async (req, res) => {
   try {
-    const schema = z18.object({
-      psychologistId: z18.number(),
-      periodStart: z18.string(),
-      periodEnd: z18.string()
+    const schema = z19.object({
+      psychologistId: z19.number(),
+      periodStart: z19.string(),
+      periodEnd: z19.string()
     });
     const { psychologistId, periodStart, periodEnd } = schema.parse(req.body);
     if (!await storage.getPsychologist(req.companyId, psychologistId)) {
@@ -9133,16 +9697,16 @@ router20.post("/generate", async (req, res) => {
     );
     res.status(201).json(commission);
   } catch (e) {
-    if (e instanceof z18.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z19.ZodError) return res.status(400).json({ message: e.errors[0].message });
     res.status(500).json({ message: "Erro ao gerar comissionamento" });
   }
 });
-router20.patch("/:id/pay", async (req, res) => {
+router22.patch("/:id/pay", async (req, res) => {
   try {
-    const schema = z18.object({
-      paymentDate: z18.string(),
-      paymentMethod: z18.string().min(1, "Informe o m\xE9todo de pagamento"),
-      paymentNotes: z18.string().optional()
+    const schema = z19.object({
+      paymentDate: z19.string(),
+      paymentMethod: z19.string().min(1, "Informe o m\xE9todo de pagamento"),
+      paymentNotes: z19.string().optional()
     });
     const data = schema.parse(req.body);
     const c = await storage.getCommission(req.companyId, parseInt(req.params.id));
@@ -9151,11 +9715,11 @@ router20.patch("/:id/pay", async (req, res) => {
     const updated = await storage.updateCommission(req.companyId, c.id, { ...data, status: "paid" });
     res.json(updated);
   } catch (e) {
-    if (e instanceof z18.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z19.ZodError) return res.status(400).json({ message: e.errors[0].message });
     res.status(500).json({ message: "Erro ao registrar pagamento" });
   }
 });
-router20.patch("/:id/cancel", async (req, res) => {
+router22.patch("/:id/cancel", async (req, res) => {
   try {
     const c = await storage.getCommission(req.companyId, parseInt(req.params.id));
     if (!c) return res.status(404).json({ message: "Comissionamento n\xE3o encontrado" });
@@ -9166,8 +9730,8 @@ router20.patch("/:id/cancel", async (req, res) => {
     res.status(500).json({ message: "Erro ao cancelar comissionamento" });
   }
 });
-var commissions_default = router20;
-var commissionConfigsRouter = Router20();
+var commissions_default = router22;
+var commissionConfigsRouter = Router22();
 commissionConfigsRouter.use(adminOnly);
 commissionConfigsRouter.get("/", async (req, res) => {
   try {
@@ -9180,7 +9744,7 @@ commissionConfigsRouter.get("/", async (req, res) => {
       configs.map(async (c) => {
         const psych = await storage.getPsychologist(req.companyId, c.psychologistId);
         const user = psych ? await storage.getUser(psych.userId) : null;
-        return { ...c, psychologistName: user?.fullName ?? null };
+        return { ...c, psychologistName: user?.fullName ?? null, psychologistTitle: psych?.professionalTitle ?? null };
       })
     );
     res.json(enriched);
@@ -9190,12 +9754,12 @@ commissionConfigsRouter.get("/", async (req, res) => {
 });
 commissionConfigsRouter.post("/", async (req, res) => {
   try {
-    const schema = z18.object({
-      psychologistId: z18.number(),
-      payoutType: z18.enum(["percentual", "fixed"]),
-      payoutValue: z18.union([z18.string().transform(parseFloat), z18.number()]),
-      validFrom: z18.string(),
-      validUntil: z18.string().nullable().optional()
+    const schema = z19.object({
+      psychologistId: z19.number(),
+      payoutType: z19.enum(["percentual", "fixed"]),
+      payoutValue: z19.union([z19.string().transform(parseFloat), z19.number()]),
+      validFrom: z19.string(),
+      validUntil: z19.string().nullable().optional()
     });
     const data = schema.parse(req.body);
     if (!await storage.getPsychologist(req.companyId, data.psychologistId)) {
@@ -9207,17 +9771,17 @@ commissionConfigsRouter.post("/", async (req, res) => {
     });
     res.status(201).json(config);
   } catch (e) {
-    if (e instanceof z18.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z19.ZodError) return res.status(400).json({ message: e.errors[0].message });
     res.status(500).json({ message: "Erro ao criar configura\xE7\xE3o" });
   }
 });
 commissionConfigsRouter.put("/:id", async (req, res) => {
   try {
-    const schema = z18.object({
-      payoutType: z18.enum(["percentual", "fixed"]).optional(),
-      payoutValue: z18.union([z18.string().transform(parseFloat), z18.number()]).optional(),
-      validFrom: z18.string().optional(),
-      validUntil: z18.string().nullable().optional()
+    const schema = z19.object({
+      payoutType: z19.enum(["percentual", "fixed"]).optional(),
+      payoutValue: z19.union([z19.string().transform(parseFloat), z19.number()]).optional(),
+      validFrom: z19.string().optional(),
+      validUntil: z19.string().nullable().optional()
     });
     const parsed = schema.parse(req.body);
     const updateData = {
@@ -9230,7 +9794,7 @@ commissionConfigsRouter.put("/:id", async (req, res) => {
     if (!updated) return res.status(404).json({ message: "Configura\xE7\xE3o n\xE3o encontrada" });
     res.json(updated);
   } catch (e) {
-    if (e instanceof z18.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z19.ZodError) return res.status(400).json({ message: e.errors[0].message });
     res.status(500).json({ message: "Erro ao atualizar configura\xE7\xE3o" });
   }
 });
@@ -9281,6 +9845,10 @@ async function registerRoutes(app) {
     // Asaas billing events, guarded by its token
     { path: /^\/api\/cron\/asaas-sync$/ },
     // daily retry of Asaas subscriptions, guarded by CRON_SECRET
+    { method: "GET", path: /^\/api\/cron\/asaas-status$/ },
+    // read-only Asaas diagnosis, guarded by CRON_SECRET
+    { path: /^\/api\/cron\/renewal-reminders$/ },
+    // daily "assinatura vence em breve" e-mails, guarded by CRON_SECRET
     { method: "POST", path: /^\/api\/signup$/ }
     // self-service sign-up (visitor or account without a clinic)
   ]));
@@ -9291,9 +9859,9 @@ async function registerRoutes(app) {
     }
     return { message: "An unexpected error occurred" };
   };
-  const ONLINE_ROOM_ID = 0;
+  const ONLINE_ROOM_ID2 = 0;
   async function foreignReference(companyId, refs, { allowOnline = false } = {}) {
-    const online = allowOnline && Number(refs.roomId) === ONLINE_ROOM_ID;
+    const online = allowOnline && Number(refs.roomId) === ONLINE_ROOM_ID2;
     if (refs.roomId !== void 0 && !online && !await storage.getRoom(companyId, Number(refs.roomId))) {
       return "Sala n\xE3o encontrada.";
     }
@@ -9308,7 +9876,7 @@ async function registerRoutes(app) {
     if (!await storage.getPsychologist(companyId, data.psychologistId)) {
       return { field: "psychologistId", message: "Psic\xF3loga n\xE3o encontrada nesta cl\xEDnica." };
     }
-    if (data.roomId !== ONLINE_ROOM_ID && !await storage.getRoom(companyId, data.roomId)) {
+    if (data.roomId !== ONLINE_ROOM_ID2 && !await storage.getRoom(companyId, data.roomId)) {
       return { field: "roomId", message: "Sala n\xE3o encontrada nesta cl\xEDnica." };
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(data.date) || Number.isNaN(new Date(data.date).getTime())) {
@@ -9685,7 +10253,9 @@ async function registerRoutes(app) {
       const data = insertAppointmentSchema.parse(body);
       const problem = await appointmentProblem(req.companyId, data);
       if (problem) return res.status(400).json(problem);
-      const online = data.roomId === ONLINE_ROOM_ID;
+      data.startTime = normalizeTime(data.startTime) ?? data.startTime;
+      data.endTime = normalizeTime(data.endTime) ?? data.endTime;
+      const online = data.roomId === ONLINE_ROOM_ID2;
       if (!online) {
         const isRoomAvailable = await storage.checkRoomAvailability(
           req.companyId,
@@ -10589,9 +11159,11 @@ async function registerRoutes(app) {
   app.use("/api/whatsapp", whatsapp_default);
   app.use("/api", twilio_default);
   app.use("/api", asaas_default);
+  app.use("/api", asaas_status_default);
   app.use("/api", signup_default);
   app.use("/api", billing_default);
   app.use("/api/health-receipts", health_receipts_default);
+  app.use("/api/appointment-packages", appointment_packages_default);
   app.use("/api/care", care_public_default);
   app.use("/api/care/templates", care_templates_default);
   app.use("/api/care", care_dispatch_default);
@@ -11077,14 +11649,14 @@ function calculateTimeSlots(startTime, endTime, durationMinutes, busySlots) {
   }
   return availableSlots;
 }
-async function formatWhatsAppMessage(psychologistName2, customMessage, availableTimes, startDate, endDate, psychologistId, psychologistUserId) {
+async function formatWhatsAppMessage(psychologistName, customMessage, availableTimes, startDate, endDate, psychologistId, psychologistUserId) {
   const dateFormatter = new Intl.DateTimeFormat("pt-BR", {
     day: "2-digit",
     month: "2-digit",
     year: "numeric"
   });
   let message = customMessage.trim() ? customMessage + "\n\n" : "";
-  message += `*Hor\xE1rios dispon\xEDveis - ${psychologistName2}*
+  message += `*Hor\xE1rios dispon\xEDveis - ${psychologistName}*
 `;
   message += `Per\xEDodo: ${dateFormatter.format(startDate)} a ${dateFormatter.format(endDate)}
 
@@ -11100,11 +11672,11 @@ async function formatWhatsAppMessage(psychologistName2, customMessage, available
       for (const slot of item.slots) {
         const [startTime, endTime] = slot.split(" - ");
         const eventData = {
-          summary: `Consulta com ${psychologistName2}`,
+          summary: `Consulta com ${psychologistName}`,
           date: item.date,
           startTime,
           endTime,
-          details: `Hor\xE1rio dispon\xEDvel para agendamento com ${psychologistName2}. Clique para confirmar.`
+          details: `Hor\xE1rio dispon\xEDvel para agendamento com ${psychologistName}. Clique para confirmar.`
         };
         try {
           const googleCalendarLink = getAppointmentSchedulingLink(
@@ -11341,6 +11913,7 @@ async function runStartupMigrations() {
     `);
     await pool.query(`CREATE INDEX IF NOT EXISTS whatsapp_messages_twilio_sid_idx ON whatsapp_messages (twilio_sid)`);
     await pool.query(`ALTER TABLE psychologists ADD COLUMN IF NOT EXISTS cpf text`);
+    await pool.query(`ALTER TABLE psychologists ADD COLUMN IF NOT EXISTS professional_title text NOT NULL DEFAULT 'psicologa'`);
     await pool.query(`ALTER TABLE companies ADD COLUMN IF NOT EXISTS billing_provider text`);
     await pool.query(`ALTER TABLE companies ADD COLUMN IF NOT EXISTS asaas_customer_id text`);
     await pool.query(`ALTER TABLE companies ADD COLUMN IF NOT EXISTS asaas_subscription_id text`);

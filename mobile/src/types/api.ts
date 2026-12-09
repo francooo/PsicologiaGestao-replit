@@ -99,6 +99,10 @@ export interface Appointment {
   endTime: string;
   status: AppointmentStatus | string;
   notes: string | null;
+  sessionType?: string | null;
+  /** Session of a package (Agendar pacote) and its share of the package price */
+  packageId?: number | null;
+  sessionPrice?: string | null;
   psychologist?: Psychologist | null;
   room?: Room | null;
 }

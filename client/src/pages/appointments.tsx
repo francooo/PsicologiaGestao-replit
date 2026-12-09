@@ -78,6 +78,7 @@ import {
   CalendarCheck,
   LayoutGrid,
   Lock,
+  Repeat,
 } from "lucide-react";
 import { format, addDays, startOfWeek, endOfWeek } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -91,6 +92,8 @@ import { CharCountTextarea, IconField, InfoBanner, ModalHeader } from "@/compone
 import { appointmentStatus, statusOf, toneClasses, type Tone } from "@/components/cp/status";
 import { WhatsAppIcon } from "@/components/cp/WhatsAppIcon";
 import { ReminderDialog } from "@/components/whatsapp/ReminderDialog";
+import { PackageDialog } from "@/components/appointments/PackageDialog";
+import { PackageDetailsDialog } from "@/components/appointments/PackageDetailsDialog";
 import { professionalTitleLabel } from "@shared/professional-title";
 
 // ─── Schemas ────────────────────────────────────────────────────────────────
@@ -213,6 +216,9 @@ export default function Appointments() {
   const [isShareDialogOpen, setIsShareDialogOpen] = useState(false);
   // Clicking an appointment opens its WhatsApp reminder
   const [reminderId, setReminderId] = useState<number | null>(null);
+  // Agendar pacote (every session of the month at once) and the package of a clicked appointment
+  const [isPackageDialogOpen, setIsPackageDialogOpen] = useState(false);
+  const [packageDetailsId, setPackageDetailsId] = useState<number | null>(null);
   const [viewMode, setViewMode] = useState<"month" | "week" | "day">("week");
   const [isPatientSearchOpen, setIsPatientSearchOpen] = useState(false);
   const [filterPatient, setFilterPatient] = useState('');
@@ -312,6 +318,7 @@ export default function Appointments() {
     status: a.status,
     notes: a.notes,
     sessionType: a.sessionType as string | null,
+    packageId: (a.packageId ?? null) as number | null,
   }));
 
   const patientOptions = Array.from(
@@ -622,6 +629,32 @@ export default function Appointments() {
                     />
                   </Dialog>
 
+                  <Dialog open={isPackageDialogOpen} onOpenChange={setIsPackageDialogOpen}>
+                    <DialogTrigger asChild>
+                      <button type="button" className={cpButton.secondary} data-testid="button-new-package">
+                        <Repeat className="h-4 w-4" />
+                        Agendar pacote
+                      </button>
+                    </DialogTrigger>
+                    {isPackageDialogOpen && (
+                      <PackageDialog
+                        psychologists={psychologists as any[]}
+                        rooms={rooms as any[]}
+                        patients={patients}
+                        allAppointments={allAppointments as any[]}
+                        loggedPsychologist={loggedPsychologist}
+                        user={user}
+                        onClose={() => setIsPackageDialogOpen(false)}
+                        onCreated={(firstDate) => {
+                          setIsPackageDialogOpen(false);
+                          const [y, m, d] = firstDate.split('-').map(Number);
+                          setSelectedDate(new Date(y, m - 1, d));
+                          setViewMode('month');
+                        }}
+                      />
+                    )}
+                  </Dialog>
+
                   <Dialog open={isNewAppointmentDialogOpen} onOpenChange={setAppointmentDialogOpen}>
                     <DialogTrigger asChild>
                       <button type="button" className={cpButton.primary}>
@@ -905,7 +938,13 @@ export default function Appointments() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <ReminderDialog appointmentId={reminderId} onClose={() => setReminderId(null)} />
+      <ReminderDialog
+        appointmentId={reminderId}
+        packageId={formattedAppointments.find(a => a.id === reminderId)?.packageId ?? null}
+        onOpenPackage={(id) => { setReminderId(null); setPackageDetailsId(id); }}
+        onClose={() => setReminderId(null)}
+      />
+      <PackageDetailsDialog packageId={packageDetailsId} onClose={() => setPackageDetailsId(null)} />
     </div>
   );
 }
