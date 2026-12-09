@@ -67,6 +67,8 @@ import SpecializationChipSelector from "@/components/specialization-chip-selecto
 import { cn } from "@/lib/utils";
 import { formatCpf } from "@/lib/cpf";
 import { errorMessage } from "@/lib/api-error";
+import { ProfessionalTitleField } from "@/components/cp/ProfessionalTitleField";
+import { professionalTitleLabel } from "@shared/professional-title";
 
 interface Specialization { id: number; name: string; category: string | null }
 
@@ -76,6 +78,7 @@ interface Psychologist {
   phone: string | null;
   crpNumber: string | null;
   cpf: string | null;
+  professionalTitle: string | null;
   bio: string | null;
   startedAtClinic: string | null;
   hourlyRate: string;
@@ -101,6 +104,7 @@ interface EditFormState {
   phone: string;
   crpNumber: string;
   cpf: string;
+  professionalTitle: string;
   bio: string;
   startedAtClinic: string;
   status: string;
@@ -147,7 +151,7 @@ function PsychCard({ p, onClick }: { p: Psychologist; onClick: () => void }) {
             <h3 className="truncate text-[15px] font-semibold text-cp-ink">{p.user.fullName}</h3>
             <StatusBadge label={isActive ? "Ativa" : "Inativa"} tone={isActive ? "success" : "neutral"} className="flex-shrink-0" />
           </div>
-          {p.crpNumber && <p className="mt-0.5 text-xs text-cp-muted">CRP {p.crpNumber}</p>}
+          <p className="mt-0.5 text-xs text-cp-muted">{professionalTitleLabel(p.professionalTitle)}{p.crpNumber ? ` · CRP ${p.crpNumber}` : ""}</p>
           <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-cp-muted">
             {(p.age ?? 0) > 0 && <span>{p.age} anos</span>}
             {p.phone && <span className="truncate">{p.phone}</span>}
@@ -229,6 +233,7 @@ export default function AdminPsicologasPage() {
       phone: p.phone || "",
       crpNumber: p.crpNumber || "",
       cpf: formatCpf(p.cpf),
+      professionalTitle: p.professionalTitle || "psicologa",
       bio: p.bio || "",
       startedAtClinic: p.startedAtClinic || "",
       status: p.user.status,
@@ -397,8 +402,10 @@ export default function AdminPsicologasPage() {
                   </Avatar>
                   <div className="min-w-0">
                     <p className="truncate text-[26px] font-bold leading-tight text-cp-ink sm:text-[30px]">{viewingPsych?.user.fullName}</p>
-                    {viewingPsych?.crpNumber && (
-                      <p className="mt-0.5 text-sm font-normal text-cp-muted">CRP {viewingPsych.crpNumber}</p>
+                    {viewingPsych && (
+                      <p className="mt-0.5 text-sm font-normal text-cp-muted">
+                        {professionalTitleLabel(viewingPsych.professionalTitle)}{viewingPsych.crpNumber ? ` · CRP ${viewingPsych.crpNumber}` : ""}
+                      </p>
                     )}
                     {viewingPsych && (
                       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -567,6 +574,14 @@ export default function AdminPsicologasPage() {
                       onChange={(e) => setEditForm((f) => f ? { ...f, email: e.target.value } : f)}
                       className="mt-1"
                       data-testid="input-edit-email"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <ProfessionalTitleField
+                      value={editForm.professionalTitle}
+                      onChange={(v) => setEditForm((f) => f ? { ...f, professionalTitle: v } : f)}
+                      hint="É assim que a equipe e os pacientes verão o título desta pessoa."
                     />
                   </div>
 

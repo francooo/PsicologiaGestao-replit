@@ -184,6 +184,8 @@ export const psychologists = pgTable("psychologists", {
   crpNumber: text("crp_number"),
   cpf: text("cpf"), // digits only; needed on the Receita Saúde receipt
   startedAtClinic: date("started_at_clinic"),
+  // How this person is called in the system: psicologa (default) or psicanalista (shared/professional-title.ts)
+  professionalTitle: text("professional_title").notNull().default("psicologa"),
 });
 
 export const insertPsychologistSchema = createInsertSchema(psychologists).pick({
@@ -194,11 +196,13 @@ export const insertPsychologistSchema = createInsertSchema(psychologists).pick({
   phone: true,
   crpNumber: true,
   startedAtClinic: true,
+  professionalTitle: true,
 }).extend({
   hourlyRate: z.union([
     z.string().transform((val) => parseFloat(val)),
     z.number()
-  ])
+  ]),
+  professionalTitle: z.enum(["psicologa", "psicanalista"]).optional(),
 });
 
 // Specialization Areas (Áreas de Atuação)

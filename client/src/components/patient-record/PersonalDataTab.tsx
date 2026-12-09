@@ -5,12 +5,14 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Edit, Phone, Mail, MapPin, Briefcase, User, Shield, Heart, ChevronDown, Clock, UserCheck } from "lucide-react";
 import { type Patient } from "@shared/schema";
 import { useState } from "react";
+import { professionalTitleLabel } from "@shared/professional-title";
 
 interface PersonalDataTabProps {
     patient: Patient;
     onEdit: () => void;
     isAdmin?: boolean;
     psychologistName?: string | null;
+    psychologistTitle?: string | null;
 }
 
 const genderMap: Record<string, string> = {
@@ -36,7 +38,7 @@ function Field({ label, value }: { label: string; value?: string | null }) {
     );
 }
 
-export default function PersonalDataTab({ patient, onEdit, isAdmin, psychologistName }: PersonalDataTabProps) {
+export default function PersonalDataTab({ patient, onEdit, isAdmin, psychologistName, psychologistTitle }: PersonalDataTabProps) {
     const [obsOpen, setObsOpen] = useState(false);
     const updatedAt = patient.updatedAt
         ? new Date(patient.updatedAt).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })
@@ -122,7 +124,7 @@ export default function PersonalDataTab({ patient, onEdit, isAdmin, psychologist
                         <div className="md:col-span-2 flex items-center gap-2 pb-2 border-b border-neutral-100">
                             <UserCheck className="h-3.5 w-3.5 text-primary flex-shrink-0" />
                             <Field
-                                label="Psicóloga Responsável"
+                                label={`${professionalTitleLabel(psychologistTitle)} Responsável`}
                                 value={psychologistName ?? (patient.psychologistId ? "Carregando..." : "Não vinculada")}
                             />
                         </div>

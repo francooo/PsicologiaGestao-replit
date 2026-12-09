@@ -42,11 +42,12 @@ import { IconField, ModalHeader } from "@/components/cp/fields";
 import { StatusBadge } from "@/components/cp/StatusBadge";
 import { patientStatus, statusOf } from "@/components/cp/status";
 import { cn } from "@/lib/utils";
+import { professionalTitleLabel } from "@shared/professional-title";
 
 // Soft alternating row tints from the mockup (white / lavender / white / sand)
 const rowTint = ["", "bg-cp-lavender-soft/70", "", "bg-cp-sand-soft/80"];
 
-type PatientWithPsychologist = Patient & { psychologistName?: string | null };
+type PatientWithPsychologist = Patient & { psychologistName?: string | null; psychologistTitle?: string | null };
 
 export default function PatientsList() {
     const [searchTerm, setSearchTerm] = useState("");
@@ -289,6 +290,10 @@ export default function PatientsList() {
                                                     {isAdmin && (
                                                         <TableCell className="text-cp-ink" data-testid={`text-psychologist-name-${patient.id}`}>
                                                             {patient.psychologistName ?? "—"}
+                                                            {/* The column says Psicóloga; mark who chose another title */}
+                                                            {patient.psychologistName && patient.psychologistTitle === "psicanalista" && (
+                                                                <span className="block text-xs text-cp-muted">{professionalTitleLabel(patient.psychologistTitle)}</span>
+                                                            )}
                                                         </TableCell>
                                                     )}
                                                     <TableCell className="text-cp-ink">{patient.cpf || '-'}</TableCell>

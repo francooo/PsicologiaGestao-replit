@@ -15,6 +15,7 @@ import { usePatient } from '@/api/patients';
 import { usePsychologists } from '@/api/queries';
 import { confirm } from '@/utils/confirm';
 import { toast } from '@/utils/toast';
+import { professionalTitleLabel } from '@/utils/professional-title';
 import { colors } from '@/theme/tokens';
 
 /** Admin only: transfer the patient and the whole record to another psychologist. */
@@ -48,7 +49,7 @@ export default function TransferPatientScreen() {
   const current = psychologists.data?.find((x) => x.id === p.psychologistId);
   const options = (psychologists.data ?? [])
     .filter((x) => x.id !== p.psychologistId && x.user?.status === 'active')
-    .map((x) => ({ label: x.user?.fullName || `Psicólogo #${x.userId}`, value: x.id }));
+    .map((x) => ({ label: x.user?.fullName || `${professionalTitleLabel(x.professionalTitle)} #${x.userId}`, value: x.id }));
 
   const onSubmit = async () => {
     const ok = await confirm({
@@ -69,7 +70,7 @@ export default function TransferPatientScreen() {
         </AppText>
         <Card style={{ gap: 14 }}>
           <View style={{ gap: 6 }}>
-            <AppText variant="label">Psicólogo atual</AppText>
+            <AppText variant="label">{current ? `${professionalTitleLabel(current.professionalTitle)} atual` : 'Psicólogo atual'}</AppText>
             <View style={{ minHeight: 50, borderRadius: 12, backgroundColor: colors.surfaceMuted, paddingHorizontal: 14, justifyContent: 'center' }}>
               <AppText>{current?.user?.fullName ?? 'Não vinculado'}</AppText>
             </View>

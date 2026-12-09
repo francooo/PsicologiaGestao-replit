@@ -14,6 +14,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { cpButton } from "@/components/cp/PageHeader";
 import { CharCountTextarea, IconField } from "@/components/cp/fields";
 import { PublicShell, PublicState } from "@/components/cp/PublicShell";
+import { professionalTitleLabel, professionalTitleLower } from "@shared/professional-title";
 import { fromDateKey } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
@@ -49,7 +50,7 @@ export default function QuickBooking() {
   const [location] = useLocation();
   const { toast } = useToast();
   const [phase, setPhase] = useState<Phase>("loading");
-  const [bookingData, setBookingData] = useState({ date: "", time: "", psychologistId: "", psychologistName: "" });
+  const [bookingData, setBookingData] = useState({ date: "", time: "", psychologistId: "", psychologistName: "", professionalTitle: "psicologa" });
   // The psychologist's clinic (name and logo), for the page header
   const [clinic, setClinic] = useState<{ name: string; logoUrl: string | null } | null>(null);
 
@@ -71,7 +72,13 @@ export default function QuickBooking() {
         const response = await fetch(`/api/psychologists/${psychologistId}`);
         if (!response.ok) throw new Error();
         const psychologist = await response.json();
-        setBookingData({ date, time, psychologistId, psychologistName: psychologist.user?.fullName || "Psicóloga" });
+        setBookingData({
+          date,
+          time,
+          psychologistId,
+          psychologistName: psychologist.user?.fullName || professionalTitleLabel(psychologist.professionalTitle),
+          professionalTitle: psychologist.professionalTitle || "psicologa",
+        });
         setClinic(psychologist.clinic ?? null);
         setPhase("form");
       } catch {
@@ -129,7 +136,7 @@ export default function QuickBooking() {
 
   if (phase === "done") {
     return (
-      <PublicShell clinicName={clinic?.name} clinicLogoUrl={clinic?.logoUrl} psychologistName={bookingData.psychologistName}>
+      <PublicShell clinicName={clinic?.name} clinicLogoUrl={clinic?.logoUrl} psychologistName={bookingData.psychologistName} professionalTitle={bookingData.professionalTitle}>
         <PublicState icon={<CheckCircle2 className="h-8 w-8 text-cp-success" />} title="Agendamento solicitado!">
           Recebemos sua solicitação. A equipe entrará em contato para confirmar a consulta em breve.
         </PublicState>
@@ -140,7 +147,7 @@ export default function QuickBooking() {
   }
 
   return (
-    <PublicShell clinicName={clinic?.name} clinicLogoUrl={clinic?.logoUrl} psychologistName={bookingData.psychologistName}>
+    <PublicShell clinicName={clinic?.name} clinicLogoUrl={clinic?.logoUrl} psychologistName={bookingData.psychologistName} professionalTitle={bookingData.professionalTitle}>
       <h1 className="text-[22px] font-bold text-cp-ink">Agendamento de Consulta</h1>
       <p className="mb-4 mt-1 text-sm text-cp-muted">Preencha seus dados para reservar este horário com {bookingData.psychologistName}.</p>
       <BookingSummary {...bookingData} />
@@ -174,7 +181,7 @@ export default function QuickBooking() {
             <FormItem>
               <FormLabel className={fieldLabel}>Observações (opcional)</FormLabel>
               <FormControl>
-                <CharCountTextarea max={500} placeholder="Algo que a psicóloga deva saber antes da consulta?" {...field} value={field.value ?? ""} />
+                <CharCountTextarea max={500} placeholder={`Algo que a ${professionalTitleLower(bookingData.professionalTitle)} deva saber antes da consulta?`} {...field} value={field.value ?? ""} />
               </FormControl>
               <FormMessage />
             </FormItem>

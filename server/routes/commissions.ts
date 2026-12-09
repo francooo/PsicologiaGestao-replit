@@ -109,7 +109,7 @@ router.get("/", async (req, res) => {
             list.map(async (c) => {
                 const psych = await storage.getPsychologist(req.companyId!, c.psychologistId);
                 const user = psych ? await storage.getUser(psych.userId) : null;
-                return { ...c, psychologistName: user?.fullName ?? null };
+                return { ...c, psychologistName: user?.fullName ?? null, psychologistTitle: psych?.professionalTitle ?? null };
             })
         );
         res.json(enriched);
@@ -144,7 +144,7 @@ router.get("/:id", async (req, res) => {
         if (!c) return res.status(404).json({ message: "Comissionamento não encontrado" });
         const psych = await storage.getPsychologist(req.companyId!, c.psychologistId);
         const user = psych ? await storage.getUser(psych.userId) : null;
-        res.json({ ...c, psychologistName: user?.fullName ?? null });
+        res.json({ ...c, psychologistName: user?.fullName ?? null, psychologistTitle: psych?.professionalTitle ?? null });
     } catch (e) {
         res.status(500).json({ message: "Erro ao buscar comissionamento" });
     }
@@ -272,7 +272,7 @@ commissionConfigsRouter.get("/", async (req, res) => {
             configs.map(async (c) => {
                 const psych = await storage.getPsychologist(req.companyId!, c.psychologistId);
                 const user = psych ? await storage.getUser(psych.userId) : null;
-                return { ...c, psychologistName: user?.fullName ?? null };
+                return { ...c, psychologistName: user?.fullName ?? null, psychologistTitle: psych?.professionalTitle ?? null };
             })
         );
         res.json(enriched);

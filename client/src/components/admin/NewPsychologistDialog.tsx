@@ -11,6 +11,8 @@ import { ApiError, errorMessage } from "@/lib/api-error";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { parseAmount } from "@/lib/money";
+import { ProfessionalTitleField } from "@/components/cp/ProfessionalTitleField";
+import type { ProfessionalTitle } from "@shared/professional-title";
 
 type UserOption = { id: number; fullName: string; email: string; role: string };
 
@@ -52,6 +54,7 @@ export function NewPsychologistDialog({
   const { toast } = useToast();
   const { user } = useAuth();
   const [form, setForm] = useState(empty);
+  const [title, setTitle] = useState<ProfessionalTitle>("psicologa");
   const [useExisting, setUseExisting] = useState(false);
   const [existingUserId, setExistingUserId] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
@@ -87,6 +90,7 @@ export function NewPsychologistDialog({
 
   const reset = () => {
     setForm(empty);
+    setTitle("psicologa");
     pickExisting("");
     setPhoto(null);
     setPreview(null);
@@ -131,6 +135,7 @@ export function NewPsychologistDialog({
         userId,
         phone: form.phone || null,
         crpNumber: form.crpNumber || null,
+        professionalTitle: title,
         hourlyRate: form.hourlyRate ? parseAmount(form.hourlyRate) : 0,
       });
       const psych = await res.json();
@@ -237,6 +242,12 @@ export function NewPsychologistDialog({
             </>
           )}
 
+          <ProfessionalTitleField
+            value={title}
+            onChange={setTitle}
+            hint="É assim que a equipe e os pacientes verão o título desta pessoa. Ela pode mudar depois, no Perfil."
+            labelClassName={fieldLabel}
+          />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className={fieldLabel} htmlFor="np-phone">Telefone</label>

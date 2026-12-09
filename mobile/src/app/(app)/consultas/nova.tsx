@@ -22,6 +22,7 @@ import { savedToast, type CalendarSync } from '@/utils/calendar-sync';
 import { toDateKey } from '@/utils/format';
 import { addMinutes } from '@/utils/time';
 import { toast } from '@/utils/toast';
+import { professionalTitleLabel } from '@/utils/professional-title';
 import { colors } from '@/theme/tokens';
 
 const schema = z
@@ -152,7 +153,7 @@ export default function NewAppointmentScreen() {
 
           {isPsychologist ? (
             <View style={{ gap: 6 }}>
-              <AppText variant="label">Psicóloga</AppText>
+              <AppText variant="label">{professionalTitleLabel(me?.professionalTitle)}</AppText>
               <View style={styles.readonly}>
                 <AppText>{me?.user?.fullName ?? '—'}</AppText>
               </View>

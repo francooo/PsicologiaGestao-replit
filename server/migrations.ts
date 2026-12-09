@@ -104,6 +104,8 @@ export async function runStartupMigrations() {
     await pool.query(`CREATE INDEX IF NOT EXISTS whatsapp_messages_twilio_sid_idx ON whatsapp_messages (twilio_sid)`);
     // Receita Saúde assistant: psychologist's CPF + which sessions already had the receipt issued
     await pool.query(`ALTER TABLE psychologists ADD COLUMN IF NOT EXISTS cpf text`);
+    // Each professional's own title (Perfil): psicologa (default) or psicanalista
+    await pool.query(`ALTER TABLE psychologists ADD COLUMN IF NOT EXISTS professional_title text NOT NULL DEFAULT 'psicologa'`);
     // Self-service subscriptions (Asaas): only these clinics have their plan enforced
     await pool.query(`ALTER TABLE companies ADD COLUMN IF NOT EXISTS billing_provider text`);
     await pool.query(`ALTER TABLE companies ADD COLUMN IF NOT EXISTS asaas_customer_id text`);

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Lock } from "lucide-react";
 import { BrandLogo } from "@/components/brand/brand-logo";
+import { professionalTitleLabel } from "@shared/professional-title";
 
 /** Frame for the pages patients open from a link (no sidebar, no login): logo, centered card, privacy footer. */
 export function PublicShell({
@@ -8,11 +9,14 @@ export function PublicShell({
   clinicName,
   clinicLogoUrl,
   psychologistName,
+  professionalTitle,
 }: {
   children: ReactNode;
   clinicName?: string;
   clinicLogoUrl?: string | null;
   psychologistName?: string;
+  /** psicologa | psicanalista (psychologists.professionalTitle) */
+  professionalTitle?: string | null;
 }) {
   const showClinic = clinicName && clinicName !== "ConsultaPsi";
   return (
@@ -27,7 +31,7 @@ export function PublicShell({
             <div className="flex items-center gap-3">
               <div className="text-right text-xs text-cp-muted">
                 {showClinic && <p className="font-semibold text-cp-ink">{clinicName}</p>}
-                {psychologistName && <p>Psicóloga: {psychologistName}</p>}
+                {psychologistName && <p>{professionalTitleLabel(professionalTitle)}: {psychologistName}</p>}
               </div>
               {clinicLogoUrl && <img src={clinicLogoUrl} alt="" className="h-10 w-10 rounded-lg bg-white object-contain" />}
             </div>

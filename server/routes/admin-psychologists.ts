@@ -9,6 +9,7 @@ import {
 } from "@shared/schema";
 import { patients, clinicalSessions } from "@shared/schema";
 import { eq, and, ne, sql } from "drizzle-orm";
+import { isProfessionalTitle } from "@shared/professional-title";
 
 const router = Router();
 
@@ -210,9 +211,12 @@ router.patch("/:id", async (req, res) => {
     const psych = await findPsych(companyId, id);
     if (!psych) return res.status(404).json({ error: "Psicóloga não encontrada." });
 
-    const { fullName, email, birthDate, status, phone, crpNumber, cpf, bio, startedAtClinic } = req.body;
+    const { fullName, email, birthDate, status, phone, crpNumber, cpf, bio, startedAtClinic, professionalTitle } = req.body;
     const cpfDigits = cpf === undefined ? undefined : String(cpf ?? "").replace(/\D/g, "");
     if (cpfDigits && cpfDigits.length !== 11) return res.status(400).json({ message: "CPF deve ter 11 dígitos.", field: "cpf" });
+    if (professionalTitle !== undefined && !isProfessionalTitle(professionalTitle)) {
+      return res.status(400).json({ message: "Título profissional inválido.", field: "professionalTitle" });
+    }
 
     // Update users table (the account, shared by every clinic the person is in)
     const userUpdate: Record<string, any> = {};
@@ -237,6 +241,7 @@ router.patch("/:id", async (req, res) => {
     if (crpNumber !== undefined) psychUpdate.crpNumber = crpNumber || null;
     if (cpfDigits !== undefined) psychUpdate.cpf = cpfDigits || null;
     if (bio !== undefined) psychUpdate.bio = bio || null;
+    if (professionalTitle !== undefined) psychUpdate.professionalTitle = professionalTitle;
     if (startedAtClinic !== undefined) psychUpdate.startedAtClinic = startedAtClinic || null;
     if (Object.keys(psychUpdate).length > 0) {
       await db.update(psychologists).set(psychUpdate).where(eq(psychologists.id, id));

@@ -65,6 +65,8 @@ export interface Psychologist {
   phone: string | null;
   crpNumber: string | null;
   startedAtClinic: string | null;
+  /** psicologa | psicanalista (see utils/professional-title) */
+  professionalTitle?: string | null;
   user: PsychologistUser | null;
 }
 

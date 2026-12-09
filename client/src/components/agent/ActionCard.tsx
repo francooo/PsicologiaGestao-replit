@@ -4,6 +4,7 @@ import { StatusBadge } from "@/components/cp/StatusBadge";
 import type { Tone } from "@/components/cp/status";
 import { cn } from "@/lib/utils";
 import type { AgentAction } from "./types";
+import { professionalTitleLabel } from "@shared/professional-title";
 
 const STATUS: Record<string, { label: string; tone: Tone }> = {
   confirmed: { label: "Feito", tone: "success" },
@@ -45,7 +46,7 @@ export function ActionCard({
 
       <dl className="mt-3 space-y-1.5 text-[13px]">
         <Row icon={Building2} label="Sala" value={p.roomName} />
-        <Row icon={UserRound} label="Psicóloga" value={p.psychologistName} />
+        <Row icon={UserRound} label={professionalTitleLabel(p.psychologistTitle)} value={p.psychologistName} />
         <Row icon={Clock} label="Quando" value={`${longDate(p.date)}, ${p.startTime.slice(0, 5)}–${p.endTime.slice(0, 5)}`} />
         {p.purpose && <Row icon={CalendarCheck} label="Finalidade" value={p.purpose} />}
       </dl>

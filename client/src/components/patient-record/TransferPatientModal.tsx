@@ -9,10 +9,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { ArrowRightLeft, Loader2 } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
+import { professionalTitleLabel } from "@shared/professional-title";
 
 interface PsychologistWithUser {
     id: number;
     userId: number;
+    professionalTitle?: string | null;
     specialization: string | null;
     hourlyRate: string;
     user: {
@@ -55,7 +57,8 @@ export default function TransferPatientModal({
     const availablePsychologists = psychologists
         .filter((p) => p.id !== currentPsychologistId && p.user?.status === "active");
 
-    const currentPsychologistName = psychologists.find((p) => p.id === currentPsychologistId)?.user?.fullName || null;
+    const currentPsychologist = psychologists.find((p) => p.id === currentPsychologistId);
+    const currentPsychologistName = currentPsychologist?.user?.fullName || null;
 
 
     const transferMutation = useMutation({
@@ -116,7 +119,7 @@ export default function TransferPatientModal({
                     <div className="space-y-4 pt-2">
                         {/* Psicólogo atual */}
                         <div>
-                            <Label className="text-sm text-muted-foreground">Psicólogo atual</Label>
+                            <Label className="text-sm text-muted-foreground">{currentPsychologist ? `${professionalTitleLabel(currentPsychologist.professionalTitle)} atual` : "Psicólogo atual"}</Label>
                             <div className="mt-1 px-3 py-2 bg-muted rounded-md text-sm font-medium text-foreground">
                                 {currentPsychologistName || "Não vinculado"}
                             </div>
@@ -142,7 +145,7 @@ export default function TransferPatientModal({
                                         ) : (
                                             availablePsychologists.map((p) => (
                                                 <SelectItem key={p.id} value={String(p.id)}>
-                                                    {p.user?.fullName || `Psicólogo #${p.userId}`}
+                                                    {p.user?.fullName || `${professionalTitleLabel(p.professionalTitle)} #${p.userId}`}
                                                 </SelectItem>
                                             ))
                                         )}

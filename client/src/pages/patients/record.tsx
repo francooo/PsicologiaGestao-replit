@@ -67,6 +67,7 @@ interface TabCounts {
 
 interface PsychologistOption {
     id: number;
+    professionalTitle?: string | null;
     user: { fullName: string } | null;
 }
 
@@ -160,9 +161,8 @@ export default function PatientRecord() {
         }
     }, [patient]);
 
-    const psychologistName = patient?.psychologistId
-        ? (psychologistsList?.find(p => p.id === patient.psychologistId)?.user?.fullName ?? null)
-        : null;
+    const responsible = patient?.psychologistId ? psychologistsList?.find(p => p.id === patient.psychologistId) : undefined;
+    const psychologistName = responsible?.user?.fullName ?? null;
 
     const updatePatientMutation = useMutation({
         mutationFn: async (data: InsertPatient) => {
@@ -305,6 +305,7 @@ export default function PatientRecord() {
                                     onEdit={() => setEditOpen(true)}
                                     isAdmin={isAdmin}
                                     psychologistName={psychologistName}
+                                    psychologistTitle={responsible?.professionalTitle}
                                 />
                             </TabsContent>
 

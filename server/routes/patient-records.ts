@@ -181,18 +181,19 @@ router.get('/', async (req, res) => {
         // For admins, enrich each patient with the linked psychologist's name
         if (user.role === 'admin') {
             const allPsychologists = await db
-                .select({ id: psychologists.id, fullName: users.fullName })
+                .select({ id: psychologists.id, fullName: users.fullName, professionalTitle: psychologists.professionalTitle })
                 .from(psychologists)
                 .innerJoin(users, eq(psychologists.userId, users.id))
                 .where(eq(psychologists.companyId, req.companyId!));
-            const psychologistNames: Record<number, string> = {};
-            for (const row of allPsychologists) {
-                psychologistNames[row.id] = row.fullName;
-            }
-            const enriched = patientsList.map(p => ({
-                ...p,
-                psychologistName: p.psychologistId ? (psychologistNames[p.psychologistId] ?? null) : null,
-            }));
+            const byId = new Map(allPsychologists.map((row) => [row.id, row]));
+            const enriched = patientsList.map(p => {
+                const psych = p.psychologistId ? byId.get(p.psychologistId) : undefined;
+                return {
+                    ...p,
+                    psychologistName: psych?.fullName ?? null,
+                    psychologistTitle: psych?.professionalTitle ?? null,
+                };
+            });
             return res.json(enriched);
         }
 

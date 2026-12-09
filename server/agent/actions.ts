@@ -5,6 +5,7 @@ import { storage } from "../storage";
 import { BookingError, checkRoomBooking, normalizeTime } from "../lib/room-bookings";
 import { removeRoomBookingFromCalendar, syncRoomBookingToCalendar } from "../lib/calendar-sync";
 import type { AgentContext } from "./context";
+import { professionalTitleLabel } from "@shared/professional-title";
 
 /** A proposed action waits this long for the user's click. */
 export const ACTION_TTL_MS = 15 * 60 * 1000;
@@ -22,6 +23,8 @@ export type BookingPayload = {
   purpose: string | null;
   roomName: string;
   psychologistName: string;
+  /** psicologa | psicanalista; missing on actions proposed before the title existed */
+  psychologistTitle?: string;
 };
 export type CancelPayload = Omit<BookingPayload, "purpose"> & { bookingId: number };
 
@@ -33,10 +36,11 @@ export class ActionError extends Error {
 
 const isStaff = (ctx: AgentContext) => ctx.role === "admin" || ctx.role === "receptionist";
 
-export async function psychologistName(companyId: number, psychologistId: number) {
+export async function psychologistInfo(companyId: number, psychologistId: number) {
   const psych = await storage.getPsychologist(companyId, psychologistId);
   const user = psych ? await storage.getUser(psych.userId) : undefined;
-  return user?.fullName ?? `Psicóloga #${psychologistId}`;
+  const psychologistTitle = psych?.professionalTitle ?? "psicologa";
+  return { psychologistName: user?.fullName ?? `${professionalTitleLabel(psychologistTitle)} #${psychologistId}`, psychologistTitle };
 }
 
 /** Same checks on proposal and on confirmation: the room may have been taken in between. */
@@ -67,7 +71,7 @@ export async function proposeRoomBooking(
     endTime: checked.endTime,
     purpose: checked.purpose ?? null,
     roomName: room!.name,
-    psychologistName: await psychologistName(ctx.companyId, checked.psychologistId),
+    ...(await psychologistInfo(ctx.companyId, checked.psychologistId)),
   };
   return insertAction(ctx, conversationId, "room_booking.create", payload);
 }
@@ -88,7 +92,7 @@ export async function proposeBookingCancel(ctx: AgentContext, conversationId: nu
     startTime: booking.startTime,
     endTime: booking.endTime,
     roomName: room?.name ?? `Sala #${booking.roomId}`,
-    psychologistName: await psychologistName(ctx.companyId, booking.psychologistId),
+    ...(await psychologistInfo(ctx.companyId, booking.psychologistId)),
   };
   return insertAction(ctx, conversationId, "room_booking.cancel", payload);
 }

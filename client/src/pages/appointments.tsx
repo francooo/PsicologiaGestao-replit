@@ -91,6 +91,7 @@ import { CharCountTextarea, IconField, InfoBanner, ModalHeader } from "@/compone
 import { appointmentStatus, statusOf, toneClasses, type Tone } from "@/components/cp/status";
 import { WhatsAppIcon } from "@/components/cp/WhatsAppIcon";
 import { ReminderDialog } from "@/components/whatsapp/ReminderDialog";
+import { professionalTitleLabel } from "@shared/professional-title";
 
 // ─── Schemas ────────────────────────────────────────────────────────────────
 
@@ -305,6 +306,7 @@ export default function Appointments() {
     patientName: a.patientName,
     psychologistId: a.psychologistId,
     psychologistName: a.psychologist?.user?.fullName || 'N/A',
+    psychologistTitle: a.psychologist?.professionalTitle ?? null,
     roomId: a.roomId,
     roomName: a.room?.name || 'N/A',
     status: a.status,
@@ -1099,7 +1101,7 @@ function RoomGrid({
                         {/* Never shows patient data — only the booking purpose */}
                         <div className="truncate text-[12px] font-semibold text-cp-ink">{bookingTitle(b.purpose)}</div>
                         <div className="truncate text-[11px] text-cp-muted">
-                          Psicóloga: {b.psychologist?.user?.fullName || '—'}{isMe && ' (você)'}
+                          {professionalTitleLabel(b.psychologist?.professionalTitle)}: {b.psychologist?.user?.fullName || '—'}{isMe && ' (você)'}
                         </div>
                         <button
                           onClick={() => onDelete(b.id)}

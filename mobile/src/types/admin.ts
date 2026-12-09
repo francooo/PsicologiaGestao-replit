@@ -6,6 +6,7 @@ export interface AdminPsychologist {
   phone: string | null;
   crpNumber: string | null;
   cpf: string | null;
+  professionalTitle?: string | null;
   bio: string | null;
   startedAtClinic: string | null;
   hourlyRate: string;

@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cpButton } from "@/components/cp/PageHeader";
 import { InfoBanner } from "@/components/cp/fields";
 import { PublicShell, PublicState } from "@/components/cp/PublicShell";
+import { professionalTitleLower } from "@shared/professional-title";
 import { cn } from "@/lib/utils";
 
 interface PublicQuestion {
@@ -23,6 +24,7 @@ interface PublicFormData {
   clinicLogoUrl: string | null;
   patientFirstName: string;
   psychologistName: string;
+  professionalTitle?: string;
   subject: string;
   customMessage: string | null;
   questions: PublicQuestion[];
@@ -202,9 +204,9 @@ export default function ResponderPage() {
 
   if (submitted) {
     return (
-      <PublicShell clinicName={data.clinicName} clinicLogoUrl={data.clinicLogoUrl} psychologistName={data.psychologistName}>
+      <PublicShell clinicName={data.clinicName} clinicLogoUrl={data.clinicLogoUrl} psychologistName={data.psychologistName} professionalTitle={data.professionalTitle}>
         <PublicState icon={<CheckCircle2 className="h-8 w-8 text-cp-success" />} title={`Obrigada, ${data.patientFirstName}!`}>
-          Suas respostas foram registradas com sucesso. Sua psicóloga irá analisá-las.
+          Suas respostas foram registradas com sucesso. Sua {professionalTitleLower(data.professionalTitle)} irá analisá-las.
         </PublicState>
       </PublicShell>
     );
@@ -213,7 +215,7 @@ export default function ResponderPage() {
   const sortedQuestions = [...data.questions].sort((a, b) => a.orderIndex - b.orderIndex);
 
   return (
-    <PublicShell clinicName={data.clinicName} clinicLogoUrl={data.clinicLogoUrl} psychologistName={data.psychologistName}>
+    <PublicShell clinicName={data.clinicName} clinicLogoUrl={data.clinicLogoUrl} psychologistName={data.psychologistName} professionalTitle={data.professionalTitle}>
       <div className="space-y-6">
         <div>
           <h1 className="text-[22px] font-bold text-cp-ink">{data.subject}</h1>

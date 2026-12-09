@@ -46,6 +46,7 @@ import { commissionStatus, statusOf } from "@/components/cp/status";
 import { formatBRL } from "@/lib/money";
 import { toDateKey } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { professionalTitleLabel } from "@shared/professional-title";
 
 type Psychologist = { id: number; userId: number };
 type User = { id: number; fullName: string };
@@ -55,6 +56,7 @@ type Commission = {
   id: number;
   psychologistId: number;
   psychologistName: string | null;
+  psychologistTitle?: string | null;
   periodStart: string;
   periodEnd: string;
   totalBookings: number;
@@ -164,7 +166,7 @@ function CommissionBadge({ status }: { status: string }) {
 function CommissionSummary({ c }: { c: Commission }) {
   return (
     <div className="rounded-xl bg-cp-hover p-4 text-sm">
-      <p className="font-semibold text-cp-ink">{c.psychologistName ?? `Psicóloga #${c.psychologistId}`}</p>
+      <p className="font-semibold text-cp-ink">{c.psychologistName ?? `${professionalTitleLabel(c.psychologistTitle)} #${c.psychologistId}`}</p>
       <p className="text-xs text-cp-muted">{fmtDate(c.periodStart)} – {fmtDate(c.periodEnd)}</p>
       <p className="mt-1 text-lg font-bold text-cp-action">{formatBRL(c.totalRepasse)}</p>
     </div>
@@ -493,7 +495,7 @@ export default function AdminComissoes() {
                   <tbody>
                     {commissions.map((c) => (
                       <tr key={c.id} className={tdRow} data-testid={`row-commission-${c.id}`}>
-                        <td className="px-4 py-3 font-medium text-cp-ink">{c.psychologistName ?? `Psicóloga #${c.psychologistId}`}</td>
+                        <td className="px-4 py-3 font-medium text-cp-ink">{c.psychologistName ?? `${professionalTitleLabel(c.psychologistTitle)} #${c.psychologistId}`}</td>
                         <td className="whitespace-nowrap px-4 py-3 text-cp-muted">{fmtDate(c.periodStart)} – {fmtDate(c.periodEnd)}</td>
                         <td className="px-4 py-3 text-right text-cp-ink">{c.totalBookings}</td>
                         <td className="whitespace-nowrap px-4 py-3 text-right text-cp-ink">{formatBRL(c.totalRoomsValue)}</td>
@@ -682,7 +684,7 @@ export default function AdminComissoes() {
           {showDetail && (
             <div className="mt-2 space-y-5">
               <div className="grid grid-cols-2 gap-4 rounded-xl bg-cp-hover p-4">
-                <Info label="Psicóloga">{showDetail.psychologistName ?? `#${showDetail.psychologistId}`}</Info>
+                <Info label={professionalTitleLabel(showDetail.psychologistTitle)}>{showDetail.psychologistName ?? `#${showDetail.psychologistId}`}</Info>
                 <Info label="Status"><CommissionBadge status={showDetail.status} /></Info>
                 <Info label="Período">{fmtDate(showDetail.periodStart)} – {fmtDate(showDetail.periodEnd)}</Info>
                 <Info label="Repasse total"><span className="font-bold text-cp-action">{formatBRL(showDetail.totalRepasse)}</span></Info>

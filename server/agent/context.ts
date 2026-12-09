@@ -13,6 +13,8 @@ export type AgentContext = {
   role: string; // admin | psychologist | receptionist (role in the active company)
   /** The user's psychologists.id in this company; a psychologist only sees and books her own. */
   ownPsychologistId: number | null;
+  /** psicologa | psicanalista, for a psychologist-role user with a profile here */
+  ownProfessionalTitle: string | null;
   /** "Today" in Brasília, YYYY-MM-DD. */
   today: string;
   now: Date;
@@ -44,6 +46,7 @@ export async function agentContext(req: Request): Promise<AgentContext> {
     userName: user.fullName,
     role: user.role,
     ownPsychologistId: own?.id ?? null,
+    ownProfessionalTitle: own?.professionalTitle ?? null,
     today: todayInBrazil(now),
     now,
   };

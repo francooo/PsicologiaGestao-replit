@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { professionalTitleLabel } from "@shared/professional-title";
 
 interface TimeSlot {
   hour: string;
@@ -12,6 +13,7 @@ interface TimeSlot {
     endTime: string;
     patientName: string;
     psychologistName?: string;
+    psychologistTitle?: string | null;
     roomName?: string;
     psychologistId: number;
     status: string;
@@ -28,6 +30,7 @@ interface DailyHoursViewProps {
     patientName: string;
     psychologistId: number;
     psychologistName?: string;
+    psychologistTitle?: string | null;
     roomId: number;
     roomName?: string;
     status: string;
@@ -190,7 +193,7 @@ export default function DailyHoursView({
                         <div className="text-sm">{appointment.patientName}</div>
                         <div className="text-xs text-gray-500 mt-1">
                           {appointment.psychologistName && (
-                            <span className="block">Psicólogo: {appointment.psychologistName}</span>
+                            <span className="block">{professionalTitleLabel(appointment.psychologistTitle)}: {appointment.psychologistName}</span>
                           )}
                           {appointment.roomName && (
                             <span className="block">Sala: {appointment.roomName}</span>

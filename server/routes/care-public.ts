@@ -6,8 +6,9 @@ import {
   careResponses,
   patients,
 } from "@shared/patient-schema";
-import { users } from "@shared/schema";
-import { eq } from "drizzle-orm";
+import { users, psychologists } from "@shared/schema";
+import { and, eq } from "drizzle-orm";
+import { professionalTitleLower } from "@shared/professional-title";
 import { z } from "zod";
 import { publicClinic } from "../lib/companies";
 
@@ -29,6 +30,14 @@ router.get("/respond/:token", async (req, res) => {
       return res.status(404).json({ error: "not_found", message: "Formulário não encontrado." });
     }
 
+    // The dispatch stores users.id; the title lives on this clinic's psychologists row
+    const [psychRow] = await db
+      .select({ professionalTitle: psychologists.professionalTitle })
+      .from(psychologists)
+      .where(and(eq(psychologists.userId, dispatch.psychologistId), eq(psychologists.companyId, dispatch.companyId)));
+    const professionalTitle = psychRow?.professionalTitle ?? "psicologa";
+    const yourProfessional = `sua ${professionalTitleLower(professionalTitle)}`;
+
     if (new Date() > dispatch.tokenExpiresAt) {
       // Mark as expired if not already
       if (dispatch.status !== "expired" && dispatch.status !== "answered") {
@@ -39,7 +48,7 @@ router.get("/respond/:token", async (req, res) => {
       }
       return res.status(410).json({
         error: "expired",
-        message: "Este link expirou. Entre em contato com sua psicóloga para receber um novo formulário.",
+        message: `Este link expirou. Entre em contato com ${yourProfessional} para receber um novo formulário.`,
       });
     }
 
@@ -78,13 +87,14 @@ router.get("/respond/:token", async (req, res) => {
 
     const clinic = await publicClinic(dispatch.companyId);
     const patientFirstName = patient?.firstName?.split(" ")[0] ?? "Paciente";
-    const psychologistName = psychUser?.fullName || psychUser?.username || "sua psicóloga";
+    const psychologistName = psychUser?.fullName || psychUser?.username || yourProfessional;
 
     return res.json({
       clinicName: clinic.name,
       clinicLogoUrl: clinic.logoUrl,
       patientFirstName,
       psychologistName,
+      professionalTitle,
       subject: dispatch.subject,
       customMessage: dispatch.customMessage,
       questions,

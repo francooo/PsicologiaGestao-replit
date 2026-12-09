@@ -5,6 +5,7 @@ import { Image } from 'expo-image';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Camera, Lock, Pencil } from 'lucide-react-native';
 
+import { ProfessionalTitleField } from '@/components/profile/ProfessionalTitleField';
 import { SpecializationSelector } from '@/components/profile/SpecializationSelector';
 import { AppText } from '@/components/ui/AppText';
 import { Avatar } from '@/components/ui/Avatar';
@@ -21,6 +22,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { appendFile, pickImage } from '@/utils/files';
 import { formatCpf, formatDate } from '@/utils/format';
 import { monthsAtClinicText } from '@/utils/people';
+import { professionalTitleLabel } from '@/utils/professional-title';
 import { toast } from '@/utils/toast';
 import { colors } from '@/theme/tokens';
 
@@ -32,7 +34,7 @@ type Profile = {
   birthDate: string | null;
   status: string;
   age: number | null;
-  psychologist: { id: number; phone: string | null; crpNumber: string | null; cpf: string | null; bio: string | null; startedAtClinic: string | null } | null;
+  psychologist: { id: number; phone: string | null; crpNumber: string | null; cpf: string | null; professionalTitle: string | null; bio: string | null; startedAtClinic: string | null } | null;
   specializations: { id: number; name: string; category: string | null }[];
 };
 
@@ -56,7 +58,7 @@ export default function MyProfileScreen() {
   const [editInfo, setEditInfo] = useState(false);
   const [editBio, setEditBio] = useState(false);
   const [editAreas, setEditAreas] = useState(false);
-  const [form, setForm] = useState({ fullName: '', phone: '', birthDate: '', crpNumber: '', cpf: '' });
+  const [form, setForm] = useState({ fullName: '', phone: '', birthDate: '', crpNumber: '', cpf: '', professionalTitle: 'psicologa' });
   const [bio, setBio] = useState('');
   const [areas, setAreas] = useState<number[]>([]);
 
@@ -68,6 +70,7 @@ export default function MyProfileScreen() {
       birthDate: data.birthDate?.slice(0, 10) ?? '',
       crpNumber: data.psychologist?.crpNumber ?? '',
       cpf: formatCpf(data.psychologist?.cpf),
+      professionalTitle: data.psychologist?.professionalTitle ?? 'psicologa',
     });
     setEditInfo(true);
   };
@@ -86,9 +89,11 @@ export default function MyProfileScreen() {
   };
 
   const saveInfo = useMutation({
-    mutationFn: () => api('/api/profile', { method: 'PATCH', body: form }),
+    mutationFn: () =>
+      api('/api/profile', { method: 'PATCH', body: data?.psychologist ? form : { fullName: form.fullName, birthDate: form.birthDate } }),
     onSuccess: () => {
       done('Informações atualizadas!')();
+      queryClient.invalidateQueries({ queryKey: ['/api/psychologists'] }); // the title shows in other screens
       refreshUser().catch(() => {});
       setEditInfo(false);
     },
@@ -148,7 +153,12 @@ export default function MyProfileScreen() {
           <AppText variant="heading" center>
             {data.fullName}
           </AppText>
-          {p?.crpNumber && <AppText tone="muted">CRP {p.crpNumber}</AppText>}
+          {p && (
+            <AppText tone="muted">
+              {professionalTitleLabel(p.professionalTitle)}
+              {p.crpNumber ? ` · CRP ${p.crpNumber}` : ''}
+            </AppText>
+          )}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
             {data.age !== null && <Badge label={`${data.age} anos`} tone="lilac" />}
             {p?.startedAtClinic && <Badge label={`Desde ${formatDate(p.startedAtClinic)} · ${since}`} tone="sage" />}
@@ -161,10 +171,11 @@ export default function MyProfileScreen() {
           {editInfo ? (
             <>
               <TextField label="Nome completo" value={form.fullName} onChangeText={(t) => setForm({ ...form, fullName: t })} />
-              <TextField label="Telefone / WhatsApp" placeholder="(11) 91234-5678" keyboardType="phone-pad" value={form.phone} onChangeText={(t) => setForm({ ...form, phone: t })} />
+              {p && <ProfessionalTitleField value={form.professionalTitle} onChange={(v) => setForm({ ...form, professionalTitle: v })} />}
+              {p && <TextField label="Telefone / WhatsApp" placeholder="(11) 91234-5678" keyboardType="phone-pad" value={form.phone} onChangeText={(t) => setForm({ ...form, phone: t })} />}
               <DateTimeField label="Data de nascimento" mode="date" value={form.birthDate} onChange={(v) => setForm({ ...form, birthDate: v })} />
-              <TextField label="Número do CRP" placeholder="06/12345" value={form.crpNumber} onChangeText={(t) => setForm({ ...form, crpNumber: t })} />
-              <TextField label="CPF" placeholder="000.000.000-00" keyboardType="number-pad" hint="Usado nos recibos do Receita Saúde." value={form.cpf} onChangeText={(t) => setForm({ ...form, cpf: formatCpf(t) })} />
+              {p && <TextField label="Número do CRP" placeholder="06/12345" value={form.crpNumber} onChangeText={(t) => setForm({ ...form, crpNumber: t })} />}
+              {p && <TextField label="CPF" placeholder="000.000.000-00" keyboardType="number-pad" hint="Usado nos recibos do Receita Saúde." value={form.cpf} onChangeText={(t) => setForm({ ...form, cpf: formatCpf(t) })} />}
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <Button title="Cancelar" variant="outline" style={{ flex: 1 }} onPress={() => setEditInfo(false)} />
                 <Button title="Salvar" style={{ flex: 1 }} loading={saveInfo.isPending} onPress={() => saveInfo.mutate()} />
@@ -173,10 +184,11 @@ export default function MyProfileScreen() {
           ) : (
             <View>
               <InfoRow label="Nome" value={data.fullName} />
-              <InfoRow label="Telefone" value={p?.phone} />
+              {p && <InfoRow label="Título profissional" value={professionalTitleLabel(p.professionalTitle)} />}
+              {p && <InfoRow label="Telefone" value={p.phone} />}
               <InfoRow label="Nascimento" value={data.birthDate ? formatDate(data.birthDate.slice(0, 10)) : null} />
-              <InfoRow label="CRP" value={p?.crpNumber} />
-              <InfoRow label="CPF" value={p?.cpf ? formatCpf(p.cpf) : null} />
+              {p && <InfoRow label="CRP" value={p.crpNumber} />}
+              {p && <InfoRow label="CPF" value={p.cpf ? formatCpf(p.cpf) : null} />}
               <InfoRow label="E-mail 🔒" value={data.email} />
               <InfoRow label="Entrada na clínica 🔒" value={p?.startedAtClinic ? formatDate(p.startedAtClinic) : null} last />
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>

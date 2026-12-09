@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/Card';
 import { InfoRow } from '@/components/ui/InfoRow';
 import { formatDate } from '@/utils/format';
 import { genderOptions, labelFor, maritalOptions } from '@/utils/patient';
+import { professionalTitleLabel } from '@/utils/professional-title';
 import { colors } from '@/theme/tokens';
 import type { PatientDetail } from '@/types/patient';
 
@@ -15,10 +16,12 @@ export function PersonalDataTab({
   patient: p,
   isAdmin,
   psychologistName,
+  psychologistTitle,
 }: {
   patient: PatientDetail;
   isAdmin: boolean;
   psychologistName?: string;
+  psychologistTitle?: string | null;
 }) {
   return (
     <View style={{ gap: 12 }}>
@@ -63,7 +66,7 @@ export function PersonalDataTab({
         </AppText>
         {isAdmin && (
           <InfoRow
-            label="Psicóloga responsável"
+            label={`${professionalTitleLabel(psychologistTitle)} responsável`}
             value={p.psychologistId ? psychologistName ?? 'Carregando...' : 'Não vinculada'}
           />
         )}

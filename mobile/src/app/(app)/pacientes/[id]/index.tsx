@@ -23,6 +23,7 @@ import { usePatient, usePatientCounts } from '@/api/patients';
 import { usePsychologists } from '@/api/queries';
 import { useAuth } from '@/auth/AuthProvider';
 import { ageFrom, patientStatusBadge } from '@/utils/patient';
+import { professionalTitleLabel } from '@/utils/professional-title';
 import { colors } from '@/theme/tokens';
 
 type Tab = 'details' | 'anamnesis' | 'sessions' | 'documents' | 'cuidados' | 'assessments';
@@ -79,7 +80,9 @@ export default function PatientRecordScreen() {
   const status = patientStatusBadge(p.status);
   const c = counts.data;
   const withCount = (label: string, n?: number) => (n ? `${label} (${n})` : label);
-  const psychologistName = psychologists.data?.find((x) => x.id === p.psychologistId)?.user?.fullName;
+  const responsible = psychologists.data?.find((x) => x.id === p.psychologistId);
+  const psychologistName = responsible?.user?.fullName;
+  const psychologistTitle = responsible?.professionalTitle;
 
   const tabs: { label: string; value: Tab }[] = [
     { label: 'Dados', value: 'details' },
@@ -109,7 +112,7 @@ export default function PatientRecordScreen() {
             </View>
             {isAdmin && (
               <AppText variant="caption" tone="muted">
-                Psicóloga: {psychologistName ?? 'Não vinculada'}
+                {professionalTitleLabel(psychologistTitle)}: {psychologistName ?? 'Não vinculada'}
               </AppText>
             )}
           </View>
@@ -126,7 +129,7 @@ export default function PatientRecordScreen() {
 
         <Segmented scrollable segments={tabs} value={tab} onChange={changeTab} />
 
-        {tab === 'details' && <PersonalDataTab patient={p} isAdmin={isAdmin} psychologistName={psychologistName} />}
+        {tab === 'details' && <PersonalDataTab patient={p} isAdmin={isAdmin} psychologistName={psychologistName} psychologistTitle={psychologistTitle} />}
         {tab === 'anamnesis' && <AnamnesisTab patientId={patientId} />}
         {tab === 'sessions' && <EvolutionsTab patientId={patientId} />}
         {tab === 'documents' && <DocumentsTab patientId={patientId} />}

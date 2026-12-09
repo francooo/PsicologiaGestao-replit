@@ -2,6 +2,7 @@ import { storage } from "../storage";
 import { BookingError } from "../lib/room-bookings";
 import type { AgentContext } from "./context";
 import { proposeBookingCancel, proposeRoomBooking, presentAction } from "./actions";
+import { professionalTitleLower } from "@shared/professional-title";
 
 /**
  * What the assistant can do. Every tool reads through storage with ctx.companyId (so only the
@@ -60,8 +61,9 @@ const tools: Tool[] = [
     description: "Lista as psicólogas da clínica, ou procura pelo nome (aceita parte do nome, sem acento). Use para descobrir o id antes de consultar ou reservar.",
     params: { nome: { type: "string", description: "Nome ou parte do nome" } },
     run: async (ctx, a) => {
-      const names = await psychologistNames(ctx.companyId);
-      const list = Array.from(names, ([id, nome]) => ({ id, nome })).filter((p) => matches(p.nome, a.nome));
+      const [names, psychs] = await Promise.all([psychologistNames(ctx.companyId), storage.getAllPsychologists(ctx.companyId)]);
+      const titles = new Map(psychs.map((p) => [p.id, professionalTitleLower(p.professionalTitle)]));
+      const list = Array.from(names, ([id, nome]) => ({ id, nome, titulo: titles.get(id) ?? "psicóloga" })).filter((p) => matches(p.nome, a.nome));
       return { data: { total: list.length, psicologas: list.slice(0, LIST_LIMIT) } };
     },
   },

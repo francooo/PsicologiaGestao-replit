@@ -9,6 +9,7 @@ export type AgentAction = {
   payload: {
     roomName: string;
     psychologistName: string;
+    psychologistTitle?: string;
     date: string;
     startTime: string;
     endTime: string;

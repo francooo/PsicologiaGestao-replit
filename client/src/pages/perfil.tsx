@@ -16,6 +16,8 @@ import { CharCountTextarea, IconField } from "@/components/cp/fields";
 import { StatusBadge } from "@/components/cp/StatusBadge";
 import { roleName } from "@/components/cp/status";
 import { formatCpf } from "@/lib/cpf";
+import { ProfessionalTitleField } from "@/components/cp/ProfessionalTitleField";
+import { professionalTitleLabel } from "@shared/professional-title";
 import { errorMessage } from "@/lib/api-error";
 
 interface ProfileData {
@@ -32,6 +34,7 @@ interface ProfileData {
     phone: string | null;
     crpNumber: string | null;
     cpf: string | null;
+    professionalTitle: string | null;
     bio: string | null;
     startedAtClinic: string | null;
     hourlyRate: string;
@@ -155,7 +158,7 @@ export default function PerfilPage() {
   const [editingSpecs, setEditingSpecs] = useState(false);
 
   // Draft values for each section
-  const [draftInfo, setDraftInfo] = useState({ fullName: "", phone: "", birthDate: "", crpNumber: "", cpf: "" });
+  const [draftInfo, setDraftInfo] = useState({ fullName: "", phone: "", birthDate: "", crpNumber: "", cpf: "", professionalTitle: "psicologa" });
   const [draftBio, setDraftBio] = useState("");
   const [draftSpecIds, setDraftSpecIds] = useState<number[]>([]);
 
@@ -173,6 +176,7 @@ export default function PerfilPage() {
       birthDate: profile.birthDate || "",
       crpNumber: psych?.crpNumber || "",
       cpf: formatCpf(psych?.cpf),
+      professionalTitle: psych?.professionalTitle || "psicologa",
     });
     setEditingInfo(true);
   };
@@ -193,6 +197,7 @@ export default function PerfilPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/profile"] });
       queryClient.invalidateQueries({ queryKey: ["/api/user"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/psychologists"] }); // the title shows in other screens
       setEditingInfo(false);
       toast({ title: "Informações atualizadas!" });
     },
@@ -296,7 +301,9 @@ export default function PerfilPage() {
                   <div className="min-w-0 text-center sm:text-left">
                     <h2 className="text-[26px] font-bold leading-tight text-cp-ink">{profile?.fullName}</h2>
                     <p className="mt-0.5 text-sm text-cp-muted">
-                      {psych?.crpNumber ? `CRP ${psych.crpNumber} · ` : ""}{roleName(profile?.role)}
+                      {psych?.crpNumber ? `CRP ${psych.crpNumber} · ` : ""}
+                      {psych && profile?.role !== "psychologist" ? `${professionalTitleLabel(psych.professionalTitle)} · ` : ""}
+                      {psych && profile?.role === "psychologist" ? professionalTitleLabel(psych.professionalTitle) : roleName(profile?.role)}
                     </p>
                     <div className="mt-3 flex flex-wrap items-center justify-center gap-2 sm:justify-start">
                       <StatusBadge label={profile?.status === "active" ? (psych ? "Ativa" : "Ativo") : (psych ? "Inativa" : "Inativo")} tone={profile?.status === "active" ? "success" : "neutral"} />
@@ -327,6 +334,7 @@ export default function PerfilPage() {
                   <dl className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
                     <InfoRow icon={UserIcon} label="Nome">{profile?.fullName || "—"}</InfoRow>
                     <InfoRow icon={Calendar} label="Nascimento">{formatDate(profile?.birthDate)}</InfoRow>
+                    {psych && <InfoRow icon={UserIcon} label="Título profissional">{professionalTitleLabel(psych.professionalTitle)}</InfoRow>}
                     {psych && <InfoRow icon={Phone} label="Telefone">{psych.phone || "—"}</InfoRow>}
                     {psych && <InfoRow icon={FileText} label="CRP">{psych.crpNumber || "—"}</InfoRow>}
                     {psych && <InfoRow icon={FileText} label="CPF">{psych.cpf ? formatCpf(psych.cpf) : "—"}</InfoRow>}
@@ -345,6 +353,13 @@ export default function PerfilPage() {
                     </div>
                     {psych && (
                       <>
+                        <div className="sm:col-span-2">
+                          <ProfessionalTitleField
+                            value={draftInfo.professionalTitle}
+                            onChange={(v) => setDraftInfo((d) => ({ ...d, professionalTitle: v }))}
+                            labelClassName={fieldLabel}
+                          />
+                        </div>
                         <div>
                           <label className={fieldLabel} htmlFor="pf-phone">Telefone / WhatsApp</label>
                           <IconField icon={Phone}><Input id="pf-phone" value={draftInfo.phone} onChange={setDraft("phone")} placeholder="(11) 91234-5678" data-testid="input-phone" /></IconField>

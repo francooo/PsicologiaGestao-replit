@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
+import { ProfessionalTitleField } from '@/components/profile/ProfessionalTitleField';
 import { SpecializationSelector } from '@/components/profile/SpecializationSelector';
 import { AppText } from '@/components/ui/AppText';
 import { Avatar } from '@/components/ui/Avatar';
@@ -18,6 +19,7 @@ import { api } from '@/api/client';
 import { confirm } from '@/utils/confirm';
 import { formatCpf } from '@/utils/format';
 import { monthsAtClinicText } from '@/utils/people';
+import { professionalTitleLabel } from '@/utils/professional-title';
 import { toast } from '@/utils/toast';
 import { colors } from '@/theme/tokens';
 import type { AdminPsychologist } from '@/types/admin';
@@ -42,6 +44,7 @@ function PsychologistEditor({ p }: { p: AdminPsychologist }) {
     birthDate: p.user.birthDate?.slice(0, 10) ?? '',
     crpNumber: p.crpNumber ?? '',
     cpf: formatCpf(p.cpf),
+    professionalTitle: p.professionalTitle ?? 'psicologa',
     startedAtClinic: p.startedAtClinic?.slice(0, 10) ?? '',
     bio: p.bio ?? '',
   });
@@ -66,6 +69,7 @@ function PsychologistEditor({ p }: { p: AdminPsychologist }) {
           birthDate: empty(form.birthDate),
           crpNumber: empty(form.crpNumber),
           cpf: form.cpf.replace(/\D/g, ''),
+          professionalTitle: form.professionalTitle,
           startedAtClinic: empty(form.startedAtClinic),
           bio: empty(form.bio),
         },
@@ -104,8 +108,9 @@ function PsychologistEditor({ p }: { p: AdminPsychologist }) {
           <AppText variant="heading" center>
             {p.user.fullName}
           </AppText>
-          <View style={{ flexDirection: 'row', gap: 6 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 }}>
             <Badge label={active ? 'Ativa' : 'Inativa'} tone={active ? 'success' : 'neutral'} />
+            <Badge label={professionalTitleLabel(p.professionalTitle)} tone="sage" />
             {p.crpNumber && <Badge label={`CRP ${p.crpNumber}`} tone="lilac" />}
           </View>
           <View style={{ flexDirection: 'row', gap: 20, marginTop: 6 }}>
@@ -127,6 +132,11 @@ function PsychologistEditor({ p }: { p: AdminPsychologist }) {
         <Card style={{ gap: 14 }}>
           {field('fullName', 'Nome completo')}
           {field('email', 'E-mail', { keyboardType: 'email-address', autoCapitalize: 'none' })}
+          <ProfessionalTitleField
+            value={form.professionalTitle}
+            onChange={(v) => setForm({ ...form, professionalTitle: v })}
+            hint="É assim que a equipe e os pacientes verão o título desta pessoa."
+          />
           {field('phone', 'Telefone', { keyboardType: 'phone-pad' })}
           <DateTimeField label="Data de nascimento" mode="date" value={form.birthDate} onChange={(v) => setForm({ ...form, birthDate: v })} />
           {field('crpNumber', 'Número do CRP')}

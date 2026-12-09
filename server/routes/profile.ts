@@ -8,6 +8,7 @@ import {
 } from "@shared/schema";
 import { and, eq } from "drizzle-orm";
 import multer from "multer";
+import { isProfessionalTitle } from "@shared/professional-title";
 
 const router = Router();
 
@@ -85,9 +86,12 @@ router.get("/", async (req, res) => {
 router.patch("/", async (req, res) => {
   try {
     const user = req.user as { id: number; role: string };
-    const { fullName, phone, birthDate, crpNumber, cpf, bio } = req.body;
+    const { fullName, phone, birthDate, crpNumber, cpf, bio, professionalTitle } = req.body;
     const cpfDigits = cpf === undefined ? undefined : String(cpf ?? "").replace(/\D/g, "");
     if (cpfDigits && cpfDigits.length !== 11) return res.status(400).json({ message: "CPF deve ter 11 dígitos.", field: "cpf" });
+    if (professionalTitle !== undefined && !isProfessionalTitle(professionalTitle)) {
+      return res.status(400).json({ message: "Título profissional inválido.", field: "professionalTitle" });
+    }
 
     // Update users table fields
     const userUpdate: Record<string, any> = {};
@@ -104,6 +108,7 @@ router.patch("/", async (req, res) => {
     if (crpNumber !== undefined) psychUpdate.crpNumber = crpNumber || null;
     if (cpfDigits !== undefined) psychUpdate.cpf = cpfDigits || null;
     if (bio !== undefined) psychUpdate.bio = bio || null;
+    if (professionalTitle !== undefined) psychUpdate.professionalTitle = professionalTitle;
 
     if (Object.keys(psychUpdate).length > 0) {
       const [existing] = await db.select().from(psychologists).where(ownProfile(req.companyId!, user.id));
