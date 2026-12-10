@@ -35,7 +35,7 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: android-actions/setup-android@v3
+      # Android SDK já vem instalado no ubuntu-latest (ANDROID_HOME).
 
       - uses: expo/expo-github-action@v8
         with:
