@@ -43,6 +43,23 @@ export function shiftMonth(month: string, delta: number) {
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`;
 }
 
+/** How many months after the package's month a session may still be (December -> until March). */
+export const MAX_PACKAGE_MONTHS_AHEAD = 3;
+
+/** Last date a package of `month` (YYYY-MM) may have a session on: "2026-12" -> "2027-03-31". */
+export function packageLastDate(month: string) {
+  const [y, m] = shiftMonth(month, MAX_PACKAGE_MONTHS_AHEAD).split("-").map(Number);
+  return `${y}-${pad(m)}-${pad(new Date(Date.UTC(y, m, 0)).getUTCDate())}`;
+}
+
+/** "Dezembro/2026", or "Dezembro/2026 – Janeiro/2027" when the dates cross months. */
+export function packageLabel(dates: string[]) {
+  const months = dates.map((d) => d.slice(0, 7)).sort();
+  if (!months.length) return "";
+  const [first, last] = [months[0], months[months.length - 1]];
+  return first === last ? monthLabel(first) : `${monthLabel(first)} – ${monthLabel(last)}`;
+}
+
 /** Weekday (0 = Sunday) of a YYYY-MM-DD date. */
 export const weekdayOf = (date: string) => {
   const [y, m, d] = date.split("-").map(Number);

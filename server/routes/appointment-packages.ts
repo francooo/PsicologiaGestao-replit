@@ -3,7 +3,15 @@ import { z } from "zod";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "../db";
 import { appointmentPackages, appointments, roomBookings, type Appointment } from "@shared/schema";
-import { MAX_PACKAGE_SESSIONS, splitPackagePrice } from "@shared/packages";
+import {
+  MAX_PACKAGE_MONTHS_AHEAD,
+  MAX_PACKAGE_SESSIONS,
+  addMinutesToTime,
+  minutesBetween,
+  packageLabel,
+  packageLastDate,
+  splitPackagePrice,
+} from "@shared/packages";
 import { requireAuth, requireCompany } from "../middleware/auth-guards";
 import { storage } from "../storage";
 import { todaySaoPaulo } from "../lib/companies";
@@ -41,6 +49,10 @@ const packageSchema = z.object({
 });
 type PackageInput = z.infer<typeof packageSchema>;
 
+const brDate = (iso: string) => iso.split("-").reverse().join("/");
+const tooLateMessage = (last: string) =>
+  `As datas do pacote podem ir até ${MAX_PACKAGE_MONTHS_AHEAD} meses depois do mês do pacote (até ${brDate(last)}).`;
+
 type Problem = { status: number; body: { message: string; field?: string; conflicts?: unknown } };
 
 /**
@@ -76,6 +88,11 @@ async function prepare(req: Request): Promise<{ data: PackageInput & { items: { 
   const today = todaySaoPaulo();
   const past = items.findIndex((i) => i.date < today);
   if (past !== -1) return { status: 400, body: { message: "Há uma data que já passou.", field: "items", conflicts: [{ index: past, reasons: ["Data que já passou"] }] } };
+  // Sessions may go up to MAX_PACKAGE_MONTHS_AHEAD months after the package's (first date's) month
+  const firstMonth = items.map((i) => i.date).sort()[0].slice(0, 7);
+  const last = packageLastDate(firstMonth);
+  const late = items.findIndex((i) => i.date > last);
+  if (late !== -1) return { status: 400, body: { message: tooLateMessage(last), field: "items", conflicts: [{ index: late, reasons: ["Depois do limite do pacote"] }] } };
   return { data: { ...data, items }, self };
 }
 
@@ -210,6 +227,106 @@ router.get("/:id", async (req, res) => {
   } catch (error) {
     console.error("GET /api/appointment-packages/:id:", error);
     res.status(500).json({ message: "Não foi possível carregar o pacote." });
+  }
+});
+
+const addSessionSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida."),
+  startTime: z.string().min(4, "Informe o horário."),
+});
+
+// POST /api/appointment-packages/:id/sessions — one more session in a package already created
+// (e.g. a date in the next month). It copies the latest session (psychologist, room, type,
+// status, notes, length) and, when the package has a price per session, adds that price.
+router.post("/:id/sessions", async (req, res) => {
+  try {
+    const companyId = req.companyId!;
+    const pkg = await loadPackage(req, Number(req.params.id));
+    if (!pkg) return res.status(404).json({ message: "Pacote não encontrado." });
+    if (pkg.status === "canceled") return res.status(400).json({ message: "Este pacote foi cancelado; crie um novo pacote." });
+    const parsed = addSessionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      return res.status(400).json({ message: issue.message, field: String(issue.path[0] ?? "") });
+    }
+
+    const sessions = await sessionsOf(companyId, pkg.id);
+    if (!sessions.length) return res.status(400).json({ message: "Este pacote não tem sessões para copiar." });
+    if (sessions.length >= MAX_PACKAGE_SESSIONS) {
+      return res.status(400).json({ message: `No máximo ${MAX_PACKAGE_SESSIONS} sessões por pacote.` });
+    }
+    const { date } = parsed.data;
+    if (date < todaySaoPaulo()) return res.status(400).json({ message: "Essa data já passou.", field: "date" });
+    const last = packageLastDate(sessions[0].date.slice(0, 7));
+    if (date > last) return res.status(400).json({ message: tooLateMessage(last), field: "date" });
+
+    // Latest session still on (a canceled one may have had another room or time)
+    const active = sessions.filter((a) => !["canceled", "cancelled"].includes(a.status));
+    const ref = (active.length ? active : sessions)[(active.length ? active : sessions).length - 1];
+    const minutes = Math.max(minutesBetween(ref.startTime, ref.endTime), 10);
+    const startHHMM = parsed.data.startTime.slice(0, 5);
+    const items = normalizeItems([{ date, startTime: startHHMM, endTime: addMinutesToTime(startHHMM, minutes) }]);
+    if (!items) return res.status(400).json({ message: "Horário inválido.", field: "startTime" });
+    const item = items[0];
+    if (item.endTime <= item.startTime) return res.status(400).json({ message: "A sessão precisa terminar no mesmo dia.", field: "startTime" });
+
+    const conflicts = await findPackageConflicts(
+      companyId,
+      { psychologistId: ref.psychologistId, roomId: ref.roomId, items: [item] },
+      { selfBooking: !STAFF.includes((req.user as User).role) },
+    );
+    if (conflicts.length) {
+      return res.status(409).json({ message: `Conflito de horário: ${conflicts[0].reasons.join("; ")}.`, field: "date", conflicts });
+    }
+
+    const price = pkg.sessionPrice ? Number(pkg.sessionPrice) : null;
+    const status = ref.status === "confirmed" ? "confirmed" : "scheduled";
+    const { created, updated } = await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(appointments)
+        .values({
+          companyId,
+          patientName: pkg.patientName,
+          psychologistId: ref.psychologistId,
+          roomId: ref.roomId,
+          date: item.date,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          status,
+          notes: pkg.notes || null,
+          sessionType: ref.sessionType || null,
+          packageId: pkg.id,
+          sessionPrice: price != null ? price.toFixed(2) : null,
+        })
+        .returning();
+      if (ref.roomId !== ONLINE_ROOM_ID) {
+        await tx.insert(roomBookings).values({
+          companyId,
+          roomId: ref.roomId,
+          psychologistId: ref.psychologistId,
+          date: item.date,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          purpose: `Appointment with ${pkg.patientName}`,
+        });
+      }
+      const [updated] = await tx
+        .update(appointmentPackages)
+        .set({
+          sessionsCount: sessions.length + 1,
+          label: packageLabel([...sessions.map((a) => a.date), item.date]),
+          ...(price != null && pkg.totalPrice ? { totalPrice: (Number(pkg.totalPrice) + price).toFixed(2) } : {}),
+        })
+        .where(eq(appointmentPackages.id, pkg.id))
+        .returning();
+      return { created, updated };
+    });
+
+    const googleCalendar: CalendarSync = await syncAppointmentToCalendar(companyId, created);
+    res.status(201).json({ package: updated, appointment: created, googleCalendar });
+  } catch (error) {
+    console.error("POST /api/appointment-packages/:id/sessions:", error);
+    res.status(500).json({ message: "Não foi possível adicionar a sessão. Tente novamente." });
   }
 });
 

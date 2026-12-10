@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Loader2, Repeat } from "lucide-react";
+import { CalendarPlus, Loader2, Repeat } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { Calendar as DayCalendar } from "@/components/ui/calendar";
+import { Input } from "@/components/ui/input";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,8 +20,9 @@ import { appointmentStatus, statusOf, toneClasses } from "@/components/cp/status
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { errorMessage } from "@/lib/api-error";
+import { calendarSyncNote, type CalendarSync } from "@/lib/calendar-sync";
 import { cn } from "@/lib/utils";
-import { WEEKDAY_SHORT, weekdayOf } from "@shared/packages";
+import { MAX_PACKAGE_MONTHS_AHEAD, MAX_PACKAGE_SESSIONS, WEEKDAY_SHORT, packageLastDate, weekdayOf } from "@shared/packages";
 
 export type PackageDetails = {
   id: number;
@@ -55,6 +58,12 @@ const todayKey = () => {
   const d = new Date();
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
+const toDate = (key: string) => {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+const toKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const brDate = (key: string) => key.split("-").reverse().join("/");
 const dayLabel = (date: string) => {
   const [, m, d] = date.split("-");
   return `${WEEKDAY_SHORT[weekdayOf(date)]}, ${d}/${m}`;
@@ -82,6 +91,7 @@ function Content({ packageId, onClose }: { packageId: number; onClose: () => voi
   const { toast } = useToast();
   const { data, isLoading, error } = usePackage(packageId);
   const [confirm, setConfirm] = useState(false);
+  const [adding, setAdding] = useState(false);
   const today = todayKey();
   const upcoming = (data?.appointments ?? []).filter((a) => a.date >= today && !["canceled", "cancelled", "completed"].includes(a.status));
 
@@ -134,10 +144,16 @@ function Content({ packageId, onClose }: { packageId: number; onClose: () => voi
             })}
           </ul>
           {data.notes && <p className="text-[13px] text-cp-muted">Observações: {data.notes}</p>}
+          {adding && <AddSession pkg={data} onDone={() => setAdding(false)} />}
         </div>
       )}
       <DialogFooter className="flex-row justify-between gap-3 border-t border-cp-divider px-6 py-4 sm:justify-between">
         <button type="button" onClick={onClose} className={cpButton.subtle}>Fechar</button>
+        {data && data.status !== "canceled" && !adding && data.appointments.length < MAX_PACKAGE_SESSIONS && (
+          <button type="button" onClick={() => setAdding(true)} className={cn(cpButton.secondary, "ml-auto")}>
+            <CalendarPlus className="mr-1.5 h-4 w-4" /> Adicionar sessão
+          </button>
+        )}
         {upcoming.length > 0 && (
           <button type="button" onClick={() => setConfirm(true)} className={cn(cpButton.secondary, "text-cp-danger")}>
             Cancelar {upcoming.length === 1 ? "a sessão restante" : `as ${upcoming.length} sessões restantes`}
@@ -162,5 +178,74 @@ function Content({ packageId, onClose }: { packageId: number; onClose: () => voi
         </AlertDialogContent>
       </AlertDialog>
     </DialogContent>
+  );
+}
+
+/**
+ * One more session in this package (e.g. a date in the next month): same psychologist, room,
+ * type and length as the latest session; the server checks the agenda and the room.
+ */
+function AddSession({ pkg, onDone }: { pkg: PackageDetails; onDone: () => void }) {
+  const { toast } = useToast();
+  const today = todayKey();
+  const sessions = pkg.appointments;
+  const lastDate = packageLastDate((sessions[0]?.date ?? today).slice(0, 7));
+  const active = sessions.filter((a) => !["canceled", "cancelled"].includes(a.status));
+  const ref = active[active.length - 1] ?? sessions[sessions.length - 1];
+  const [date, setDate] = useState<string | null>(null);
+  const [time, setTime] = useState(ref?.startTime.slice(0, 5) ?? "09:00");
+  const price = pkg.sessionPrice ? Number(pkg.sessionPrice) : null;
+
+  const add = useMutation({
+    mutationFn: async () =>
+      (await apiRequest("POST", `/api/appointment-packages/${pkg.id}/sessions`, { date, startTime: time })).json() as Promise<{ googleCalendar: CalendarSync }>,
+    onSuccess: (r) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/appointments"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/room-bookings"] });
+      queryClient.invalidateQueries({ queryKey: packageKey(pkg.id) });
+      toast({ title: `Sessão de ${brDate(date!)} adicionada ao pacote`, description: calendarSyncNote(r.googleCalendar) ?? undefined });
+      onDone();
+    },
+    onError: (e) => toast({ title: "Não foi possível adicionar", description: errorMessage(e), variant: "destructive" }),
+  });
+
+  return (
+    <section className="space-y-3 rounded-2xl border border-cp-divider bg-cp-hover/40 p-4" aria-label="Adicionar sessão">
+      <p className="text-[14px] font-semibold text-cp-ink">Adicionar sessão</p>
+      <p className="text-[13px] text-cp-muted">
+        Mesma psicóloga, sala e duração da última sessão. Datas até {brDate(lastDate)} ({MAX_PACKAGE_MONTHS_AHEAD} meses depois do mês do pacote).
+      </p>
+      <div className="flex flex-wrap items-start gap-4">
+        <DayCalendar
+          mode="single"
+          selected={date ? toDate(date) : undefined}
+          onSelect={(d) => setDate(d ? toKey(d) : null)}
+          defaultMonth={toDate(today)}
+          fromMonth={toDate(today)}
+          toMonth={toDate(lastDate)}
+          disabled={[{ before: toDate(today) }, { after: toDate(lastDate) }]}
+          className="rounded-xl border border-cp-divider bg-white"
+        />
+        <div className="space-y-3">
+          <div>
+            <label htmlFor="pkg-add-time" className="mb-1.5 block text-[13px] font-semibold text-cp-ink">Horário</label>
+            <Input id="pkg-add-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} className="w-32" />
+          </div>
+          {date && <p className="text-[13px] text-cp-ink">{dayLabel(date)} às {time}</p>}
+          {price != null && (
+            <p className="text-[13px] text-cp-muted">
+              Valor desta sessão: {brl(price)}
+              {pkg.totalPrice ? ` · pacote passa a ${brl(Number(pkg.totalPrice) + price)}` : ""}
+            </p>
+          )}
+        </div>
+      </div>
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={onDone} className={cpButton.subtle}>Cancelar</button>
+        <button type="button" onClick={() => add.mutate()} disabled={!date || !time || add.isPending} className={cpButton.primary}>
+          {add.isPending && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Adicionar ao pacote
+        </button>
+      </div>
+    </section>
   );
 }

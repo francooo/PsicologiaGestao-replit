@@ -44,6 +44,8 @@ import {
   expandPackageDates,
   minutesBetween,
   monthLabel,
+  packageLabel,
+  packageLastDate,
   shiftMonth,
   splitPackagePrice,
   weekdayOf,
@@ -162,7 +164,9 @@ export function PackageDialog({ psychologists, rooms, patients, allAppointments,
       every,
     });
     setRows((prev) => {
-      const extras = prev.filter((r) => r.extra && r.date.startsWith(month) && !generated.some((g) => g.date === r.date));
+      // Extra dates may go up to 3 months past the package's month (packageLastDate)
+      const lastDate = packageLastDate(month);
+      const extras = prev.filter((r) => r.extra && r.date >= `${month}-01` && r.date <= lastDate && !generated.some((g) => g.date === r.date));
       return [...generated.map((g) => ({ ...g, key: `g-${g.date}-${g.startTime}`, included: true })), ...extras]
         .map((r) => ({ ...r, endTime: addMinutesToTime(r.startTime, durationMin) }))
         .sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
@@ -239,7 +243,7 @@ export function PackageDialog({ psychologists, rooms, patients, allAppointments,
     roomId: online ? 0 : roomId,
     sessionType: sessionType || null,
     notes: notes.trim() || null,
-    label: monthLabel(month),
+    label: packageLabel(included.map((r) => r.date)) || monthLabel(month),
     totalPrice: price,
     items: included.map(({ date, startTime, endTime }) => ({ date, startTime, endTime })),
   });
@@ -281,7 +285,7 @@ export function PackageDialog({ psychologists, rooms, patients, allAppointments,
       const n = saved.appointments.length;
       toast({
         title: `${n} ${n === 1 ? "consulta criada" : "consultas criadas"} para ${patientName.trim()}`,
-        description: calendarSyncNote(saved.googleCalendar) ?? `Pacote de ${monthLabel(month)} registrado.`,
+        description: calendarSyncNote(saved.googleCalendar) ?? `Pacote de ${packageLabel(included.map((r) => r.date)) || monthLabel(month)} registrado.`,
       });
       onCreated(saved.appointments[0]?.date ?? included[0].date);
     },
@@ -334,7 +338,7 @@ export function PackageDialog({ psychologists, rooms, patients, allAppointments,
   const summary = [
     `${included.length} ${included.length === 1 ? "sessão" : "sessões"}`,
     pattern ? `${every === 2 ? "a cada 15 dias, " : ""}${pattern}` : null,
-    monthLabel(month),
+    packageLabel(included.map((r) => r.date)) || monthLabel(month),
     price ? brl(price) : null,
   ]
     .filter(Boolean)
@@ -342,7 +346,7 @@ export function PackageDialog({ psychologists, rooms, patients, allAppointments,
 
   const filteredPatients = (patients ?? []).filter((p) => p.fullName.toLowerCase().includes(patientQuery.trim().toLowerCase()));
   const monthStart = toDate(`${month}-01`);
-  const monthEnd = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 0);
+  const lastDate = toDate(packageLastDate(month)); // "Adicionar data" goes up to 3 months past the package's month
   const canGoBack = month > today.slice(0, 7);
 
   const modalityBtn = (active: boolean) =>
@@ -568,9 +572,10 @@ export function PackageDialog({ psychologists, rooms, patients, allAppointments,
               <PopoverContent className="w-auto p-0" align="end">
                 <DayCalendar
                   mode="single"
-                  month={monthStart}
-                  disableNavigation
-                  disabled={[{ before: toDate(today) }, { before: monthStart }, { after: monthEnd }]}
+                  defaultMonth={monthStart}
+                  fromMonth={monthStart}
+                  toMonth={lastDate}
+                  disabled={[{ before: toDate(today) }, { before: monthStart }, { after: lastDate }]}
                   onSelect={addDate}
                 />
               </PopoverContent>

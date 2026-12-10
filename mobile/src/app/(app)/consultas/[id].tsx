@@ -2,19 +2,22 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, Clock, DoorOpen, MessageCircle, Repeat, UserRound } from 'lucide-react-native';
+import { CalendarDays, CalendarPlus, Clock, DoorOpen, MessageCircle, Repeat, UserRound } from 'lucide-react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { DateTimeField } from '@/components/ui/DateTimeField';
 import { Screen } from '@/components/ui/Screen';
+import { Sheet } from '@/components/ui/Sheet';
 import { SelectField } from '@/components/ui/SelectField';
 import { ErrorState, LoadingState } from '@/components/ui/States';
 import { TextField } from '@/components/ui/TextField';
 import { api } from '@/api/client';
 import { usePsychologists, useRooms } from '@/api/queries';
-import { formatDateLong, formatTime } from '@/utils/format';
+import { formatDate, formatDateLong, formatTime, fromDateKey } from '@/utils/format';
+import { MAX_PACKAGE_MONTHS_AHEAD, MAX_PACKAGE_SESSIONS, packageLastDate } from '@/utils/packages';
 import { appointmentStatusInfo } from '@/utils/status';
 import { toast } from '@/utils/toast';
 import { confirm } from '@/utils/confirm';
@@ -107,14 +110,16 @@ type PackageDetails = {
   id: number;
   label: string;
   totalPrice: string | null;
+  sessionPrice: string | null;
   status: string;
-  appointments: { id: number; date: string; status: string; sessionPrice: string | null }[];
+  appointments: { id: number; date: string; startTime: string; status: string; sessionPrice: string | null }[];
 };
 const brl = (v: string | number) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 /** This appointment is a session of a package: position, price, and "cancel the remaining sessions". */
 function PackageCard({ packageId, appointmentId }: { packageId: number; appointmentId: number }) {
   const queryClient = useQueryClient();
+  const [adding, setAdding] = useState(false);
   const pkg = useQuery({
     queryKey: ['/api/appointment-packages', packageId],
     queryFn: () => api<PackageDetails>(`/api/appointment-packages/${packageId}`),
@@ -146,6 +151,10 @@ function PackageCard({ packageId, appointmentId }: { packageId: number; appointm
         </AppText>
       </View>
       {price && <AppText tone="muted">Valor desta sessão: {brl(price)}{p.totalPrice ? ` (pacote de ${brl(p.totalPrice)})` : ''}</AppText>}
+      {p.status !== 'canceled' && p.appointments.length < MAX_PACKAGE_SESSIONS && (
+        <Button title="Adicionar sessão ao pacote" variant="outline" icon={<CalendarPlus size={18} color={colors.primary} />} onPress={() => setAdding(true)} />
+      )}
+      {adding && <AddSessionSheet pkg={p} onClose={() => setAdding(false)} />}
       {upcoming > 0 && (
         <Button
           title={upcoming === 1 ? 'Cancelar a sessão restante' : `Cancelar as ${upcoming} sessões restantes`}
@@ -163,6 +172,62 @@ function PackageCard({ packageId, appointmentId }: { packageId: number; appointm
         />
       )}
     </Card>
+  );
+}
+
+/** One more session in the package (e.g. a date in the next month): same psychologist, room and length. */
+function AddSessionSheet({ pkg, onClose }: { pkg: PackageDetails; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const today = new Date().toLocaleDateString('en-CA');
+  const sessions = pkg.appointments;
+  const lastDate = packageLastDate((sessions[0]?.date ?? today).slice(0, 7));
+  const active = sessions.filter((a) => !['canceled', 'cancelled'].includes(a.status));
+  const ref = active[active.length - 1] ?? sessions[sessions.length - 1];
+  const [date, setDate] = useState('');
+  const [time, setTime] = useState(ref?.startTime?.slice(0, 5) ?? '09:00');
+  const price = pkg.sessionPrice ? Number(pkg.sessionPrice) : null;
+
+  const add = useMutation({
+    mutationFn: () => api(`/api/appointment-packages/${pkg.id}/sessions`, { method: 'POST', body: { date, startTime: time } }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/appointments'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/room-bookings'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/appointment-packages', pkg.id] });
+      toast.success('Sessão adicionada ao pacote', `${formatDate(date)} às ${time}.`);
+      onClose();
+    },
+    onError: (e: Error) => toast.error('Não foi possível adicionar', e.message),
+  });
+
+  return (
+    <Sheet
+      visible
+      onClose={onClose}
+      title="Adicionar sessão"
+      footer={<Button title="Adicionar ao pacote" disabled={!date || !time} loading={add.isPending} onPress={() => add.mutate()} />}>
+      <View style={{ gap: 14 }}>
+        <AppText tone="muted">
+          Mesma psicóloga, sala e duração da última sessão. Datas até {formatDate(lastDate)} ({MAX_PACKAGE_MONTHS_AHEAD} meses depois do mês do
+          pacote).
+        </AppText>
+        <DateTimeField
+          label="Data"
+          mode="date"
+          value={date}
+          placeholder="Escolher data"
+          onChange={setDate}
+          minimumDate={new Date()}
+          maximumDate={fromDateKey(lastDate)}
+        />
+        <DateTimeField label="Horário" mode="time" value={time} onChange={setTime} />
+        {price != null && (
+          <AppText tone="muted">
+            Valor desta sessão: {brl(price)}
+            {pkg.totalPrice ? ` · pacote passa a ${brl(Number(pkg.totalPrice) + price)}` : ''}
+          </AppText>
+        )}
+      </View>
+    </Sheet>
   );
 }
 

@@ -20,6 +20,7 @@ type DateTimeFieldProps = {
   onChange: (value: string) => void;
   error?: string;
   minimumDate?: Date;
+  maximumDate?: Date;
   placeholder?: string;
 };
 
@@ -37,7 +38,7 @@ function fromDate(mode: Mode, date: Date) {
 }
 
 /** Replaces <input type="date|time">: opens the native picker (dialog on Android, sheet on iOS). */
-export function DateTimeField({ label, mode, value, onChange, error, minimumDate, placeholder }: DateTimeFieldProps) {
+export function DateTimeField({ label, mode, value, onChange, error, minimumDate, maximumDate, placeholder }: DateTimeFieldProps) {
   const [iosOpen, setIosOpen] = useState(false);
   const [draft, setDraft] = useState<Date>(toDate(mode, value));
   const Icon = mode === 'date' ? CalendarDays : Clock;
@@ -50,6 +51,7 @@ export function DateTimeField({ label, mode, value, onChange, error, minimumDate
         mode,
         is24Hour: true,
         minimumDate,
+        maximumDate,
         onValueChange: (_e, date) => onChange(fromDate(mode, date)),
       });
     } else {
@@ -99,6 +101,7 @@ export function DateTimeField({ label, mode, value, onChange, error, minimumDate
             display={mode === 'date' ? 'inline' : 'spinner'}
             locale="pt-BR"
             minimumDate={minimumDate}
+            maximumDate={maximumDate}
             accentColor={colors.primary}
             onValueChange={(_e, date) => setDraft(date)}
             style={{ alignSelf: 'center' }}

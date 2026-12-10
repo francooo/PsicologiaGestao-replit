@@ -17,7 +17,7 @@ import { api, ApiError } from '@/api/client';
 import { useAppointments, usePatients, usePsychologists, useRooms } from '@/api/queries';
 import { useMyPsychologist } from '@/hooks/useMyPsychologist';
 import { savedToast, type CalendarSync } from '@/utils/calendar-sync';
-import { toDateKey } from '@/utils/format';
+import { formatDate, fromDateKey, toDateKey } from '@/utils/format';
 import { toast } from '@/utils/toast';
 import { professionalTitleLabel } from '@/utils/professional-title';
 import {
@@ -29,6 +29,8 @@ import {
   expandPackageDates,
   minutesBetween,
   monthLabel,
+  packageLabel,
+  packageLastDate,
   shiftMonth,
   splitPackagePrice,
   weekdayOf,
@@ -105,7 +107,9 @@ export default function PackageScreen() {
       fromDate: today,
       every: every === '2' ? 2 : 1,
     }).map((g) => ({ key: `g-${g.date}-${g.startTime}`, date: g.date, startTime: g.startTime, extra: false }));
-    const added = extras.filter((x) => x.date.startsWith(month) && !generated.some((g) => g.date === x.date)).map((x) => ({ ...x, extra: true }));
+    // Extra dates may go up to 3 months past the package's month (packageLastDate)
+    const lastDate = packageLastDate(month);
+    const added = extras.filter((x) => x.date >= `${month}-01` && x.date <= lastDate && !generated.some((g) => g.date === x.date)).map((x) => ({ ...x, extra: true }));
     return [...generated, ...added]
       .filter((r) => !removed[r.key])
       .map((r) => {
@@ -155,7 +159,10 @@ export default function PackageScreen() {
   };
   const removeRow = (key: string) => setRemoved((x) => ({ ...x, [key]: true }));
   const addDate = (date: string) => {
-    if (!date.startsWith(month)) return toast.error('Fora do mês', `Escolha uma data de ${monthLabel(month).replace('/', ' de ')}.`);
+    const lastDate = packageLastDate(month);
+    if (date < `${month}-01` || date > lastDate) {
+      return toast.error('Fora do período do pacote', `Escolha uma data de ${formatDate(`${month}-01`)} até ${formatDate(lastDate)}.`);
+    }
     if (date < today) return toast.error('Data passada', 'Escolha hoje ou uma data futura.');
     const startTime = weekdays[weekdayOf(date)] ?? Object.values(weekdays)[0] ?? '09:00';
     setExtras((xs) => [...xs, { key: `x-${date}-${Date.now()}`, date, startTime }]);
@@ -167,7 +174,7 @@ export default function PackageScreen() {
     roomId: online ? 0 : roomId,
     sessionType: sessionType || null,
     notes: notes.trim() || null,
-    label: monthLabel(month),
+    label: packageLabel(included.map((r) => r.date)) || monthLabel(month),
     totalPrice: price,
     items: included.map(({ date, startTime, endTime }) => ({ date, startTime, endTime })),
   });
@@ -210,7 +217,7 @@ export default function PackageScreen() {
       queryClient.invalidateQueries({ queryKey: ['/api/appointments'] });
       queryClient.invalidateQueries({ queryKey: ['/api/room-bookings'] });
       const n = saved.appointments.length;
-      savedToast(`${n} ${n === 1 ? 'consulta criada' : 'consultas criadas'}`, `Pacote de ${monthLabel(month)} para ${patientName.trim()}.`, saved.googleCalendar);
+      savedToast(`${n} ${n === 1 ? 'consulta criada' : 'consultas criadas'}`, `Pacote de ${packageLabel(included.map((r) => r.date)) || monthLabel(month)} para ${patientName.trim()}.`, saved.googleCalendar);
       router.back();
     },
     onError: (e: Error) => {
@@ -251,7 +258,7 @@ export default function PackageScreen() {
   const summary = [
     `${included.length} ${included.length === 1 ? 'sessão' : 'sessões'}`,
     pattern ? `${every === '2' ? 'a cada 15 dias, ' : ''}${pattern}` : null,
-    monthLabel(month),
+    packageLabel(included.map((r) => r.date)) || monthLabel(month),
     price ? brl(price) : null,
   ]
     .filter(Boolean)
@@ -477,7 +484,14 @@ export default function PackageScreen() {
               );
             })
           )}
-          <DateTimeField mode="date" value="" placeholder="Adicionar outra data" onChange={addDate} minimumDate={new Date()} />
+          <DateTimeField
+            mode="date"
+            value=""
+            placeholder="Adicionar outra data"
+            onChange={addDate}
+            minimumDate={new Date()}
+            maximumDate={fromDateKey(packageLastDate(month))}
+          />
           {!canPreview && included.length > 0 && (
             <AppText variant="caption" tone="muted">Escolha a psicóloga e a sala para conferir se os horários estão livres.</AppText>
           )}
