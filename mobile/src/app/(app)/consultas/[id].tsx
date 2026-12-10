@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, CalendarPlus, Clock, DoorOpen, MessageCircle, Repeat, UserRound } from 'lucide-react-native';
+import { CalendarClock, CalendarDays, CalendarPlus, Clock, DoorOpen, History, MessageCircle, Pencil, Repeat, UserRound } from 'lucide-react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { Badge } from '@/components/ui/Badge';
@@ -22,7 +22,8 @@ import { appointmentStatusInfo } from '@/utils/status';
 import { toast } from '@/utils/toast';
 import { confirm } from '@/utils/confirm';
 import { colors } from '@/theme/tokens';
-import type { Appointment } from '@/types/api';
+import type { Appointment, AppointmentReschedule } from '@/types/api';
+import { ScheduleSheet, type ScheduleNotice } from '@/components/agenda/ScheduleSheet';
 
 const statusOptions = [
   { label: 'Aguardando', value: 'scheduled' },
@@ -39,18 +40,42 @@ export default function AppointmentDetailScreen() {
     queryFn: () => api<Appointment>(`/api/appointments/${id}`),
   });
 
+  // Result of the last reschedule's WhatsApp (kept here: the detail remounts with the new data)
+  const [notice, setNotice] = useState<ScheduleNotice | null>(null);
+
   if (isLoading) return <LoadingState />;
   if (error || !data) return <ErrorState message={error?.message} onRetry={refetch} />;
-  return <AppointmentDetail data={data} />;
+  return (
+    <AppointmentDetail
+      key={`${data.date}|${data.startTime}|${data.roomId}|${data.status}`}
+      data={data}
+      notice={notice}
+      onNotice={setNotice}
+    />
+  );
 }
 
-function AppointmentDetail({ data }: { data: Appointment }) {
+function AppointmentDetail({
+  data,
+  notice,
+  onNotice,
+}: {
+  data: Appointment;
+  notice: ScheduleNotice | null;
+  onNotice: (n: ScheduleNotice | null) => void;
+}) {
   const id = data.id;
   const queryClient = useQueryClient();
   const psychologists = usePsychologists();
   const rooms = useRooms();
   const [status, setStatus] = useState(data.status);
   const [notes, setNotes] = useState(data.notes ?? '');
+  const [moving, setMoving] = useState<'edit' | 'reschedule' | null>(null);
+  const canceled = data.status === 'canceled' || data.status === 'cancelled';
+  const history = useQuery({
+    queryKey: ['/api/appointments', id, 'reschedules'],
+    queryFn: () => api<AppointmentReschedule[]>(`/api/appointments/${id}/reschedules`),
+  });
 
   const update = useMutation({
     mutationFn: (body: Partial<Appointment>) => api(`/api/appointments/${id}`, { method: 'PUT', body }),
@@ -85,7 +110,23 @@ function AppointmentDetail({ data }: { data: Appointment }) {
           <Info icon={Clock} text={`${formatTime(data.startTime)} – ${formatTime(data.endTime)}`} />
           {psychName && <Info icon={UserRound} text={psychName} />}
           {roomName && <Info icon={DoorOpen} text={roomName} />}
-          {data.status !== 'canceled' && (
+          {!canceled && (
+            <Button
+              title="Editar data e horário"
+              variant="outline"
+              icon={<Pencil size={18} color={colors.primary} />}
+              onPress={() => setMoving('edit')}
+            />
+          )}
+          {data.status !== 'completed' && (
+            <Button
+              title="Remarcar"
+              variant="outline"
+              icon={<CalendarClock size={18} color={colors.primary} />}
+              onPress={() => setMoving('reschedule')}
+            />
+          )}
+          {!canceled && (
             <Button
               title="Lembrar pelo WhatsApp"
               variant="secondary"
@@ -94,6 +135,52 @@ function AppointmentDetail({ data }: { data: Appointment }) {
             />
           )}
         </Card>
+
+        {notice && notice.status !== 'sent' && (
+          <Card style={{ gap: 8 }}>
+            <AppText weight="semibold">O paciente não foi avisado da nova data</AppText>
+            <AppText tone="muted">{notice.reason}.</AppText>
+            <Button
+              title="Avisar pelo WhatsApp"
+              variant="secondary"
+              icon={<MessageCircle size={18} color={colors.primary} />}
+              onPress={() => router.push({ pathname: '/consultas/lembrete', params: { id } })}
+            />
+          </Card>
+        )}
+
+        {!!history.data?.length && (
+          <Card style={{ gap: 10 }}>
+            <View style={styles.info}>
+              <History size={18} color={colors.textMuted} />
+              <AppText weight="semibold">Remarcações</AppText>
+            </View>
+            {history.data.map((r) => (
+              <View key={r.id} style={{ gap: 2 }}>
+                <AppText>
+                  {formatDate(r.fromDate, 'dd/MM')} {formatTime(r.fromStartTime)} → {formatDate(r.toDate, 'dd/MM')} {formatTime(r.toStartTime)}
+                </AppText>
+                <AppText variant="caption" tone="muted">
+                  {r.requestedBy === 'patient' ? 'Pedido do paciente' : 'Pedido da psicóloga'}
+                  {r.createdByName ? ` · por ${r.createdByName}` : ''}
+                  {r.reason ? ` · ${r.reason}` : ''}
+                </AppText>
+              </View>
+            ))}
+          </Card>
+        )}
+
+        {moving && (
+          <ScheduleSheet
+            mode={moving}
+            appointment={data}
+            onClose={() => setMoving(null)}
+            onSaved={(n) => {
+              onNotice(n);
+              setMoving(null);
+            }}
+          />
+        )}
 
         {data.packageId ? <PackageCard packageId={data.packageId} appointmentId={data.id} /> : null}
 

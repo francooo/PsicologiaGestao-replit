@@ -1,4 +1,4 @@
-import { and, eq, gte, lte, ne } from "drizzle-orm";
+import { and, eq, gte, lte, ne, notInArray } from "drizzle-orm";
 import { db } from "../db";
 import { appointments, roomBookings, rooms } from "@shared/schema";
 import type { PackageItem } from "@shared/packages";
@@ -32,7 +32,16 @@ export function normalizeItems(items: PackageItem[]) {
 export async function findPackageConflicts(
   companyId: number,
   data: { psychologistId: number; roomId: number; items: PackageItem[] },
-  { selfBooking = false }: { selfBooking?: boolean } = {},
+  {
+    selfBooking = false,
+    excludeAppointmentId,
+    excludeBookingIds = [],
+  }: {
+    selfBooking?: boolean;
+    /** Moving an existing session: it and its own room booking never conflict with the new time. */
+    excludeAppointmentId?: number;
+    excludeBookingIds?: number[];
+  } = {},
 ): Promise<ItemConflict[]> {
   if (!data.items.length) return [];
   const dates = data.items.map((i) => i.date).sort();
@@ -46,6 +55,7 @@ export async function findPackageConflicts(
         eq(appointments.companyId, companyId),
         eq(appointments.psychologistId, data.psychologistId),
         ne(appointments.status, "canceled"),
+        excludeAppointmentId != null ? ne(appointments.id, excludeAppointmentId) : undefined,
         gte(appointments.date, from),
         lte(appointments.date, to),
       ),
@@ -57,7 +67,15 @@ export async function findPackageConflicts(
     : await db
         .select({ date: roomBookings.date, startTime: roomBookings.startTime, endTime: roomBookings.endTime })
         .from(roomBookings)
-        .where(and(eq(roomBookings.companyId, companyId), eq(roomBookings.roomId, data.roomId), gte(roomBookings.date, from), lte(roomBookings.date, to)));
+        .where(
+          and(
+            eq(roomBookings.companyId, companyId),
+            eq(roomBookings.roomId, data.roomId),
+            gte(roomBookings.date, from),
+            lte(roomBookings.date, to),
+            excludeBookingIds.length ? notInArray(roomBookings.id, excludeBookingIds) : undefined,
+          ),
+        );
   const [room] = online ? [] : await db.select({ name: rooms.name }).from(rooms).where(and(eq(rooms.id, data.roomId), eq(rooms.companyId, companyId)));
   const roomName = room?.name ?? "A sala";
 

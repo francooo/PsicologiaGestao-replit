@@ -95,6 +95,7 @@ import { ReminderDialog } from "@/components/whatsapp/ReminderDialog";
 import { PackageDialog } from "@/components/appointments/PackageDialog";
 import { DurationPicker } from "@/components/appointments/DurationPicker";
 import { PackageDetailsDialog } from "@/components/appointments/PackageDetailsDialog";
+import { AppointmentDialog as SessionDialog } from "@/components/appointments/AppointmentDialog";
 import { professionalTitleLabel } from "@shared/professional-title";
 
 // ─── Schemas ────────────────────────────────────────────────────────────────
@@ -215,7 +216,11 @@ export default function Appointments() {
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [isNewAppointmentDialogOpen, setIsNewAppointmentDialogOpen] = useState(false);
   const [isShareDialogOpen, setIsShareDialogOpen] = useState(false);
-  // Clicking an appointment opens its WhatsApp reminder
+  // Clicking an appointment opens its summary (Editar, Remarcar, lembrete, pacote)
+  const [selectedAppointmentId, setSelectedAppointmentId] = useState<number | null>(null);
+  // Last data seen of it: a session rescheduled to another month leaves the loaded list
+  const selectedSnapshot = useRef<any>(null);
+  // "Lembrar pelo WhatsApp" of an appointment
   const [reminderId, setReminderId] = useState<number | null>(null);
   // Agendar pacote (every session of the month at once) and the package of a clicked appointment
   const [isPackageDialogOpen, setIsPackageDialogOpen] = useState(false);
@@ -533,7 +538,7 @@ export default function Appointments() {
     setLocation('/appointments', { replace: true });
   }, [searchString]);
 
-  const handleAppointmentClick = (id: number) => setReminderId(id);
+  const handleAppointmentClick = (id: number) => setSelectedAppointmentId(id);
 
   const handleQuickAddAppointmentForDate = (date: Date) => {
     appointmentForm.setValue("date", formatDateForRequest(date));
@@ -939,6 +944,18 @@ export default function Appointments() {
         </AlertDialogContent>
       </AlertDialog>
 
+      <SessionDialog
+        appointment={(() => {
+          if (selectedAppointmentId === null) return null;
+          const found = formattedAppointments.find(a => a.id === selectedAppointmentId);
+          if (found) selectedSnapshot.current = found;
+          return found ?? (selectedSnapshot.current?.id === selectedAppointmentId ? selectedSnapshot.current : null);
+        })()}
+        rooms={rooms as { id: number; name: string }[]}
+        onClose={() => setSelectedAppointmentId(null)}
+        onOpenReminder={(id: number) => { setSelectedAppointmentId(null); setReminderId(id); }}
+        onOpenPackage={(id: number) => { setSelectedAppointmentId(null); setPackageDetailsId(id); }}
+      />
       <ReminderDialog
         appointmentId={reminderId}
         packageId={formattedAppointments.find(a => a.id === reminderId)?.packageId ?? null}

@@ -4,7 +4,7 @@ import { setupAuth, hashPassword } from "./auth";
 import { requireAuth, requireAdmin, requireRole, requireCompanyExcept, requireAi, requireFeature, planFeatureError } from "./middleware/auth-guards";
 import { hasFeature } from "@shared/plans";
 import { storage } from "./storage";
-import { insertAppointmentSchema, insertRoomSchema, insertPsychologistSchema, insertTransactionSchema, insertRoomBookingSchema, insertPermissionSchema, insertRolePermissionSchema, insertInvoiceSchema } from "@shared/schema";
+import { roomBookings, insertAppointmentSchema, insertRoomSchema, insertPsychologistSchema, insertTransactionSchema, insertRoomBookingSchema, insertPermissionSchema, insertRolePermissionSchema, insertInvoiceSchema } from "@shared/schema";
 import { ZodError } from "zod";
 import { fromZodError } from "zod-validation-error";
 import multer from "multer";
@@ -33,6 +33,9 @@ import asaasStatusRouter from "./routes/asaas-status";
 import signupRouter from "./routes/signup";
 import billingRouter from "./routes/billing";
 import { BookingError, createRoomBookingChecked, normalizeTime } from "./lib/room-bookings";
+import { appointmentProblem, bookingPurpose, bookingWhere, loadAppointmentFor } from "./lib/appointment-schedule";
+import { db } from "./db";
+import appointmentScheduleRouter from "./routes/appointment-schedule";
 import { removeAppointmentFromCalendar, removeRoomBookingFromCalendar, syncAppointmentToCalendar, syncRoomBookingToCalendar } from "./lib/calendar-sync";
 import { companyCan, companyPlan, professionalSeatError, publicClinic } from "./lib/companies";
 import careTemplatesRouter from "./routes/care-templates";
@@ -119,33 +122,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
     if (refs.psychologistId !== undefined && !(await storage.getPsychologist(companyId, Number(refs.psychologistId)))) {
       return "Psicóloga não encontrada.";
-    }
-    return null;
-  }
-
-  type FieldProblem = { message: string; field: string };
-
-  /** What is wrong with a new appointment, pointing at the form field to fix (null when valid). */
-  async function appointmentProblem(
-    companyId: number,
-    data: { patientName: string; psychologistId: number; roomId: number; date: string; startTime: string; endTime: string },
-  ): Promise<FieldProblem | null> {
-    if (!data.patientName.trim()) return { field: "patientName", message: "Informe o nome do paciente." };
-    if (!data.psychologistId) return { field: "psychologistId", message: "Selecione uma psicóloga." };
-    if (!(await storage.getPsychologist(companyId, data.psychologistId))) {
-      return { field: "psychologistId", message: "Psicóloga não encontrada nesta clínica." };
-    }
-    if (data.roomId !== ONLINE_ROOM_ID && !(await storage.getRoom(companyId, data.roomId))) {
-      return { field: "roomId", message: "Sala não encontrada nesta clínica." };
-    }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(data.date) || Number.isNaN(new Date(data.date).getTime())) {
-      return { field: "date", message: "Data inválida." };
-    }
-    const time = /^\d{2}:\d{2}(:\d{2})?$/;
-    if (!time.test(data.startTime)) return { field: "startTime", message: "Horário de início inválido." };
-    if (!time.test(data.endTime)) return { field: "endTime", message: "Horário de término inválido." };
-    if (timeToMinutes(data.endTime) <= timeToMinutes(data.startTime)) {
-      return { field: "endTime", message: "O término precisa ser depois do início." };
     }
     return null;
   }
@@ -736,14 +712,43 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Status, notes, patient name and session type. Date, time and room move through
+  // PATCH /:id/schedule (Editar) and POST /:id/reschedule (Remarcar), which also move the room booking.
   app.put("/api/appointments/:id", requireAuth, async (req, res) => {
     try {
-      const id = parseInt(req.params.id);
-      const foreign = await foreignReference(req.companyId!, req.body, { allowOnline: true });
-      if (foreign) return res.status(400).json({ message: foreign });
-      const updatedAppointment = await storage.updateAppointment(req.companyId!, id, req.body);
+      const companyId = req.companyId!;
+      const current = await loadAppointmentFor(req, parseInt(req.params.id));
+      if (!current) return res.status(404).json({ message: "Appointment not found" });
+      const { id: _id, companyId: _c, date: _d, startTime: _s, endTime: _e, roomId: _r, psychologistId: _p, packageId: _pk, sessionPrice: _sp, ...changes } =
+        req.body ?? {};
+      const canceledStatus = (st: unknown) => st === "canceled" || st === "cancelled";
+      const wasCanceled = canceledStatus(current.status);
+      const reopening = wasCanceled && typeof changes.status === "string" && !canceledStatus(changes.status);
+      const inRoom = current.roomId !== ONLINE_ROOM_ID;
+      // Bringing a canceled session back on the same day/time: its room has to be free again
+      if (reopening && inRoom) {
+        const free = await storage.checkRoomAvailability(companyId, current.roomId, new Date(current.date), current.startTime, current.endTime);
+        if (!free) {
+          return res.status(409).json({ message: "A sala desta sessão já foi ocupada nesse horário. Use Remarcar para escolher outro horário ou sala." });
+        }
+      }
+      const updatedAppointment = await storage.updateAppointment(companyId, current.id, changes);
       if (!updatedAppointment) {
         return res.status(404).json({ message: "Appointment not found" });
+      }
+      const nowCanceled = canceledStatus(updatedAppointment.status);
+      if (inRoom && nowCanceled && !wasCanceled) {
+        // Canceled: the room is free again (the booking made with the appointment goes away)
+        await db.delete(roomBookings).where(bookingWhere(companyId, current));
+      } else if (inRoom && reopening && !nowCanceled) {
+        await storage.createRoomBooking(companyId, {
+          roomId: current.roomId,
+          psychologistId: current.psychologistId,
+          date: current.date,
+          startTime: current.startTime,
+          endTime: current.endTime,
+          purpose: bookingPurpose(current.patientName),
+        });
       }
       const googleCalendar = await syncAppointmentToCalendar(req.companyId!, updatedAppointment);
       res.json({ ...updatedAppointment, googleCalendar });
@@ -1753,6 +1758,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/health-receipts", healthReceiptsRouter);
   // Agendar pacote: every session of a patient's month at once
   app.use("/api/appointment-packages", appointmentPackagesRouter);
+
+  // Editar / Remarcar a session that already exists (date, time, room) and its reschedule history
+  app.use("/api/appointments", appointmentScheduleRouter);
   // Session lengths: 50/60/90 + the clinic's own ("+ Outra")
   app.use("/api/appointment-durations", appointmentDurationsRouter);
 

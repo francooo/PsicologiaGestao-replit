@@ -19,6 +19,12 @@ const SKIP_STATUSES = ["canceled", "completed"];
 const startsAt = (date: string, time: string) => new Date(`${date}T${time.slice(0, 5)}:00-03:00`);
 const spDate = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d);
 
+/** "quarta-feira, 04/12": the day as the WhatsApp templates show it. */
+export function whatsappDay(isoDate: string) {
+  const noon = new Date(`${isoDate.slice(0, 10)}T12:00:00Z`);
+  return `${noon.toLocaleDateString("pt-BR", { weekday: "long", timeZone: "UTC" })}, ${noon.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "UTC" })}`;
+}
+
 export type ReminderRunSummary = { configured: boolean; clinics: number; sent: number; skipped: number; failed: number };
 
 export async function runAutoReminders(now = new Date()): Promise<ReminderRunSummary> {
@@ -122,7 +128,7 @@ export async function runAutoReminders(now = new Date()): Promise<ReminderRunSum
       const date = String(a.date).slice(0, 10);
       const noon = new Date(`${date}T12:00:00Z`);
       const firstName = a.patientName.trim().split(/\s+/)[0] ?? "";
-      const day = `${noon.toLocaleDateString("pt-BR", { weekday: "long", timeZone: "UTC" })}, ${noon.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "UTC" })}`;
+      const day = whatsappDay(date);
       const time = String(a.startTime).slice(0, 5);
       const contentSid = process.env.TWILIO_REMINDER_CONTENT_SID || undefined;
 

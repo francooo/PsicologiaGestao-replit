@@ -107,6 +107,23 @@ export interface Appointment {
   room?: Room | null;
 }
 
+/** "Remarcar" history of a session (GET /api/appointments/:id/reschedules), newest first. */
+export interface AppointmentReschedule {
+  id: number;
+  fromDate: string;
+  fromStartTime: string;
+  fromEndTime: string;
+  fromRoomId: number;
+  toDate: string;
+  toStartTime: string;
+  toEndTime: string;
+  toRoomId: number;
+  requestedBy: 'patient' | 'psychologist';
+  reason: string | null;
+  createdAt: string;
+  createdByName: string | null;
+}
+
 export interface RoomBooking {
   id: number;
   roomId: number;

@@ -313,6 +313,32 @@ export const appointmentPackages = pgTable(
 
 export type AppointmentPackage = typeof appointmentPackages.$inferSelect;
 
+// "Remarcar": every time a session moved to another date/time at the patient's or the
+// psychologist's request (plain "Editar" corrections leave no row). Newest first on screen.
+export const appointmentReschedules = pgTable(
+  "appointment_reschedules",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("company_id").notNull().references(() => companies.id),
+    appointmentId: integer("appointment_id").notNull().references(() => appointments.id, { onDelete: "cascade" }),
+    fromDate: date("from_date").notNull(),
+    fromStartTime: time("from_start_time").notNull(),
+    fromEndTime: time("from_end_time").notNull(),
+    fromRoomId: integer("from_room_id").notNull(),
+    toDate: date("to_date").notNull(),
+    toStartTime: time("to_start_time").notNull(),
+    toEndTime: time("to_end_time").notNull(),
+    toRoomId: integer("to_room_id").notNull(),
+    requestedBy: text("requested_by").notNull(), // patient, psychologist
+    reason: text("reason"),
+    createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("appointment_reschedules_appointment_idx").on(t.appointmentId)]
+);
+
+export type AppointmentReschedule = typeof appointmentReschedules.$inferSelect;
+
 export const insertAppointmentSchema = createInsertSchema(appointments).pick({
   patientName: true,
   psychologistId: true,

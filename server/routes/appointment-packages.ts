@@ -17,6 +17,7 @@ import { storage } from "../storage";
 import { todaySaoPaulo } from "../lib/companies";
 import { findPackageConflicts, normalizeItems, ONLINE_ROOM_ID } from "../lib/appointment-packages";
 import { syncAppointmentToCalendar, type CalendarSync } from "../lib/calendar-sync";
+import { bookingWhere } from "../lib/appointment-schedule";
 
 // Mounted at /api/appointment-packages — "Agendar pacote": every session of a patient's month in
 // one go. preview checks the dates (nothing saved); create saves the package, its appointments and
@@ -353,18 +354,7 @@ router.post("/:id/cancel", async (req, res) => {
       // The room bookings made with the sessions (same room, psychologist, day, time and purpose)
       for (const a of rows) {
         if (a.roomId === ONLINE_ROOM_ID) continue;
-        await tx
-          .delete(roomBookings)
-          .where(
-            and(
-              eq(roomBookings.companyId, companyId),
-              eq(roomBookings.roomId, a.roomId),
-              eq(roomBookings.psychologistId, a.psychologistId),
-              eq(roomBookings.date, a.date),
-              eq(roomBookings.startTime, a.startTime),
-              eq(roomBookings.purpose, `Appointment with ${a.patientName}`),
-            ),
-          );
+        await tx.delete(roomBookings).where(bookingWhere(companyId, a));
       }
       await tx.update(appointmentPackages).set({ status: "canceled" }).where(eq(appointmentPackages.id, pkg.id));
       return rows;
