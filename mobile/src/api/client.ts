@@ -3,6 +3,17 @@ import { API_URL } from '@/config';
 let authToken: string | null = null;
 let onUnauthorized: (() => void) | null = null;
 let onAccessExpired: (() => void) | null = null;
+let activeCompanyId: number | null = null;
+let onCompanyChanged: ((body: CompanyChangedBody) => void) | null = null;
+
+/** 409 COMPANY_CHANGED: the session's clinic is not the one this screen shows. */
+export type CompanyChangedBody = {
+  code: 'COMPANY_CHANGED';
+  message: string;
+  activeCompanyId: number | null;
+  activeCompanyName: string | null;
+  requestedCompanyId: number;
+};
 
 export function setAuthToken(token: string | null) {
   authToken = token;
@@ -20,6 +31,16 @@ export function setUnauthorizedHandler(handler: (() => void) | null) {
 /** Called when the active clinic's access ended (403 ACCESS_EXPIRED): reload the user to show the notice. */
 export function setAccessExpiredHandler(handler: (() => void) | null) {
   onAccessExpired = handler;
+}
+
+/** Clinic shown by the app: sent as X-Company-Id so the server refuses requests meant for another one. */
+export function setActiveCompanyId(id: number | null) {
+  activeCompanyId = id;
+}
+
+/** Called when the server's active clinic is not the one the app shows (409 COMPANY_CHANGED). */
+export function setCompanyChangedHandler(handler: ((body: CompanyChangedBody) => void) | null) {
+  onCompanyChanged = handler;
 }
 
 export class ApiError extends Error {
@@ -81,6 +102,7 @@ export async function api<T = unknown>(path: string, options: RequestOptions = {
       Accept: 'application/json',
       ...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
       ...authHeaders(),
+      ...(activeCompanyId ? { 'X-Company-Id': String(activeCompanyId) } : {}),
     },
     body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
   });
@@ -91,6 +113,9 @@ export async function api<T = unknown>(path: string, options: RequestOptions = {
     const googleError = /google/i.test(error.message) || (error.body as any)?.error === 'GOOGLE_TOKEN_EXPIRED';
     if (res.status === 401 && authToken && onUnauthorized && !googleError) onUnauthorized();
     if (res.status === 403 && (error.body as any)?.code === 'ACCESS_EXPIRED') onAccessExpired?.();
+    if (res.status === 409 && (error.body as any)?.code === 'COMPANY_CHANGED') {
+      onCompanyChanged?.(error.body as CompanyChangedBody);
+    }
     throw error;
   }
   if (res.status === 204) return undefined as T;

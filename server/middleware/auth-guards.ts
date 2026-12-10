@@ -65,6 +65,20 @@ export function requireCompany(req: Request, res: Response, next: NextFunction) 
   if (!req.companyId) {
     return res.status(409).json({ message: "Selecione uma empresa para continuar.", code: "NO_COMPANY" });
   }
+  // The screen tells which clinic it is showing (X-Company-Id). The active clinic lives in the
+  // session, shared by every tab: when another tab switched it, refuse before anything is saved.
+  // Without the header (old bundle, app without the update) nothing changes.
+  const shown = Number(req.get("x-company-id"));
+  if (Number.isInteger(shown) && shown > 0 && shown !== req.companyId) {
+    const name = req.company?.name ?? "outra clínica";
+    return res.status(409).json({
+      message: `A clínica ativa foi trocada em outra aba (agora: ${name}). Nada foi salvo; a tela será atualizada.`,
+      code: "COMPANY_CHANGED",
+      activeCompanyId: req.companyId,
+      activeCompanyName: req.company?.name ?? null,
+      requestedCompanyId: shown,
+    });
+  }
   // Expired clinic: everyone in it is blocked (admins they create included); the platform admin
   // still gets in to support and renew it
   if (req.company?.accessExpired && !isPlatformAdmin(req.user.email)) {

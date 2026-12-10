@@ -3,7 +3,16 @@ import * as SecureStore from 'expo-secure-store';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { authApi } from '@/api/auth';
-import { ApiError, setAccessExpiredHandler, setAuthToken, setUnauthorizedHandler } from '@/api/client';
+import Toast from 'react-native-toast-message';
+
+import {
+  ApiError,
+  setAccessExpiredHandler,
+  setActiveCompanyId,
+  setAuthToken,
+  setCompanyChangedHandler,
+  setUnauthorizedHandler,
+} from '@/api/client';
 import type { Role, User } from '@/types/api';
 
 const TOKEN_KEY = 'consultapsi.session';
@@ -114,6 +123,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     [queryClient],
   );
+
+  // Every request says which clinic the app shows (X-Company-Id): the server refuses it before
+  // saving anything when the session's clinic is another one (409 COMPANY_CHANGED).
+  const shownCompany = useRef<User['activeCompany']>(null);
+  useEffect(() => {
+    shownCompany.current = user?.activeCompany ?? null;
+    setActiveCompanyId(user?.activeCompany?.id ?? null);
+  }, [user]);
+
+  // Several queries fail at once: reload the clinic only once, then say where the person is now
+  const reloadingCompany = useRef(false);
+  useEffect(() => {
+    setCompanyChangedHandler((body) => {
+      if (reloadingCompany.current) return;
+      reloadingCompany.current = true;
+      const previous = shownCompany.current;
+      refreshUser()
+        .then((me) => {
+          queryClient.clear();
+          const now = me.activeCompany?.name ?? body.activeCompanyName;
+          const canGoBack = !!previous && previous.id !== me.activeCompany?.id;
+          Toast.show({
+            type: 'info',
+            text1: 'A clínica ativa mudou',
+            text2: [now ? `Você está agora em ${now}.` : null, canGoBack ? `Toque aqui para voltar para ${previous!.name}.` : null]
+              .filter(Boolean)
+              .join(' '),
+            visibilityTime: canGoBack ? 10000 : 5000,
+            onPress: canGoBack
+              ? () => {
+                  Toast.hide();
+                  switchCompany(previous!.id).catch(() => {});
+                }
+              : undefined,
+          });
+        })
+        .catch(() => {})
+        .finally(() => {
+          reloadingCompany.current = false;
+        });
+    });
+    return () => setCompanyChangedHandler(null);
+  }, [refreshUser, queryClient, switchCompany]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

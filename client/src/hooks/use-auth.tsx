@@ -7,6 +7,7 @@ import {
 import { AuthUser as SelectUser, InsertUser } from "@shared/schema";
 import { getQueryFn, apiRequest, queryClient } from "../lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { announceCompanySwitch } from "@/lib/company-guard";
 
 type AuthContextType = {
   user: SelectUser | null;
@@ -86,6 +87,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     onSuccess: (user: SelectUser) => {
       queryClient.clear();
       queryClient.setQueryData(["/api/user"], user);
+      // The session is shared by every tab: the others reload on this clinic right away
+      if (user.activeCompany) announceCompanySwitch(user.activeCompany.id, user.activeCompany.name);
     },
     onError: (error: Error) => {
       toast({
