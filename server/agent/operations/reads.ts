@@ -241,7 +241,7 @@ export const readOperations: ReadOperation[] = [
     key: "pacientes",
     kind: "read",
     area: "pacientes",
-    hint: "pacientes ativos (só nome e psicóloga; sem prontuário) [busca]",
+    hint: "pacientes ativos (id, nome e psicóloga; sem prontuário) [busca]",
     params: { busca: { type: "string", description: "Nome ou parte do nome" } },
     run: async (ctx, a) => {
       const [all, names] = await Promise.all([storage.listPatients(ctx.companyId, true), psychologistNames(ctx.companyId)]);
@@ -252,7 +252,7 @@ export const readOperations: ReadOperation[] = [
       return {
         totalAtivos: mine.length,
         encontrados: list.length,
-        pacientes: list.slice(0, LIST_LIMIT).map((p) => ({ nome: p.fullName, psicologa: p.psychologistId ? names.get(p.psychologistId) ?? "—" : "—" })),
+        pacientes: list.slice(0, LIST_LIMIT).map((p) => ({ id: p.id, nome: p.fullName, psicologa: p.psychologistId ? names.get(p.psychologistId) ?? "—" : "—" })),
       };
     },
   },

@@ -26,7 +26,7 @@ export type Prepared = {
 
 type Base = {
   key: string;
-  area: "agenda" | "salas" | "pacientes" | "financeiro" | "perfil";
+  area: "agenda" | "salas" | "pacientes" | "cuidados" | "reunioes" | "financeiro" | "perfil";
   /** One line in the prompt: what it does and its fields ([] = optional). */
   hint: string;
   params: Record<string, Param>;

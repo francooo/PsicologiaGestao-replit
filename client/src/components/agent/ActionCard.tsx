@@ -1,4 +1,4 @@
-import { CalendarCheck, CalendarClock, CalendarX, DoorOpen, Loader2, Package, Sparkles } from "lucide-react";
+import { CalendarCheck, CalendarClock, CalendarX, ClipboardList, DoorOpen, Loader2, Package, Sparkles, UserRound, Video } from "lucide-react";
 import { cpButton } from "@/components/cp/PageHeader";
 import { StatusBadge } from "@/components/cp/StatusBadge";
 import { WhatsAppIcon } from "@/components/cp/WhatsAppIcon";
@@ -20,6 +20,9 @@ const ICONS: Record<string, typeof CalendarCheck> = {
   "calendar-clock": CalendarClock,
   door: DoorOpen,
   package: Package,
+  user: UserRound,
+  form: ClipboardList,
+  video: Video,
   whatsapp: WhatsAppIcon as unknown as typeof CalendarCheck,
 };
 

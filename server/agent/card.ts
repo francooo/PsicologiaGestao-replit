@@ -7,7 +7,7 @@ export type Card = {
   title: string;
   /** warning = undoes or cancels something (red confirm button) */
   tone: "default" | "warning";
-  /** lucide icon name hint: calendar | calendar-x | calendar-clock | door | user | money | whatsapp | package */
+  /** lucide icon name hint: calendar | calendar-x | calendar-clock | door | user | form | video | money | whatsapp | package */
   icon?: string;
   rows: CardRow[];
   confirmLabel: string;
