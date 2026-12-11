@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Linking, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,6 +22,7 @@ import {
   type AgentMessage,
 } from '@/api/agent';
 import { useAuth } from '@/auth/AuthProvider';
+import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { toast } from '@/utils/toast';
 import { colors, fonts, radius } from '@/theme/tokens';
 
@@ -60,6 +61,9 @@ export default function AssistantScreen() {
 function AssistantChat() {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
+  // Android is edge-to-edge (the window doesn't shrink), so the footer is lifted by hand (RN's height excludes the navigation bar); iOS keeps KeyboardAvoidingView.
+  const keyboardHeight = useKeyboardHeight();
+  const androidKeyboard = Platform.OS === 'android' ? keyboardHeight : 0;
   const queryClient = useQueryClient();
   const conversation = useAgentConversation();
   const list = useRef<FlatList<AgentMessage>>(null);
@@ -68,6 +72,10 @@ function AssistantChat() {
   const [actionBusy, setActionBusy] = useState<{ id: number; verb: 'confirm' | 'cancel' } | null>(null);
   const { speakingId, speak, stop: stopSpeaking } = useSpeech();
   const messages = conversation.data?.messages ?? [];
+
+  useEffect(() => {
+    if (keyboardHeight > 0) list.current?.scrollToEnd({ animated: true });
+  }, [keyboardHeight]);
 
   const update = (fn: (c: AgentConversation) => AgentConversation) =>
     queryClient.setQueryData<AgentConversation>(AGENT_CONVERSATION_KEY, (c) => fn(c ?? { conversationId: null, messages: [] }));
@@ -228,7 +236,7 @@ function AssistantChat() {
           />
         )}
 
-        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+        <View style={[styles.footer, { paddingBottom: androidKeyboard > 0 ? androidKeyboard + insets.bottom + 8 : Math.max(insets.bottom, 12) }]}>
           {recorder.recording ? (
             <View style={styles.recording}>
               <View style={styles.dot} />
