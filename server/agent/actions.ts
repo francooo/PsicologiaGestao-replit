@@ -2,7 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../db";
 import { agentActions, agentMessages, agentConversations, commissionItems, type AgentAction } from "@shared/schema";
 import { storage } from "../storage";
-import { BookingError, checkRoomBooking, normalizeTime } from "../lib/room-bookings";
+import { BookingError, checkRoomBooking, isAppointmentBooking, normalizeTime } from "../lib/room-bookings";
 import { removeRoomBookingFromCalendar, syncRoomBookingToCalendar } from "../lib/calendar-sync";
 import type { AgentContext } from "./context";
 import { professionalTitleLabel } from "@shared/professional-title";
@@ -91,6 +91,9 @@ export async function proposeBookingCancel(ctx: AgentContext, conversationId: nu
     throw new BookingError("Você só pode cancelar as suas próprias reservas.", 400);
   }
   if (String(booking.date) < ctx.today) throw new BookingError("Essa reserva já passou.", 400);
+  if (isAppointmentBooking(booking)) {
+    throw new BookingError("Essa reserva é de uma consulta: para liberar a sala, cancele ou remarque a consulta (mudar_status_consulta, remarcar_consulta).", 400);
+  }
   const room = await storage.getRoom(ctx.companyId, booking.roomId);
   const payload: CancelPayload = {
     bookingId: booking.id,

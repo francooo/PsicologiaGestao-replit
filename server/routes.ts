@@ -32,8 +32,8 @@ import asaasRouter from "./routes/asaas";
 import asaasStatusRouter from "./routes/asaas-status";
 import signupRouter from "./routes/signup";
 import billingRouter from "./routes/billing";
-import { BookingError, createRoomBookingChecked, normalizeTime } from "./lib/room-bookings";
-import { appointmentProblem, bookingPurpose, bookingWhere, loadAppointmentFor } from "./lib/appointment-schedule";
+import { BookingError, checkRoomBooking, createRoomBookingChecked, isAppointmentBooking, normalizeTime } from "./lib/room-bookings";
+import { appointmentProblem, bookingPurpose, bookingWhere, loadAppointmentFor, STAFF_ROLES } from "./lib/appointment-schedule";
 import { db } from "./db";
 import appointmentScheduleRouter from "./routes/appointment-schedule";
 import { removeAppointmentFromCalendar, removeRoomBookingFromCalendar, syncAppointmentToCalendar, syncRoomBookingToCalendar } from "./lib/calendar-sync";
@@ -1195,15 +1195,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.put("/api/room-bookings/:id", requireAuth, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
-      const foreign = await foreignReference(req.companyId!, req.body);
-      if (foreign) return res.status(400).json({ message: foreign });
-      const updatedBooking = await storage.updateRoomBooking(req.companyId!, id, req.body);
+      const current = await storage.getRoomBooking(req.companyId!, id);
+      if (!current) {
+        return res.status(404).json({ message: "Room booking not found" });
+      }
+      // A session's booking moves with the session (Editar/Remarcar), never on its own
+      if (isAppointmentBooking(current)) {
+        return res.status(409).json({ message: "Essa reserva é de uma consulta: altere o horário pela consulta." });
+      }
+      const user = req.user as { id: number; role: string };
+      if (!STAFF_ROLES.includes(user.role)) {
+        const own = await storage.getPsychologistByUserId(req.companyId!, user.id);
+        if (!own || current.psychologistId !== own.id || (req.body.psychologistId && Number(req.body.psychologistId) !== own.id)) {
+          return res.status(403).json({ message: "Você só pode alterar as suas próprias reservas." });
+        }
+      }
+      const changes = insertRoomBookingSchema.partial().parse(req.body);
+      const data = await checkRoomBooking(req.companyId!, {
+        roomId: changes.roomId ?? current.roomId,
+        psychologistId: changes.psychologistId ?? current.psychologistId,
+        date: changes.date ?? String(current.date),
+        startTime: changes.startTime ?? current.startTime,
+        endTime: changes.endTime ?? current.endTime,
+        purpose: changes.purpose !== undefined ? changes.purpose : current.purpose,
+      }, id);
+      const updatedBooking = await storage.updateRoomBooking(req.companyId!, id, data);
       if (!updatedBooking) {
         return res.status(404).json({ message: "Room booking not found" });
       }
       const googleCalendar = await syncRoomBookingToCalendar(req.companyId!, updatedBooking);
       res.json({ ...updatedBooking, googleCalendar });
     } catch (error) {
+      if (error instanceof ZodError) {
+        return res.status(400).json(handleZodError(error));
+      }
+      if (error instanceof BookingError) return res.status(error.status).json({ message: error.message });
       res.status(500).json({ message: "Error updating room booking" });
     }
   });

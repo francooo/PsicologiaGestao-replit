@@ -25,7 +25,7 @@ export function normalizeTime(value: string): string | null {
  * The rules every new room booking follows (the /api/room-bookings route and the assistant):
  * room and psychologist belong to the active company, and the room is free at that time.
  */
-export async function checkRoomBooking(companyId: number, data: InsertRoomBooking): Promise<InsertRoomBooking> {
+export async function checkRoomBooking(companyId: number, data: InsertRoomBooking, excludeBookingId?: number): Promise<InsertRoomBooking> {
   const startTime = normalizeTime(data.startTime);
   const endTime = normalizeTime(data.endTime);
   if (!startTime || !endTime) throw new BookingError("Horário inválido.", 400);
@@ -33,10 +33,16 @@ export async function checkRoomBooking(companyId: number, data: InsertRoomBookin
   if (!(await storage.getRoom(companyId, Number(data.roomId)))) throw new BookingError("Sala não encontrada.", 400);
   if (!(await storage.getPsychologist(companyId, Number(data.psychologistId)))) throw new BookingError("Psicóloga não encontrada.", 400);
 
-  const free = await storage.checkRoomAvailability(companyId, data.roomId, new Date(data.date), startTime, endTime);
+  const sameDay = await storage.getRoomBookingsByDate(companyId, new Date(data.date));
+  const free = !sameDay.some(
+    (b) => b.id !== excludeBookingId && b.roomId === Number(data.roomId) && startTime < b.endTime && endTime > b.startTime
+  );
   if (!free) throw new BookingError("A sala já está reservada nesse horário.", 409);
   return { ...data, startTime, endTime };
 }
+
+/** The booking a session holds (created with the appointment): it moves and goes away with the session. */
+export const isAppointmentBooking = (booking: { purpose: string | null }) => !!booking.purpose?.startsWith("Appointment with ");
 
 export async function createRoomBookingChecked(companyId: number, data: InsertRoomBooking) {
   return storage.createRoomBooking(companyId, await checkRoomBooking(companyId, data));
