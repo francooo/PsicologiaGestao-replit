@@ -69,7 +69,6 @@
     "googleapis": "^148.0.0",
     "groq-sdk": "^0.37.0",
     "input-otp": "^1.2.4",
-    "light-my-request": "^7.0.2",
     "lucide-react": "^0.453.0",
     "mammoth": "^1.13.0",
     "memorystore": "^1.6.7",
