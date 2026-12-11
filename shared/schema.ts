@@ -376,7 +376,7 @@ export const insertTransactionSchema = createInsertSchema(transactions).pick({
   amount: z.union([
     z.string().transform((val) => parseFloat(val)),
     z.number()
-  ])
+  ]).refine((n) => Number.isFinite(n), "Valor inválido")
 });
 
 // Room bookings

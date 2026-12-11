@@ -886,6 +886,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ...req.body,
         responsibleId: user.id
       });
+      if (data.relatedAppointmentId && !(await storage.getAppointment(req.companyId!, data.relatedAppointmentId))) {
+        return res.status(400).json({ message: "Consulta não encontrada." });
+      }
 
       const transaction = await storage.createTransaction(req.companyId!, data);
       res.status(201).json(transaction);
@@ -916,9 +919,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Forbidden: You can only update your own transactions" });
       }
 
-      const updatedTransaction = await storage.updateTransaction(req.companyId!, id, req.body);
+      // Only the entry's own fields: never the company or who is responsible for it
+      const changes = insertTransactionSchema.omit({ responsibleId: true }).partial().parse(req.body);
+      if (changes.relatedAppointmentId && !(await storage.getAppointment(req.companyId!, changes.relatedAppointmentId))) {
+        return res.status(400).json({ message: "Consulta não encontrada." });
+      }
+      const { amount, ...rest } = changes;
+      const updatedTransaction = await storage.updateTransaction(req.companyId!, id, {
+        ...rest,
+        ...(amount !== undefined ? { amount: String(amount) } : {}),
+      });
       res.json(updatedTransaction);
     } catch (error) {
+      if (error instanceof ZodError) {
+        return res.status(400).json(handleZodError(error));
+      }
       res.status(500).json({ message: "Error updating transaction" });
     }
   });

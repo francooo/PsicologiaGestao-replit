@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { CalendarCheck, CalendarClock, CalendarX, ClipboardList, DoorOpen, MessageCircle, Package, Sparkles, UserRound, Video } from 'lucide-react-native';
+import { CalendarCheck, CalendarClock, CalendarX, ClipboardList, DoorOpen, MessageCircle, Package, Sparkles, UserRound, Video, Wallet } from 'lucide-react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
@@ -26,6 +26,7 @@ const ICONS: Record<string, ComponentType<{ size?: number; color?: string }>> = 
   user: UserRound,
   form: ClipboardList,
   video: Video,
+  money: Wallet,
   whatsapp: MessageCircle,
 };
 
