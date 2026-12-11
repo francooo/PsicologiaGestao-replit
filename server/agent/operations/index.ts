@@ -4,13 +4,14 @@ import { agendaOperations } from "./agenda";
 import { roomOperations, roomWrites } from "./rooms";
 import { peopleReads, peopleWrites } from "./people";
 import { financeReads, financeWrites } from "./finance";
+import { profileReads, profileWrites } from "./profile";
 import { OperationError, type Operation, type Param } from "./types";
 
 // The assistant's whitelist: whatever is not here it cannot reach. Out on purpose (user's
 // decision): clinical records, deletions, subscription/billing, team and permissions, clinic
 // settings and invoices (NFS-e).
 
-const catalog: Operation[] = [...readOperations, ...agendaOperations, ...roomOperations, ...roomWrites, ...peopleReads, ...peopleWrites, ...financeReads, ...financeWrites];
+const catalog: Operation[] = [...readOperations, ...agendaOperations, ...roomOperations, ...roomWrites, ...peopleReads, ...peopleWrites, ...financeReads, ...financeWrites, ...profileReads, ...profileWrites];
 
 const byKey = new Map(catalog.map((op) => [op.key, op]));
 
