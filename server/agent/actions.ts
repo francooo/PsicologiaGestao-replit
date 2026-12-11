@@ -6,6 +6,10 @@ import { BookingError, checkRoomBooking, normalizeTime } from "../lib/room-booki
 import { removeRoomBookingFromCalendar, syncRoomBookingToCalendar } from "../lib/calendar-sync";
 import type { AgentContext } from "./context";
 import { professionalTitleLabel } from "@shared/professional-title";
+import { cardDate, cardTime, rows, type Card } from "./card";
+import { callRoute, routeError } from "./dispatch";
+import type { Prepared, WriteOperation } from "./operations/types";
+import { operationByKey } from "./operations/index";
 
 /** A proposed action waits this long for the user's click. */
 export const ACTION_TTL_MS = 15 * 60 * 1000;
@@ -27,6 +31,10 @@ export type BookingPayload = {
   psychologistTitle?: string;
 };
 export type CancelPayload = Omit<BookingPayload, "purpose"> & { bookingId: number };
+/** A catalog operation (operations/*): what runs on Confirmar and the card the user saw. */
+export type OperationPayload = Prepared & { args: Record<string, unknown> };
+
+const LEGACY_TYPES = ["room_booking.create", "room_booking.cancel"];
 
 export class ActionError extends Error {
   constructor(message: string, public status: number, public action?: ReturnType<typeof presentAction>) {
@@ -97,6 +105,12 @@ export async function proposeBookingCancel(ctx: AgentContext, conversationId: nu
   return insertAction(ctx, conversationId, "room_booking.cancel", payload);
 }
 
+/** A catalog write, ready for the card (validated by op.prepare). */
+export async function proposeOperation(ctx: AgentContext, conversationId: number, op: WriteOperation, args: Record<string, unknown>, prepared: Prepared) {
+  const payload: OperationPayload = { ...prepared, args };
+  return insertAction(ctx, conversationId, op.key, payload);
+}
+
 async function insertAction(ctx: AgentContext, conversationId: number, type: string, payload: object) {
   const [action] = await db
     .insert(agentActions)
@@ -105,14 +119,49 @@ async function insertAction(ctx: AgentContext, conversationId: number, type: str
   return action;
 }
 
+/** The card of the room bookings proposed before the catalog (their payload has no card). */
+function legacyCard(type: string, p: BookingPayload | CancelPayload): Card {
+  const cancel = type === "room_booking.cancel";
+  return {
+    title: cancel ? "Cancelar reserva de sala" : "Reserva de sala",
+    tone: cancel ? "warning" : "default",
+    icon: cancel ? "calendar-x" : "door",
+    rows: rows(
+      ["Sala", p.roomName],
+      [professionalTitleLabel(p.psychologistTitle), p.psychologistName],
+      ["Quando", `${cardDate(p.date)}, ${cardTime(p.startTime, p.endTime)}`],
+      ["Finalidade", !cancel ? (p as BookingPayload).purpose : null],
+    ),
+    confirmLabel: cancel ? "Cancelar reserva" : "Confirmar",
+    cancelLabel: cancel ? "Manter" : "Cancelar",
+  };
+}
+
+function compatPayload(action: AgentAction, p: OperationPayload) {
+  return {
+    roomName: p.card.title,
+    psychologistName: p.card.rows.map((r) => `${r.label}: ${r.value}`).join(" · "),
+    date: new Date(action.createdAt).toISOString().slice(0, 10),
+    startTime: "",
+    endTime: "",
+    purpose: "Atualize o app para ver este cartão completo.",
+  };
+}
+
 /** What the client needs to draw the confirmation card. */
 export function presentAction(action: AgentAction) {
   const expired = action.status === "pending" && Date.now() - new Date(action.createdAt).getTime() > ACTION_TTL_MS;
+  const legacy = LEGACY_TYPES.includes(action.type);
+  const payload = action.payload as BookingPayload | CancelPayload | OperationPayload;
   return {
     id: action.id,
     type: action.type,
     status: expired ? "expired" : action.status,
-    payload: action.payload as BookingPayload | CancelPayload,
+    // App versions from before the generic card draw `payload` as a room booking: room bookings
+    // keep theirs, and catalog operations get a stand-in that shows the card's text instead of crashing
+    payload: legacy ? (payload as BookingPayload | CancelPayload) : compatPayload(action, payload as OperationPayload),
+    card: legacy ? legacyCard(action.type, payload as BookingPayload) : (payload as OperationPayload).card,
+    invalidates: legacy ? ["/api/room-bookings", "/api/appointments"] : ((payload as OperationPayload).invalidates ?? []),
     result: action.result as { error?: string; bookingId?: number } | null,
     expiresAt: new Date(new Date(action.createdAt).getTime() + ACTION_TTL_MS).toISOString(),
   };
@@ -180,6 +229,20 @@ export async function confirmAction(ctx: AgentContext, id: number) {
       const done = await finish("confirmed", { bookingId: p.bookingId });
       return { action: presentAction(done ?? action), message: await note(action, `Reserva cancelada: ${p.roomName}, ${when(p)}.`) };
     }
+    const op = operationByKey(action.type);
+    if (op?.kind === "write") {
+      const p = action.payload as OperationPayload;
+      let body: unknown = null;
+      if (p.request) {
+        const res = await callRoute(ctx.auth, p.request);
+        if (!res.ok) throw new BookingError(routeError(res), 409);
+        body = res.body;
+      }
+      await auditOperation(ctx, action, p, body);
+      const done = await finish("confirmed", { ok: true });
+      const text = op.doneFrom ? op.doneFrom(body, p.done) : p.done;
+      return { action: presentAction(done ?? action), message: await note(action, text) };
+    }
     throw new BookingError("Ação desconhecida.", 400);
   } catch (error) {
     if (!(error instanceof BookingError)) {
@@ -195,8 +258,28 @@ export async function confirmAction(ctx: AgentContext, id: number) {
 export async function cancelAction(ctx: AgentContext, id: number) {
   const action = await ownAction(ctx, id);
   const done = await resolve(action.id, "cancelled", null);
-  const text = action.type === "room_booking.cancel" ? "Tudo bem, a reserva continua de pé." : "Tudo bem, não fiz a reserva.";
+  const text =
+    action.type === "room_booking.cancel"
+      ? "Tudo bem, a reserva continua de pé."
+      : action.type === "room_booking.create"
+        ? "Tudo bem, não fiz a reserva."
+        : "Tudo bem, não fiz nada.";
   return { action: presentAction(done ?? action), message: await note(action, text) };
+}
+
+/** Every catalog operation confirmed through the assistant: who, what was sent and the answer's id. */
+async function auditOperation(ctx: AgentContext, action: AgentAction, p: OperationPayload, body: unknown) {
+  const id = body && typeof body === "object" ? Number((body as any).id ?? (body as any).appointment?.id ?? (body as any).package?.id) : NaN;
+  await storage.createAuditLog(ctx.companyId, {
+    userId: ctx.userId,
+    action: `agent_${action.type}`,
+    resourceType: "agent_action",
+    resourceId: Number.isFinite(id) ? id : action.id,
+    patientId: null,
+    ipAddress: null,
+    userAgent: null,
+    details: { actionId: action.id, request: p.request ?? null, args: p.args },
+  });
 }
 
 async function audit(ctx: AgentContext, action: string, bookingId: number, details: object) {

@@ -6,6 +6,7 @@ import { seedCareTemplates } from "./seed-care";
 import { runStartupMigrations } from "./migrations";
 import { log } from "./log";
 import { painelCors } from "./middleware/painel-cors";
+import { setAgentApp } from "./agent/dispatch";
 
 export async function createApp(): Promise<{ app: Express; server: Server }> {
   const app = express();
@@ -47,6 +48,8 @@ export async function createApp(): Promise<{ app: Express; server: Server }> {
   await seedSpecializationAreas();
   await seedCareTemplates();
   const server = await registerRoutes(app);
+  // The assistant runs its operations through these same routes (server/agent/dispatch.ts)
+  setAgentApp(app);
 
   app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;

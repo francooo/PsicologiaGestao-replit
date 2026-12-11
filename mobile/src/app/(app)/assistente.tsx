@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Linking, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -111,8 +111,8 @@ function AssistantChat() {
         messages: [...c.messages.map((m) => (m.action?.id === res.action.id ? { ...m, action: res.action } : m)), res.message],
       }));
       if (res.action.status === 'confirmed') {
-        queryClient.invalidateQueries({ queryKey: ['/api/room-bookings'] });
-        queryClient.invalidateQueries({ queryKey: ['/api/appointments'] });
+        // The screens that show what changed (agenda, salas, pacotes…)
+        for (const key of res.action.invalidates ?? []) queryClient.invalidateQueries({ queryKey: [key] });
       }
     },
     onError: (e: Error) => {
@@ -198,7 +198,11 @@ function AssistantChat() {
                   <ActionCard
                     action={m.action}
                     busy={actionBusy?.id === m.action.id ? actionBusy.verb : null}
-                    onConfirm={() => resolve.mutate({ id: m.action!.id, verb: 'confirm' })}
+                    onConfirm={() => {
+                      const url = m.action!.card?.openOnConfirm;
+                      if (url) Linking.openURL(url).catch(() => toast.error('Não foi possível abrir o WhatsApp'));
+                      resolve.mutate({ id: m.action!.id, verb: 'confirm' });
+                    }}
                     onCancel={() => resolve.mutate({ id: m.action!.id, verb: 'cancel' })}
                   />
                 )}

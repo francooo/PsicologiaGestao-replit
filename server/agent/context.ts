@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "../db";
 import { companies } from "@shared/schema";
 import { storage } from "../storage";
+import type { AgentAuth } from "./dispatch";
 
 /** Who is talking to the assistant: every tool runs inside these limits. */
 export type AgentContext = {
@@ -18,6 +19,10 @@ export type AgentContext = {
   /** "Today" in Brasília, YYYY-MM-DD. */
   today: string;
   now: Date;
+  /** The user's session headers: operations run through the screens' routes with them (dispatch.ts). */
+  auth: AgentAuth;
+  /** Plan features of the active clinic (shared/plans.ts); operations needing another one are hidden. */
+  features: string[];
 };
 
 const TZ = "America/Sao_Paulo";
@@ -49,5 +54,8 @@ export async function agentContext(req: Request): Promise<AgentContext> {
     ownProfessionalTitle: own?.professionalTitle ?? null,
     today: todayInBrazil(now),
     now,
+    auth: { cookie: req.headers.cookie, authorization: req.headers.authorization },
+    // No company summary = clinic without a plan (has everything): see companyCan
+    features: req.company ? [...req.company.features] : ["*"],
   };
 }

@@ -7,12 +7,27 @@ import { appendFile } from '@/utils/files';
 
 export type AgentActionStatus = 'pending' | 'processing' | 'confirmed' | 'cancelled' | 'expired' | 'failed';
 
+/** Confirmation card built by the server (server/agent/card.ts): drawn as is for any operation. */
+export interface AgentCard {
+  title: string;
+  tone: 'default' | 'warning';
+  icon?: string;
+  rows: { label: string; value: string }[];
+  confirmLabel: string;
+  cancelLabel: string;
+  /** Opened with Confirmar (e.g. WhatsApp with the message ready). */
+  openOnConfirm?: string;
+}
+
 export interface AgentAction {
   id: number;
-  type: 'room_booking.create' | 'room_booking.cancel';
+  /** room_booking.create | room_booking.cancel | a catalog operation (criar_consulta, remarcar_consulta…) */
+  type: string;
   status: AgentActionStatus;
-  payload: { roomName: string; psychologistName: string; date: string; startTime: string; endTime: string; purpose?: string | null };
-  result: { error?: string; bookingId?: number } | null;
+  card: AgentCard;
+  /** Query keys to reload once it is confirmed. */
+  invalidates: string[];
+  result: { error?: string } | null;
   expiresAt: string;
 }
 

@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Building2, CalendarCheck, CalendarX, Clock, UserRound } from 'lucide-react-native';
+import { CalendarCheck, CalendarClock, CalendarX, DoorOpen, MessageCircle, Package, Sparkles } from 'lucide-react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
@@ -17,10 +17,16 @@ const STATUS: Record<string, { label: string; tone: BadgeTone }> = {
   processing: { label: 'Processando', tone: 'primary' },
 };
 
-const longDate = (iso: string) =>
-  new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
+const ICONS: Record<string, ComponentType<{ size?: number; color?: string }>> = {
+  calendar: CalendarCheck,
+  'calendar-x': CalendarX,
+  'calendar-clock': CalendarClock,
+  door: DoorOpen,
+  package: Package,
+  whatsapp: MessageCircle,
+};
 
-/** The assistant's proposal: nothing is written until the user taps Confirmar. Same card as the web. */
+/** The assistant's proposal, as the server built it (server/agent/card.ts): nothing is written until Confirmar. */
 export function ActionCard({
   action,
   busy,
@@ -32,26 +38,32 @@ export function ActionCard({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const isCancel = action.type === 'room_booking.cancel';
-  const p = action.payload;
-  const Icon = isCancel ? CalendarX : CalendarCheck;
+  const card = action.card;
+  const warning = card.tone === 'warning';
+  const Icon = ICONS[card.icon ?? ''] ?? Sparkles;
   const status = STATUS[action.status];
 
   return (
     <Card style={{ gap: 10, marginTop: 8 }}>
       <View style={styles.header}>
-        <View style={[styles.icon, { backgroundColor: isCancel ? colors.dangerSoft : colors.sageSoft }]}>
-          <Icon size={18} color={isCancel ? colors.danger : colors.sageInk} />
+        <View style={[styles.icon, { backgroundColor: warning ? colors.dangerSoft : colors.sageSoft }]}>
+          <Icon size={18} color={warning ? colors.danger : colors.sageInk} />
         </View>
         <AppText variant="label" weight="semibold" style={{ flex: 1 }}>
-          {isCancel ? 'Cancelar reserva de sala' : 'Reserva de sala'}
+          {card.title}
         </AppText>
         {status && <Badge label={status.label} tone={status.tone} />}
       </View>
-      <Row icon={Building2} value={p.roomName} />
-      <Row icon={UserRound} value={p.psychologistName} />
-      <Row icon={Clock} value={`${longDate(p.date)}, ${p.startTime.slice(0, 5)}–${p.endTime.slice(0, 5)}`} />
-      {p.purpose ? <Row icon={CalendarCheck} value={p.purpose} /> : null}
+      {card.rows.map((r, i) => (
+        <View key={i} style={styles.row}>
+          <AppText variant="caption" tone="muted" style={styles.label}>
+            {r.label}
+          </AppText>
+          <AppText variant="caption" style={{ flex: 1, color: colors.ink }}>
+            {r.value}
+          </AppText>
+        </View>
+      ))}
       {action.status === 'failed' && action.result?.error ? (
         <AppText variant="caption" tone="danger">
           {action.result.error}
@@ -59,19 +71,11 @@ export function ActionCard({
       ) : null}
       {action.status === 'pending' && (
         <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Button title={card.cancelLabel} size="sm" variant="outline" style={{ flex: 1 }} loading={busy === 'cancel'} disabled={!!busy} onPress={onCancel} />
           <Button
-            title={isCancel ? 'Manter' : 'Cancelar'}
+            title={card.confirmLabel}
             size="sm"
-            variant="outline"
-            style={{ flex: 1 }}
-            loading={busy === 'cancel'}
-            disabled={!!busy}
-            onPress={onCancel}
-          />
-          <Button
-            title={isCancel ? 'Cancelar reserva' : 'Confirmar'}
-            size="sm"
-            variant={isCancel ? 'danger' : 'primary'}
+            variant={warning ? 'danger' : 'primary'}
             style={{ flex: 1 }}
             loading={busy === 'confirm'}
             disabled={!!busy}
@@ -83,19 +87,9 @@ export function ActionCard({
   );
 }
 
-function Row({ icon: Icon, value }: { icon: ComponentType<{ size?: number; color?: string }>; value: string }) {
-  return (
-    <View style={styles.row}>
-      <Icon size={14} color={colors.textMuted} />
-      <AppText variant="caption" style={{ flex: 1, color: colors.ink }}>
-        {value}
-      </AppText>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   icon: { width: 34, height: 34, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  label: { width: 88 },
 });

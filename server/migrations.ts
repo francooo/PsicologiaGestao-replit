@@ -143,6 +143,27 @@ export async function runStartupMigrations() {
       )
     `);
     await pool.query(`CREATE INDEX IF NOT EXISTS health_receipts_company_idx ON health_receipts (company_id)`);
+    // "Remarcar": history of a session's moves (shared/schema.ts appointmentReschedules)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS appointment_reschedules (
+        id serial PRIMARY KEY,
+        company_id integer NOT NULL REFERENCES companies(id),
+        appointment_id integer NOT NULL REFERENCES appointments(id) ON DELETE CASCADE,
+        from_date date NOT NULL,
+        from_start_time time NOT NULL,
+        from_end_time time NOT NULL,
+        from_room_id integer NOT NULL,
+        to_date date NOT NULL,
+        to_start_time time NOT NULL,
+        to_end_time time NOT NULL,
+        to_room_id integer NOT NULL,
+        requested_by text NOT NULL,
+        reason text,
+        created_by integer REFERENCES users(id) ON DELETE SET NULL,
+        created_at timestamp NOT NULL DEFAULT now()
+      )
+    `);
+    await pool.query(`CREATE INDEX IF NOT EXISTS appointment_reschedules_appointment_idx ON appointment_reschedules (appointment_id)`);
   } catch (error) {
     log(`startup migration failed: ${(error as Error).message}`);
     throw error;
