@@ -40,6 +40,7 @@ export async function runStartupMigrations() {
     await pool.query(`ALTER TABLE users ALTER COLUMN created_at SET DEFAULT now()`);
     await migrateCompanies();
     await migrateAgent();
+    await migrateCrm();
     // Appointment → Google Calendar event (schema's calendarEvents; may predate these migrations)
     await pool.query(`
       CREATE TABLE IF NOT EXISTS calendar_events (
@@ -403,6 +404,131 @@ async function migrateAgent() {
       created_at timestamp NOT NULL DEFAULT now(),
       resolved_at timestamp
     )
+  `);
+}
+
+/**
+ * CRM de leads (shared/crm-schema.ts). One round trip: every statement is IF NOT EXISTS, and this
+ * runs on each cold start.
+ */
+async function migrateCrm() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS crm_pipelines (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id),
+      owner_user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name text NOT NULL,
+      position integer NOT NULL DEFAULT 0,
+      is_default boolean NOT NULL DEFAULT false,
+      card_fields jsonb,
+      archived_at timestamp,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS crm_pipelines_owner_idx ON crm_pipelines (company_id, owner_user_id);
+    CREATE TABLE IF NOT EXISTS crm_stages (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id),
+      pipeline_id integer NOT NULL REFERENCES crm_pipelines(id) ON DELETE CASCADE,
+      name text NOT NULL,
+      tone text NOT NULL DEFAULT 'info',
+      kind text NOT NULL DEFAULT 'open',
+      position integer NOT NULL DEFAULT 0,
+      stale_days integer,
+      archived_at timestamp,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS crm_stages_pipeline_idx ON crm_stages (pipeline_id);
+    CREATE TABLE IF NOT EXISTS crm_tags (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id),
+      owner_user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name text NOT NULL,
+      tone text NOT NULL DEFAULT 'info',
+      archived_at timestamp,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS crm_tags_owner_idx ON crm_tags (company_id, owner_user_id);
+    CREATE TABLE IF NOT EXISTS crm_options (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id),
+      owner_user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      type text NOT NULL,
+      label text NOT NULL,
+      position integer NOT NULL DEFAULT 0,
+      archived_at timestamp,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS crm_options_owner_idx ON crm_options (company_id, owner_user_id, type);
+    CREATE TABLE IF NOT EXISTS crm_custom_fields (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id),
+      owner_user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      pipeline_id integer REFERENCES crm_pipelines(id) ON DELETE CASCADE,
+      label text NOT NULL,
+      type text NOT NULL,
+      options jsonb,
+      required boolean NOT NULL DEFAULT false,
+      show_on_card boolean NOT NULL DEFAULT false,
+      position integer NOT NULL DEFAULT 0,
+      archived_at timestamp,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS crm_fields_owner_idx ON crm_custom_fields (company_id, owner_user_id);
+    CREATE TABLE IF NOT EXISTS crm_leads (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id),
+      owner_user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      pipeline_id integer NOT NULL REFERENCES crm_pipelines(id),
+      stage_id integer NOT NULL REFERENCES crm_stages(id),
+      position double precision NOT NULL DEFAULT 0,
+      name text NOT NULL,
+      phone text,
+      email text,
+      source_id integer REFERENCES crm_options(id),
+      interest text,
+      modality text,
+      estimated_value numeric(10,2),
+      status text NOT NULL DEFAULT 'open',
+      lost_reason_id integer REFERENCES crm_options(id),
+      lost_note text,
+      next_action_at timestamp,
+      stage_entered_at timestamp NOT NULL DEFAULT now(),
+      closed_at timestamp,
+      custom_values jsonb,
+      patient_id integer REFERENCES patients(id) ON DELETE SET NULL,
+      archived_at timestamp,
+      anonymized_at timestamp,
+      created_at timestamp NOT NULL DEFAULT now(),
+      updated_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS crm_leads_owner_idx ON crm_leads (company_id, owner_user_id);
+    CREATE INDEX IF NOT EXISTS crm_leads_stage_idx ON crm_leads (stage_id, position);
+    CREATE TABLE IF NOT EXISTS crm_lead_tags (
+      lead_id integer NOT NULL REFERENCES crm_leads(id) ON DELETE CASCADE,
+      tag_id integer NOT NULL REFERENCES crm_tags(id) ON DELETE CASCADE,
+      PRIMARY KEY (lead_id, tag_id)
+    );
+    CREATE TABLE IF NOT EXISTS crm_lead_events (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id),
+      lead_id integer NOT NULL REFERENCES crm_leads(id) ON DELETE CASCADE,
+      user_id integer REFERENCES users(id) ON DELETE SET NULL,
+      type text NOT NULL,
+      details jsonb,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS crm_lead_events_lead_idx ON crm_lead_events (lead_id, created_at);
+    CREATE TABLE IF NOT EXISTS crm_tasks (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id),
+      owner_user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      lead_id integer NOT NULL REFERENCES crm_leads(id) ON DELETE CASCADE,
+      title text NOT NULL,
+      due_at timestamp NOT NULL,
+      done_at timestamp,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS crm_tasks_owner_idx ON crm_tasks (company_id, owner_user_id, done_at);
   `);
 }
 

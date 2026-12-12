@@ -15,6 +15,7 @@ import {
   ReceiptText,
   Settings,
   ShieldCheck,
+  SquareKanban,
   UserRound,
   UsersRound,
   Video,
@@ -50,6 +51,7 @@ const sections: { title: string; items: Item[] }[] = [
   {
     title: 'Atendimento',
     items: [
+      { label: 'CRM de leads', href: '/crm', icon: SquareKanban },
       { label: 'Reuniões', href: '/reunioes', icon: Video },
       { label: 'Lembretes pelo WhatsApp', href: '/consultas/lembretes', icon: MessageCircle },
     ],

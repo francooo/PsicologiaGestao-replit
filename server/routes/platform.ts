@@ -18,6 +18,7 @@ import { AsaasError, asaasEnvironment, isAsaasConfigured, pingAccount, updateSub
 import { activateAsaasBilling, activationSchema, unlinkAsaasBilling } from "../lib/billing";
 import { PLANS, isPlanKey } from "@shared/plans";
 import { storage } from "../storage";
+import platformCrmRouter from "./platform-crm";
 import {
   addCompanyAdmin,
   cnpjSchema,
@@ -49,6 +50,8 @@ import {
 // Companies are never deleted here, only suspended, so their data stays intact.
 const router = Router();
 router.use(requirePlatformAdmin);
+// CRM de leads of every clinic, read-only and audited
+router.use("/crm", platformCrmRouter);
 
 const companyColumns = {
   id: companies.id,

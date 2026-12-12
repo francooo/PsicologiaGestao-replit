@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { Building2, FileText, LayoutDashboard, LogOut, Menu, Users, X } from "lucide-react";
+import { Building2, FileText, LayoutDashboard, LogOut, Menu, SquareKanban, Users, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { useAuth } from "../lib/auth";
 
@@ -9,6 +9,7 @@ const NAV = [
   { href: "/assinantes", label: "Assinantes", icon: Building2, match: (p: string) => p.startsWith("/assinantes") || p.startsWith("/clinicas") },
   { href: "/administradores", label: "Administradores", icon: Users, match: (p: string) => p.startsWith("/administradores") },
   { href: "/relatorios", label: "Relatórios", icon: FileText, match: (p: string) => p.startsWith("/relatorios") },
+  { href: "/crm", label: "CRM de leads", icon: SquareKanban, match: (p: string) => p.startsWith("/crm") },
 ];
 
 export function Layout({ children }: { children: ReactNode }) {

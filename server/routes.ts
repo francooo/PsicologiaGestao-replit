@@ -28,6 +28,7 @@ import twilioRouter from "./routes/twilio";
 import healthReceiptsRouter from "./routes/health-receipts";
 import appointmentPackagesRouter from "./routes/appointment-packages";
 import appointmentDurationsRouter from "./routes/appointment-durations";
+import crmRouter from "./routes/crm";
 import asaasRouter from "./routes/asaas";
 import asaasStatusRouter from "./routes/asaas-status";
 import signupRouter from "./routes/signup";
@@ -1804,6 +1805,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/appointments", appointmentScheduleRouter);
   // Session lengths: 50/60/90 + the clinic's own ("+ Outra")
   app.use("/api/appointment-durations", appointmentDurationsRouter);
+  // CRM de leads (every plan; each user's own CRM, clinic admin reads all)
+  app.use("/api/crm", crmRouter);
 
   // Care module — public response routes (no auth required) — MUST be mounted FIRST
   // so that /api/care/respond/:token is reachable before the authenticated dispatch

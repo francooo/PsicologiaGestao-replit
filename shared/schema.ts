@@ -952,4 +952,6 @@ export type AgentAction = typeof agentActions.$inferSelect;
 
 // Export all patient record schemas
 export * from "./patient-schema";
+// CRM de leads
+export * from "./crm-schema";
 

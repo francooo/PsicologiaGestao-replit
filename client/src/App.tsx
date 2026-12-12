@@ -18,6 +18,8 @@ import Invoices from "@/pages/invoices";
 import Receipts from "@/pages/receipts";
 import AdminInvoices from "@/pages/admin-invoices";
 import PatientsList from "@/pages/patients";
+import CrmBoardPage from "@/pages/crm";
+import CrmSettingsPage from "@/pages/crm/settings";
 import PatientRecord from "@/pages/patients/record";
 import Meetings from "@/pages/meetings";
 import Perfil from "@/pages/perfil";
@@ -55,6 +57,8 @@ function Router() {
 
       <ProtectedRoute path="/profile" component={Profile} />
       <ProtectedRoute path="/patients" component={PatientsList} />
+      <ProtectedRoute path="/crm/configuracoes" component={CrmSettingsPage} />
+      <ProtectedRoute path="/crm" component={CrmBoardPage} />
       <ProtectedRoute path="/patients/:id/record" component={PatientRecord} />
       <ProtectedRoute path="/reunioes" component={Meetings} />
       <ProtectedRoute path="/perfil" component={Perfil} />

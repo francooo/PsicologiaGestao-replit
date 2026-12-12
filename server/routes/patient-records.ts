@@ -9,6 +9,7 @@ import { db } from '../db';
 import { psychologists, users } from '@shared/schema';
 import { and, eq } from 'drizzle-orm';
 import { requireAi } from '../middleware/auth-guards';
+import { createPatientForCompany, isPatientOwned, PatientCreateError } from '../lib/patients';
 
 const router = Router();
 
@@ -130,15 +131,8 @@ async function checkPatientAccess(req: any, res: any, next: any) {
     }
 }
 
-/**
- * isPatientOwned — retorna true se o usuário (psicólogo) pode acessar o paciente.
- * Critérios de propriedade (OR):
- *   1. patient.psychologistId === psychologist.id  (vínculo explícito novo)
- *   2. patient.createdBy === userId                (criou o paciente — pacientes legados)
- */
-function isPatientOwned(patient: any, psychologistId: number, userId: number): boolean {
-    return patient.psychologistId === psychologistId || patient.createdBy === userId;
-}
+// isPatientOwned (server/lib/patients.ts): o psicólogo acessa o paciente pelo qual é responsável
+// (psychologistId) ou que criou (createdBy, pacientes legados).
 
 /**
  * Applies checkPatientAccess to routes addressed by a child resource
@@ -218,37 +212,18 @@ router.get('/:id', checkPatientAccess, async (req, res) => {
 router.post('/', async (req, res) => {
     try {
         const data = insertPatientSchema.parse(req.body);
-        const userId = (req.user as any).id;
-        const userRole = (req.user as any).role;
-
-        let psychologistId = data.psychologistId ?? null;
-        if (psychologistId && !(await storage.getPsychologist(req.companyId!, psychologistId))) {
-            return res.status(400).json({ message: "Psicólogo não encontrado." });
-        }
-        if (!psychologistId && userRole === 'psychologist') {
-            const psychRecord = await storage.getPsychologistByUserId(req.companyId!, userId);
-            if (psychRecord) psychologistId = psychRecord.id;
-        }
-
-        const patientData = { ...data, createdBy: userId, psychologistId };
-        const patient = await storage.createPatient(req.companyId!, patientData);
-
-        // Audit log
-        await storage.createAuditLog(req.companyId!, {
-            userId: userId,
-            action: "create",
-            resourceType: "patient",
-            resourceId: patient.id,
-            patientId: patient.id,
-            ipAddress: req.ip || null,
-            userAgent: req.get('user-agent') || null,
-            details: { name: patient.fullName }
+        const user = req.user as any;
+        const patient = await createPatientForCompany(req.companyId!, { id: user.id, role: user.role }, data, {
+            ip: req.ip,
+            userAgent: req.get('user-agent'),
         });
-
         res.status(201).json(patient);
     } catch (error) {
         if (error instanceof z.ZodError) {
             return res.status(400).json({ message: error.errors[0].message });
+        }
+        if (error instanceof PatientCreateError) {
+            return res.status(error.status).json({ message: error.message, field: error.field });
         }
         res.status(500).json({ message: "Erro ao criar paciente" });
     }
