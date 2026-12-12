@@ -4,7 +4,7 @@ import { Link } from "wouter";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Archive, ArchiveRestore, ArrowLeft, Columns3, GripVertical, LayoutList, ListChecks, Loader2, Plus, Settings2, Star, Tags, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, Columns3, GripVertical, LayoutList, ListChecks, Loader2, Plus, Settings2, Signpost, Star, Tags, Trash2 } from "lucide-react";
 import {
   CARD_FIELDS,
   CARD_FIELD_LABEL,
@@ -33,8 +33,14 @@ import { useToast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/api-error";
 import { cn } from "@/lib/utils";
 import { crmRefresh, crmSend, useCrmSettings } from "@/components/crm/api";
-import { TagChip, ToneDot, ToneSwatchPicker } from "@/components/crm/bits";
+import { TagChip, ToneMenu, ToneSwatchPicker } from "@/components/crm/bits";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FieldShell } from "@/components/crm/LeadFields";
+
+const tabTrigger = cn(
+  "flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-[14px] font-medium transition-all sm:px-4 sm:text-[15px]",
+  "text-cp-ink hover:bg-cp-hover data-[state=active]:bg-cp-sage-soft data-[state=active]:text-cp-sage-ink data-[state=active]:shadow-none",
+);
 
 const card = "rounded-2xl border border-cp-divider bg-white p-5 shadow-[0_10px_40px_-20px_rgba(36,54,71,0.18)] sm:p-6";
 
@@ -66,7 +72,7 @@ export default function CrmSettingsPage() {
   return (
     <div className="flex h-screen bg-cp-bg">
       <Sidebar />
-      <div className="flex-1 overflow-y-auto">
+      <div className="ml-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden pt-16 md:ml-64 md:pt-0">
         <MobileNav />
         <main className="p-4 sm:px-7 sm:py-6">
           <PageHeader
@@ -90,18 +96,41 @@ export default function CrmSettingsPage() {
               </div>
             )
           ) : (
-            <div className="mt-6 grid gap-6 xl:grid-cols-2">
-              <PipelinesSection settings={settings} pipelineId={pipelineId} onPipeline={setPipelineId} />
-              <div className="space-y-6">
-                {pipelineId && <CardFieldsSection settings={settings} pipelineId={pipelineId} />}
+            <Tabs defaultValue="pipelines" className="mt-6 max-w-5xl">
+              <TabsList className="h-auto w-full justify-start gap-1 overflow-x-auto rounded-2xl border border-cp-divider bg-white p-1.5 shadow-[0_10px_40px_-22px_rgba(36,54,71,0.2)]">
+                <TabsTrigger value="pipelines" className={tabTrigger}>
+                  <Columns3 className="h-4 w-4" /> Funis e raias
+                </TabsTrigger>
+                <TabsTrigger value="card" className={tabTrigger}>
+                  <LayoutList className="h-4 w-4" /> Cartão
+                </TabsTrigger>
+                <TabsTrigger value="tags" className={tabTrigger}>
+                  <Tags className="h-4 w-4" /> Tags
+                </TabsTrigger>
+                <TabsTrigger value="options" className={tabTrigger}>
+                  <Signpost className="h-4 w-4" /> Origens e perdas
+                </TabsTrigger>
+                <TabsTrigger value="fields" className={tabTrigger}>
+                  <ListChecks className="h-4 w-4" /> Campos
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="pipelines" className="mt-5">
+                <PipelinesSection settings={settings} pipelineId={pipelineId} onPipeline={setPipelineId} />
+              </TabsContent>
+              <TabsContent value="card" className="mt-5">
+                {pipelineId && <CardFieldsSection settings={settings} pipelineId={pipelineId} onPipeline={setPipelineId} />}
+              </TabsContent>
+              <TabsContent value="tags" className="mt-5">
                 <TagsSection settings={settings} />
-              </div>
-              <OptionsSection settings={settings} type="source" title="Origens" hint="De onde os leads chegam (Instagram, indicação…)." />
-              <OptionsSection settings={settings} type="lost_reason" title="Motivos de perda" hint="Pedidos ao marcar um lead como perdido." />
-              <div className="xl:col-span-2">
+              </TabsContent>
+              <TabsContent value="options" className="mt-5 grid gap-6 lg:grid-cols-2">
+                <OptionsSection settings={settings} type="source" title="Origens" hint="De onde os leads chegam (Instagram, indicação…)." />
+                <OptionsSection settings={settings} type="lost_reason" title="Motivos de perda" hint="Pedidos ao marcar um lead como perdido." />
+              </TabsContent>
+              <TabsContent value="fields" className="mt-5">
                 <FieldsSection settings={settings} />
-              </div>
-            </div>
+              </TabsContent>
+            </Tabs>
           )}
         </main>
       </div>
@@ -212,12 +241,12 @@ function PipelinesSection({ settings, pipelineId, onPipeline }: { settings: CrmS
   const restoreStage = useCrmAction((id: number) => crmSend("POST", `/stages/${id}/restore`));
 
   return (
-    <section className={cn(card, "xl:row-span-2")}>
+    <section className={card}>
       <SectionTitle icon={Columns3} title="Funis e raias" hint="Cada funil tem suas raias (colunas do quadro). Arraste para mudar a ordem." />
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <Select value={pipelineId ? String(pipelineId) : ""} onValueChange={(v) => onPipeline(Number(v))}>
-          <SelectTrigger className="h-10 w-auto min-w-[220px]" aria-label="Funil">
+          <SelectTrigger className="h-10 w-full sm:w-auto sm:min-w-[240px]" aria-label="Funil">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -231,21 +260,21 @@ function PipelinesSection({ settings, pipelineId, onPipeline }: { settings: CrmS
           </SelectContent>
         </Select>
         <form
-          className="flex flex-1 gap-2"
+          className="flex min-w-0 flex-1 gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             if (newPipeline.trim()) createPipeline.mutate(newPipeline.trim(), { onSuccess: () => setNewPipeline("") });
           }}
         >
           <Input value={newPipeline} onChange={(e) => setNewPipeline(e.target.value)} placeholder="Novo funil (ex.: Grupo terapêutico)" maxLength={80} className="h-10" />
-          <button type="submit" className={cn(cpButton.secondary, "h-10 px-3")} disabled={!newPipeline.trim() || createPipeline.isPending}>
-            <Plus className="h-4 w-4" />
+          <button type="submit" className={cn(cpButton.secondary, "h-10 shrink-0 px-3")} disabled={!newPipeline.trim() || createPipeline.isPending}>
+            <Plus className="h-4 w-4" /> <span className="hidden sm:inline">Criar funil</span>
           </button>
         </form>
       </div>
 
       {pipeline && (
-        <div className="mt-4 space-y-4">
+        <div className="mt-5 space-y-4 border-t border-cp-divider pt-5">
           <div className="flex flex-wrap items-center gap-2">
             <div className="min-w-[200px] flex-1">
               <InlineName label="Nome do funil" value={pipeline.name} onSave={(name) => updatePipeline.mutate({ name })} disabled={!!pipeline.archivedAt} />
@@ -267,6 +296,13 @@ function PipelinesSection({ settings, pipelineId, onPipeline }: { settings: CrmS
 
           {!pipeline.archivedAt && (
             <>
+              <div className="hidden grid-cols-[minmax(0,1fr)_auto_10rem_9rem_2.25rem] gap-2 pl-9 pr-2 text-[12px] font-medium uppercase tracking-wide text-cp-subtle md:grid">
+                <span>Raia</span>
+                <span className="w-[84px]">Cor</span>
+                <span>Tipo</span>
+                <span>Alerta parado</span>
+                <span />
+              </div>
               <SortableRows
                 items={stages}
                 onReorder={(ids) => reorderStages.mutate(ids)}
@@ -298,20 +334,14 @@ function StageRow({ stage, onChange, onArchive }: { stage: CrmStageDto; onChange
   const [stale, setStale] = useState(stage.staleDays ? String(stage.staleDays) : "");
   useEffect(() => setStale(stage.staleDays ? String(stage.staleDays) : ""), [stage.staleDays]);
   return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2">
-        <ToneDot tone={stage.tone} />
-        <div className="flex-1">
-          <InlineName label="Nome da raia" value={stage.name} onSave={(name) => onChange({ name })} />
-        </div>
-        <button type="button" onClick={onArchive} className="rounded-lg p-2 text-cp-muted hover:bg-cp-hover" aria-label={`Arquivar a raia ${stage.name}`} title="Arquivar raia">
-          <Archive className="h-4 w-4" />
-        </button>
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:grid-cols-[minmax(0,1fr)_auto_10rem_9rem_2.25rem]">
+      <div className="col-span-2 md:col-span-1">
+        <InlineName label="Nome da raia" value={stage.name} onSave={(name) => onChange({ name })} />
       </div>
-      <div className="flex flex-wrap items-center gap-3 pl-5">
-        <ToneSwatchPicker value={stage.tone} onChange={(tone: CrmTone) => onChange({ tone })} />
+      <div className="col-span-2 flex flex-wrap items-center gap-2 md:contents">
+        <ToneMenu value={stage.tone} onChange={(tone: CrmTone) => onChange({ tone })} label="Cor da raia" />
         <Select value={stage.kind} onValueChange={(kind) => onChange({ kind: kind as StageKind })}>
-          <SelectTrigger className="h-8 w-auto text-[13px]" aria-label="Tipo da raia">
+          <SelectTrigger className="h-9 w-[10rem] text-[13px]" aria-label="Tipo da raia">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -322,9 +352,8 @@ function StageRow({ stage, onChange, onArchive }: { stage: CrmStageDto; onChange
             ))}
           </SelectContent>
         </Select>
-        {stage.kind === "open" && (
-          <label className="flex items-center gap-1.5 text-[13px] text-cp-muted">
-            Alerta após
+        {stage.kind === "open" ? (
+          <label className="flex items-center gap-1.5 text-[13px] text-cp-muted" title="Avisa no cartão quando o lead fica parado nesta raia">
             <Input
               value={stale}
               onChange={(e) => setStale(e.target.value.replace(/\D/g, "").slice(0, 3))}
@@ -333,12 +362,18 @@ function StageRow({ stage, onChange, onArchive }: { stage: CrmStageDto; onChange
                 if (n !== stage.staleDays) onChange({ staleDays: n });
               }}
               inputMode="numeric"
-              className="h-8 w-14 text-center"
+              placeholder="—"
+              className="h-9 w-14 text-center"
               aria-label="Dias parado para alertar"
             />
-            dias parado
+            dias
           </label>
+        ) : (
+          <span className="hidden text-[13px] text-cp-subtle md:block">—</span>
         )}
+        <button type="button" onClick={onArchive} className="ml-auto rounded-lg p-2 text-cp-muted hover:bg-cp-hover md:ml-0" aria-label={`Arquivar a raia ${stage.name}`} title="Arquivar raia">
+          <Archive className="h-4 w-4" />
+        </button>
       </div>
     </div>
   );
@@ -383,7 +418,7 @@ function ArchiveStageDialog({ stage, stages, onClose }: { stage: CrmStageDto | n
 
 // ---------------- Cartão ----------------
 
-function CardFieldsSection({ settings, pipelineId }: { settings: CrmSettingsDto; pipelineId: number }) {
+function CardFieldsSection({ settings, pipelineId, onPipeline }: { settings: CrmSettingsDto; pipelineId: number; onPipeline: (id: number) => void }) {
   const pipeline = settings.pipelines.find((p) => p.id === pipelineId)!;
   const fields = settings.fields.filter((f) => !f.archivedAt && (f.pipelineId === null || f.pipelineId === pipelineId));
   const save = useCrmAction((cardFields: string[]) => crmSend("PATCH", `/pipelines/${pipelineId}`, { cardFields }));
@@ -397,10 +432,32 @@ function CardFieldsSection({ settings, pipelineId }: { settings: CrmSettingsDto;
   const options: [string, string][] = [...CARD_FIELDS.map((k) => [k, CARD_FIELD_LABEL[k]] as [string, string]), ...fields.map((f) => [`field:${f.id}`, f.label] as [string, string])];
   return (
     <section className={card}>
-      <SectionTitle icon={LayoutList} title="O que o cartão mostra" hint={`No funil "${pipeline.name}", além do nome.`} />
-      <div className="grid gap-2 sm:grid-cols-2">
+      <SectionTitle
+        icon={LayoutList}
+        title="O que o cartão mostra"
+        hint="Escolha as informações que aparecem em cada cartão do quadro, além do nome."
+        action={
+          settings.pipelines.filter((p) => !p.archivedAt).length > 1 ? (
+            <Select value={String(pipelineId)} onValueChange={(v) => onPipeline(Number(v))}>
+              <SelectTrigger className="h-10 w-full sm:w-auto sm:min-w-[220px]" aria-label="Funil">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {settings.pipelines
+                  .filter((p) => !p.archivedAt)
+                  .map((p) => (
+                    <SelectItem key={p.id} value={String(p.id)}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+          ) : undefined
+        }
+      />
+      <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
         {options.map(([key, label]) => (
-          <label key={key} className="flex items-center gap-2 text-[14px] text-cp-ink">
+          <label key={key} className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg px-2 text-[14px] text-cp-ink hover:bg-cp-hover">
             <Checkbox checked={current.has(key)} onCheckedChange={(c) => toggle(key, c === true)} />
             {label}
           </label>
@@ -438,14 +495,14 @@ function TagsSection({ settings }: { settings: CrmSettingsDto }) {
         </div>
         <ToneSwatchPicker value={tone} onChange={setTone} />
       </form>
-      <ul className="mt-4 space-y-2">
+      <ul className="mt-5 grid gap-2 lg:grid-cols-2">
         {active.map((t) => (
-          <li key={t.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-cp-divider p-2">
-            <TagChip tag={t} />
-            <div className="min-w-[140px] flex-1">
+          <li key={t.id} className="flex items-center gap-2 rounded-xl border border-cp-divider p-2">
+            <TagChip tag={t} className="hidden max-w-[140px] sm:inline-flex" />
+            <div className="min-w-0 flex-1">
               <InlineName label="Nome da tag" value={t.name} onSave={(n) => update.mutate({ id: t.id, name: n })} />
             </div>
-            <ToneSwatchPicker value={t.tone} onChange={(tn) => update.mutate({ id: t.id, tone: tn })} />
+            <ToneMenu value={t.tone} onChange={(tn) => update.mutate({ id: t.id, tone: tn })} label="Cor da tag" />
             <button type="button" className="rounded-lg p-2 text-cp-muted hover:bg-cp-hover" aria-label={`Arquivar a tag ${t.name}`} onClick={() => archive.mutate({ id: t.id, action: "archive" })}>
               <Archive className="h-4 w-4" />
             </button>

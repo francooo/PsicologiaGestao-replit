@@ -129,7 +129,7 @@ export default function CrmBoardPage() {
   return (
     <div className="flex h-screen bg-cp-bg">
       <Sidebar />
-      <div className="flex-1 overflow-y-auto">
+      <div className="ml-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden pt-16 md:ml-64 md:pt-0">
         <MobileNav />
         <main className="p-4 sm:px-7 sm:py-6">
           <PageHeader
@@ -154,7 +154,7 @@ export default function CrmBoardPage() {
           <div className="mt-6 flex flex-wrap items-center gap-3">
             {isAdmin && (members.data?.length ?? 0) > 1 && (
               <Select value={owner === null ? "me" : String(owner)} onValueChange={(v) => setOwner(v === "me" ? null : Number(v))}>
-                <SelectTrigger className="h-10 w-auto min-w-[200px] bg-white" aria-label="CRM de">
+                <SelectTrigger className="h-10 w-full bg-white sm:w-auto sm:min-w-[200px]" aria-label="CRM de">
                   <Users className="mr-2 h-4 w-4 text-cp-muted" />
                   <SelectValue />
                 </SelectTrigger>
@@ -172,7 +172,7 @@ export default function CrmBoardPage() {
             )}
             {activePipelines.length > 0 && (
               <Select value={pipelineId ? String(pipelineId) : ""} onValueChange={(v) => setPipelineId(Number(v))}>
-                <SelectTrigger className="h-10 w-auto min-w-[220px] bg-white" aria-label="Funil">
+                <SelectTrigger className="h-10 w-full bg-white sm:w-auto sm:min-w-[220px]" aria-label="Funil">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -184,7 +184,7 @@ export default function CrmBoardPage() {
                 </SelectContent>
               </Select>
             )}
-            <IconField icon={Search} className="w-full max-w-xs">
+            <IconField icon={Search} className="w-full sm:w-auto sm:min-w-[240px] sm:max-w-xs sm:flex-1">
               <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar nome, telefone, e-mail…" className="h-10 bg-white pl-9" />
             </IconField>
             <Popover>
@@ -234,7 +234,7 @@ export default function CrmBoardPage() {
                 )}
               </PopoverContent>
             </Popover>
-            <div className="ml-auto inline-flex rounded-xl border border-cp-border bg-white p-1" role="radiogroup" aria-label="Visualização">
+            <div className="inline-flex rounded-xl border border-cp-border bg-white p-1 sm:ml-auto" role="radiogroup" aria-label="Visualização">
               {(
                 [
                   ["board", "Quadro", Columns3],

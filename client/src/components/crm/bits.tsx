@@ -1,4 +1,5 @@
-import { Check, X } from "lucide-react";
+import { Check, ChevronDown, X } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CRM_TONES, type CrmTagDto, type CrmTone } from "@shared/crm";
 import { toneClasses } from "@/components/cp/status";
 import { cn } from "@/lib/utils";
@@ -44,6 +45,30 @@ export function ToneSwatchPicker({ value, onChange, disabled }: { value: CrmTone
         </button>
       ))}
     </div>
+  );
+}
+
+/** Compact colour choice for list rows: a small button that opens the palette. */
+export function ToneMenu({ value, onChange, disabled, label = "Cor" }: { value: CrmTone; onChange: (t: CrmTone) => void; disabled?: boolean; label?: string }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label={`${label}: ${TONE_LABEL[value]}`}
+          title={`${label}: ${TONE_LABEL[value]}`}
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-cp-border bg-white px-2.5 text-[13px] text-cp-ink hover:bg-cp-hover disabled:opacity-50"
+        >
+          <ToneDot tone={value} className="h-3 w-3" />
+          <span className="hidden sm:inline">{TONE_LABEL[value]}</span>
+          <ChevronDown className="h-3.5 w-3.5 text-cp-muted" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-auto p-3" align="start">
+        <ToneSwatchPicker value={value} onChange={onChange} />
+      </PopoverContent>
+    </Popover>
   );
 }
 

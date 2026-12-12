@@ -135,7 +135,7 @@ export function Board({
       onDragEnd={readOnly ? undefined : onDragEnd}
       onDragCancel={() => setDrag(null)}
     >
-      <div className="flex gap-4 overflow-x-auto pb-4" aria-label={`Quadro do funil ${pipeline.name}`}>
+      <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-4 sm:mx-0 sm:snap-none sm:gap-4 sm:px-0" aria-label={`Quadro do funil ${pipeline.name}`}>
         {stages.map((stage) => {
           const ids = cols[stage.id] ?? [];
           const items = ids.map((id) => byId.get(id)).filter(Boolean) as CrmLeadDto[];
@@ -168,7 +168,7 @@ function Column({ stage, count, total, children }: { stage: CrmStageDto; count: 
     <section
       ref={setNodeRef}
       aria-label={`Raia ${stage.name}, ${count} ${count === 1 ? "lead" : "leads"}`}
-      className={cn("flex w-[288px] shrink-0 flex-col rounded-2xl border border-cp-divider bg-cp-surface/70 p-2", isOver && "ring-2 ring-cp-action/40")}
+      className={cn("flex w-[min(288px,85vw)] shrink-0 snap-start flex-col rounded-2xl border border-cp-divider bg-cp-surface/70 p-2", isOver && "ring-2 ring-cp-action/40")}
     >
       <header className={cn("mb-2 rounded-xl px-3 py-2", toneClasses[stage.tone].row)}>
         <div className="flex items-center gap-2">
