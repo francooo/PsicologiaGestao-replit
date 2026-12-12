@@ -1,0 +1,46 @@
+# Publica uma atualização automática (OTA) do app ConsultaPsi no canal production.
+# Chega a quem já tem o APK da mesma versão (runtimeVersion = versão do app.json).
+# Rodar em: Actions → "App Android (atualização OTA)" → Run workflow.
+# Requer o secret EXPO_TOKEN. Não usa a cota de builds do Expo.
+name: App Android (atualização OTA)
+
+on:
+  workflow_dispatch:
+    inputs:
+      message:
+        description: Descrição da atualização
+        required: true
+        default: Atualização do app
+
+concurrency:
+  group: app-ota
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Publicar OTA (canal production)
+        env:
+          MESSAGE: ${{ inputs.message }}
+        run: eas update --channel production --platform android --environment production --message "$MESSAGE" --non-interactive
