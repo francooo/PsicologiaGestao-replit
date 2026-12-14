@@ -45,6 +45,7 @@ import DocumentsTab from "@/components/patient-record/DocumentsTab";
 import AssessmentsTab from "@/components/patient-record/AssessmentsTab";
 import CuidadosTab from "@/components/patient-record/CuidadosTab";
 import { NewEvolutionDialog } from "@/components/patient-record/NewEvolutionDialog";
+import { ConsentCard } from "@/components/patient-record/ConsentCard";
 
 const TAB_KEY = "prontuario_active_tab";
 
@@ -300,6 +301,7 @@ export default function PatientRecord() {
 
                         <div className="animate-in fade-in-0 duration-200">
                             <TabsContent value="details" className="mt-0">
+                                <ConsentCard patientId={id} />
                                 <PersonalDataTab
                                     patient={patient}
                                     onEdit={() => setEditOpen(true)}

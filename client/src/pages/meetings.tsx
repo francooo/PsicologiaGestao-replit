@@ -48,6 +48,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import {
+  AudioLines,
   Video,
   Plus,
   ExternalLink,
@@ -78,6 +79,13 @@ import { format, isToday, startOfWeek, endOfWeek, startOfDay, endOfDay } from "d
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import type { Patient } from "@shared/schema";
+import {
+  TranscriptDialog,
+  TranscriptionControl,
+  TranscriptionStartDialog,
+  useSessionTranscription,
+  type TranscriptMeta,
+} from "@/components/meetings/TranscriptionPanel";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -136,10 +144,12 @@ function ActiveSessionBanner({
   meeting,
   onEnterMeet,
   onEndSession,
+  extra,
 }: {
   meeting: Meeting;
   onEnterMeet: () => void;
   onEndSession: () => void;
+  extra?: React.ReactNode;
 }) {
   const [elapsed, setElapsed] = useState(0);
 
@@ -161,6 +171,7 @@ function ActiveSessionBanner({
         <span className="text-white/80 text-sm font-mono">⏱ {formatCronômetro(elapsed)}</span>
       </div>
       <div className="flex items-center gap-2">
+        {extra}
         {meeting.meetLink && (
           <Button
             size="sm"
@@ -196,7 +207,11 @@ function MeetingCard({
   onViewNotes,
   onCancel,
   onEnterMeet,
+  transcript,
+  onViewTranscript,
 }: {
+  transcript?: TranscriptMeta;
+  onViewTranscript?: (id: number) => void;
   meeting: Meeting;
   onStart: (m: Meeting) => void;
   onEnd: (m: Meeting) => void;
@@ -350,6 +365,17 @@ function MeetingCard({
               <FileText className="h-3 w-3 mr-1" />
               {meeting.notes ? "Ver Anotações" : "Anotações"}
             </Button>
+            {transcript && transcript.status !== "deleted" && onViewTranscript && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 rounded-lg border-cp-border text-xs text-cp-ink"
+                onClick={() => onViewTranscript(transcript.id)}
+              >
+                <AudioLines className="h-3 w-3 mr-1" />
+                Transcrição
+              </Button>
+            )}
             {meeting.meetLink && meeting.patientEmail && (
               <Button
                 size="sm"
@@ -435,6 +461,23 @@ export default function Meetings() {
 
   // ── Active meeting (from list) ──
   const activeMeeting = meetingsList.find((m) => m.status === "active") ?? null;
+
+  // IA no atendimento (fase 3): transcription of the active session
+  const transcription = useSessionTranscription(activeMeeting?.id ?? null);
+  const [transcribeOpen, setTranscribeOpen] = useState(false);
+  const [viewTranscriptId, setViewTranscriptId] = useState<number | null>(null);
+  const { data: myTranscripts = [] } = useQuery<TranscriptMeta[]>({
+    queryKey: ["/api/transcripts/mine"],
+    enabled: transcription.aiOn,
+    retry: false,
+  });
+  const transcriptByMeeting = new Map(myTranscripts.filter((t) => t.meetingId).map((t) => [t.meetingId!, t]));
+  useEffect(() => {
+    if (transcription.error) toast({ variant: "destructive", title: "Transcrição", description: transcription.error });
+  }, [transcription.error]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (transcription.warning) toast({ title: "Transcrição", description: transcription.warning });
+  }, [transcription.warning]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Filter meetings ──
   const today = new Date();
@@ -525,8 +568,10 @@ export default function Meetings() {
   });
 
   const endMutation = useMutation({
-    mutationFn: ({ id, notes }: { id: number; notes: string }) =>
-      meetingFetch("POST", `/api/meetings/${id}/end`, { notes }),
+    mutationFn: async ({ id, notes }: { id: number; notes: string }) => {
+      if (id === activeMeeting?.id) await transcription.stop(); // send what is left, close the transcript
+      return meetingFetch("POST", `/api/meetings/${id}/end`, { notes });
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/meetings"] });
       toast({ title: "Sessão encerrada", description: "Anotações salvas." });
@@ -645,8 +690,11 @@ export default function Meetings() {
           meeting={activeMeeting}
           onEnterMeet={() => window.open(activeMeeting.meetLink!, "_blank")}
           onEndSession={() => setEndingMeeting(activeMeeting)}
+          extra={<TranscriptionControl t={transcription} onOpen={() => setTranscribeOpen(true)} />}
         />
       )}
+      <TranscriptionStartDialog t={transcription} open={transcribeOpen} onClose={() => setTranscribeOpen(false)} />
+      <TranscriptDialog transcriptId={viewTranscriptId} onClose={() => setViewTranscriptId(null)} />
 
       <div
         className={cn(
@@ -741,6 +789,8 @@ export default function Meetings() {
                   onEnd={(m) => { setEndingMeeting(m); setEndNotes(m.notes || ""); }}
                   onSendLink={(m) => sendLinkMutation.mutate(m.id)}
                   onViewNotes={(m) => { setViewNotesMeeting(m); setNotesText(m.notes || ""); setEditingNotes(false); }}
+                  transcript={transcriptByMeeting.get(meeting.id)}
+                  onViewTranscript={setViewTranscriptId}
                   onCancel={(m) => setCancelMeetingId(m.id)}
                   onEnterMeet={(m) => window.open(m.meetLink!, "_blank")}
                 />

@@ -508,3 +508,68 @@ export const patientTransfers = pgTable("patient_transfers", {
 
 export type PatientTransfer = typeof patientTransfers.$inferSelect;
 
+
+// ========== IA NO ATENDIMENTO: CONSENTIMENTO E TRANSCRIÇÃO ==========
+// psychologistId here is psychologists.id (as in clinical_sessions). Clinical text is stored
+// encrypted (server/lib/clinical-crypto.ts, "v1:…"); these tables never hold plain text.
+
+export const sessionConsents = pgTable("session_consents", {
+    id: serial("id").primaryKey(),
+    companyId: integer("company_id").notNull().references(() => companies.id),
+    patientId: integer("patient_id").notNull().references(() => patients.id),
+    psychologistId: integer("psychologist_id").notNull().references(() => psychologists.id),
+    termVersion: text("term_version").notNull(),
+    termText: text("term_text").notNull(), // the exact text the signer saw
+    termHash: text("term_hash").notNull(), // SHA-256 of termText
+    status: text("status").notNull().default("pending"), // pending | accepted | declined | revoked | expired
+    tokenHash: text("token_hash").notNull().unique(), // SHA-256 of the link token; the token itself is never stored
+    expiresAt: timestamp("expires_at").notNull(), // answer deadline (pending only)
+    sentBy: integer("sent_by").notNull().references(() => users.id),
+    sentAt: timestamp("sent_at").notNull().defaultNow(),
+    respondedAt: timestamp("responded_at"),
+    signerName: text("signer_name"),
+    signerCpf: text("signer_cpf"),
+    signerRole: text("signer_role"), // patient | guardian
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+    revokedAt: timestamp("revoked_at"),
+    revokedBy: text("revoked_by"), // patient | psychologist
+    revokeReason: text("revoke_reason"),
+    revokeChoice: text("revoke_choice"), // kept | deleted (decided by the psychologist)
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export type SessionConsent = typeof sessionConsents.$inferSelect;
+
+export const sessionTranscripts = pgTable("session_transcripts", {
+    id: serial("id").primaryKey(),
+    companyId: integer("company_id").notNull().references(() => companies.id),
+    patientId: integer("patient_id").notNull().references(() => patients.id),
+    psychologistId: integer("psychologist_id").notNull().references(() => psychologists.id),
+    meetingId: integer("meeting_id"),
+    clinicalSessionId: integer("clinical_session_id"),
+    consentId: integer("consent_id").notNull().references(() => sessionConsents.id),
+    status: text("status").notNull().default("recording"), // recording | processing | ready | failed | deleted
+    verbalConfirmedAt: timestamp("verbal_confirmed_at").notNull(),
+    startedAt: timestamp("started_at").notNull().defaultNow(),
+    endedAt: timestamp("ended_at"),
+    durationSec: integer("duration_sec"),
+    summaryEnc: text("summary_enc"),
+    summaryModel: text("summary_model"),
+    summaryAt: timestamp("summary_at"),
+    deletedAt: timestamp("deleted_at"),
+    deletedReason: text("deleted_reason"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export type SessionTranscript = typeof sessionTranscripts.$inferSelect;
+
+export const sessionTranscriptParts = pgTable("session_transcript_parts", {
+    id: serial("id").primaryKey(),
+    transcriptId: integer("transcript_id").notNull().references(() => sessionTranscripts.id),
+    seq: integer("seq").notNull(),
+    speaker: text("speaker").notNull(), // psychologist | patient
+    startSec: integer("start_sec").notNull(),
+    textEnc: text("text_enc").notNull(), // encrypted JSON [{s: seconds from start, t: text}]
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [unique("session_transcript_parts_seq").on(t.transcriptId, t.seq, t.speaker)]);

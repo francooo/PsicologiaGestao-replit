@@ -57,7 +57,7 @@ function uploadSingle(fieldName: string) {
 }
 
 // Middleware to check authentication
-const checkAuth = (req: any, res: any, next: any) => {
+export const checkAuth = (req: any, res: any, next: any) => {
     if (!req.isAuthenticated()) {
         return res.status(401).json({ message: "Não autenticado" });
     }
@@ -76,7 +76,7 @@ router.use(checkAuth);
  *   psychologist    → liberado somente se patient.psychologist_id === seu psychologists.id
  *   outros perfis   → 403 em qualquer caso
  */
-async function checkPatientAccess(req: any, res: any, next: any) {
+export async function checkPatientAccess(req: any, res: any, next: any) {
     try {
         const user = req.user as any;
         const patientId = parseInt(req.params.id);
@@ -158,7 +158,7 @@ function checkAccessVia(paramName: string, load: (id: number) => Promise<{ patie
  * After checkPatientAccess: the AI features over clinical content are only for the patient's own
  * psychologist (an admin who also attends passes for her own patients). Sets req.ownPsychologist.
  */
-async function requireClinicalOwner(req: any, res: any, next: any) {
+export async function requireClinicalOwner(req: any, res: any, next: any) {
     try {
         const user = req.user as any;
         const psychologist = await storage.getPsychologistByUserId(req.companyId!, user.id);

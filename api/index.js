@@ -124,8 +124,11 @@ __export(schema_exports, {
   roomBookingsRelations: () => roomBookingsRelations,
   rooms: () => rooms,
   roomsRelations: () => roomsRelations,
+  sessionConsents: () => sessionConsents,
   sessionHistory: () => sessionHistory,
   sessionHistoryRelations: () => sessionHistoryRelations,
+  sessionTranscriptParts: () => sessionTranscriptParts,
+  sessionTranscripts: () => sessionTranscripts,
   specializationAreas: () => specializationAreas,
   subscriptionEvents: () => subscriptionEvents,
   subscriptionPayments: () => subscriptionPayments,
@@ -583,6 +586,71 @@ var patientTransfers = pgTable("patient_transfers", {
   reason: text("reason"),
   createdAt: timestamp("created_at").notNull().defaultNow()
 });
+var sessionConsents = pgTable("session_consents", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  patientId: integer("patient_id").notNull().references(() => patients.id),
+  psychologistId: integer("psychologist_id").notNull().references(() => psychologists.id),
+  termVersion: text("term_version").notNull(),
+  termText: text("term_text").notNull(),
+  // the exact text the signer saw
+  termHash: text("term_hash").notNull(),
+  // SHA-256 of termText
+  status: text("status").notNull().default("pending"),
+  // pending | accepted | declined | revoked | expired
+  tokenHash: text("token_hash").notNull().unique(),
+  // SHA-256 of the link token; the token itself is never stored
+  expiresAt: timestamp("expires_at").notNull(),
+  // answer deadline (pending only)
+  sentBy: integer("sent_by").notNull().references(() => users.id),
+  sentAt: timestamp("sent_at").notNull().defaultNow(),
+  respondedAt: timestamp("responded_at"),
+  signerName: text("signer_name"),
+  signerCpf: text("signer_cpf"),
+  signerRole: text("signer_role"),
+  // patient | guardian
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+  revokedAt: timestamp("revoked_at"),
+  revokedBy: text("revoked_by"),
+  // patient | psychologist
+  revokeReason: text("revoke_reason"),
+  revokeChoice: text("revoke_choice"),
+  // kept | deleted (decided by the psychologist)
+  createdAt: timestamp("created_at").notNull().defaultNow()
+});
+var sessionTranscripts = pgTable("session_transcripts", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  patientId: integer("patient_id").notNull().references(() => patients.id),
+  psychologistId: integer("psychologist_id").notNull().references(() => psychologists.id),
+  meetingId: integer("meeting_id"),
+  clinicalSessionId: integer("clinical_session_id"),
+  consentId: integer("consent_id").notNull().references(() => sessionConsents.id),
+  status: text("status").notNull().default("recording"),
+  // recording | processing | ready | failed | deleted
+  verbalConfirmedAt: timestamp("verbal_confirmed_at").notNull(),
+  startedAt: timestamp("started_at").notNull().defaultNow(),
+  endedAt: timestamp("ended_at"),
+  durationSec: integer("duration_sec"),
+  summaryEnc: text("summary_enc"),
+  summaryModel: text("summary_model"),
+  summaryAt: timestamp("summary_at"),
+  deletedAt: timestamp("deleted_at"),
+  deletedReason: text("deleted_reason"),
+  createdAt: timestamp("created_at").notNull().defaultNow()
+});
+var sessionTranscriptParts = pgTable("session_transcript_parts", {
+  id: serial("id").primaryKey(),
+  transcriptId: integer("transcript_id").notNull().references(() => sessionTranscripts.id),
+  seq: integer("seq").notNull(),
+  speaker: text("speaker").notNull(),
+  // psychologist | patient
+  startSec: integer("start_sec").notNull(),
+  textEnc: text("text_enc").notNull(),
+  // encrypted JSON [{s: seconds from start, t: text}]
+  createdAt: timestamp("created_at").notNull().defaultNow()
+}, (t) => [unique("session_transcript_parts_seq").on(t.transcriptId, t.seq, t.speaker)]);
 
 // shared/crm-schema.ts
 import { pgTable as pgTable2, text as text2, serial as serial2, integer as integer2, boolean as boolean2, decimal as decimal2, timestamp as timestamp2, jsonb as jsonb2, doublePrecision, primaryKey as primaryKey2, index } from "drizzle-orm/pg-core";
@@ -3196,7 +3264,7 @@ function setupAuth(app) {
 // server/routes.ts
 import { ZodError } from "zod";
 import { fromZodError } from "zod-validation-error";
-import multer5 from "multer";
+import multer6 from "multer";
 import path2 from "path";
 import crypto2 from "crypto";
 
@@ -7344,13 +7412,13 @@ var readOperations = [
       ]);
       const roomName = new Map(rooms2.map((r) => [r.id, r.name]));
       const list = all.filter((b) => (only === void 0 || b.psychologistId === only) && (!a.sala_id || b.roomId === Number(a.sala_id))).sort((x, y) => `${x.date}${x.startTime}`.localeCompare(`${y.date}${y.startTime}`));
-      const group = (key) => {
+      const group = (key2) => {
         const acc = /* @__PURE__ */ new Map();
         for (const b of list) {
-          const g = acc.get(key(b)) ?? { reservas: 0, horas: 0 };
+          const g = acc.get(key2(b)) ?? { reservas: 0, horas: 0 };
           g.reservas += 1;
           g.horas += hours(b.startTime, b.endTime);
-          acc.set(key(b), g);
+          acc.set(key2(b), g);
         }
         return Array.from(acc, ([nome, v]) => ({ nome, ...v })).sort((x, y) => y.reservas - x.reservas);
       };
@@ -7809,7 +7877,7 @@ async function sendWhatsApp(p) {
 function isValidTwilioSignature(url, params, signature) {
   const token = process.env.TWILIO_AUTH_TOKEN;
   if (!token || !signature) return false;
-  const data = Object.keys(params).sort().reduce((acc, key) => acc + key + params[key], url);
+  const data = Object.keys(params).sort().reduce((acc, key2) => acc + key2 + params[key2], url);
   const expected = createHmac2("sha1", token).update(data).digest("base64");
   const a = Buffer.from(expected);
   const b = Buffer.from(signature);
@@ -7993,27 +8061,27 @@ var brDate = (iso2) => iso2.split("-").reverse().join("/");
 var isCanceled = (s) => s === "canceled" || s === "cancelled";
 async function checkScheduleChange(req, appt, input, mode) {
   const companyId = req.companyId;
-  const fail = (status, message, field) => ({ ok: false, status, body: { message, field } });
+  const fail2 = (status, message, field) => ({ ok: false, status, body: { message, field } });
   if (mode === "edit" && isCanceled(appt.status)) {
-    return fail(400, "Esta sess\xE3o est\xE1 cancelada. Use Remarcar para traz\xEA-la de volta em outra data.");
+    return fail2(400, "Esta sess\xE3o est\xE1 cancelada. Use Remarcar para traz\xEA-la de volta em outra data.");
   }
   if (mode === "reschedule" && appt.status === "completed") {
-    return fail(400, "Esta sess\xE3o j\xE1 foi conclu\xEDda e n\xE3o pode ser remarcada. Use Editar para corrigir os dados.");
+    return fail2(400, "Esta sess\xE3o j\xE1 foi conclu\xEDda e n\xE3o pode ser remarcada. Use Editar para corrigir os dados.");
   }
   const problem = await appointmentProblem(companyId, { ...input, patientName: appt.patientName, psychologistId: appt.psychologistId });
   if (problem) return { ok: false, status: 400, body: problem };
   const startTime = normalizeTime(input.startTime);
   const endTime = normalizeTime(input.endTime);
-  if (!startTime || !endTime) return fail(400, "Hor\xE1rio inv\xE1lido.", "startTime");
+  if (!startTime || !endTime) return fail2(400, "Hor\xE1rio inv\xE1lido.", "startTime");
   const data = { date: input.date, startTime, endTime, roomId: input.roomId };
   const unchanged = data.date === appt.date && data.startTime === appt.startTime && data.endTime === appt.endTime && data.roomId === appt.roomId;
-  if (unchanged) return fail(400, "Escolha uma data, hor\xE1rio ou sala diferente da atual.", "date");
-  if (mode === "reschedule" && data.date < todaySaoPaulo()) return fail(400, "Essa data j\xE1 passou.", "date");
+  if (unchanged) return fail2(400, "Escolha uma data, hor\xE1rio ou sala diferente da atual.", "date");
+  if (mode === "reschedule" && data.date < todaySaoPaulo()) return fail2(400, "Essa data j\xE1 passou.", "date");
   if (appt.packageId) {
     const [first] = await db.select({ date: appointments.date }).from(appointments).where(and15(eq22(appointments.companyId, companyId), eq22(appointments.packageId, appt.packageId))).orderBy(asc3(appointments.date)).limit(1);
     const last = packageLastDate((first?.date ?? appt.date).slice(0, 7));
     if (data.date > last) {
-      return fail(
+      return fail2(
         400,
         `Sess\xF5es do pacote podem ir at\xE9 ${MAX_PACKAGE_MONTHS_AHEAD} meses depois do m\xEAs do pacote (at\xE9 ${brDate(last)}).`,
         "date"
@@ -9988,13 +10056,13 @@ function operationsFor(ctx) {
   const has = (f) => !f || ctx.features.includes("*") || ctx.features.includes(f);
   return catalog.filter((op) => (!op.roles || op.roles.includes(ctx.role)) && has(op.feature));
 }
-function findOperation(ctx, key) {
-  const op = byKey.get(String(key ?? ""));
-  if (!op) throw new OperationError(`Opera\xE7\xE3o desconhecida: ${key}. Use uma da lista.`);
+function findOperation(ctx, key2) {
+  const op = byKey.get(String(key2 ?? ""));
+  if (!op) throw new OperationError(`Opera\xE7\xE3o desconhecida: ${key2}. Use uma da lista.`);
   if (!operationsFor(ctx).includes(op)) throw new OperationError("Esta opera\xE7\xE3o n\xE3o est\xE1 dispon\xEDvel para voc\xEA ou para o plano da cl\xEDnica.");
   return op;
 }
-var operationByKey = (key) => byKey.get(key);
+var operationByKey = (key2) => byKey.get(key2);
 function operationIndex(ctx) {
   const ops = operationsFor(ctx);
   const line = (op) => `- ${op.key}: ${op.hint}`;
@@ -10641,8 +10709,8 @@ async function ownPsychologistId(req) {
   const profile = await storage.getPsychologistByUserId(req.companyId, user.id);
   return profile?.id ?? -1;
 }
-async function templateBody(companyId, key) {
-  const [row] = await db.select({ body: messageTemplates.body }).from(messageTemplates).where(and18(eq25(messageTemplates.companyId, companyId), eq25(messageTemplates.key, key)));
+async function templateBody(companyId, key2) {
+  const [row] = await db.select({ body: messageTemplates.body }).from(messageTemplates).where(and18(eq25(messageTemplates.companyId, companyId), eq25(messageTemplates.key, key2)));
   return row?.body ?? null;
 }
 var appointmentColumns = {
@@ -10801,27 +10869,27 @@ router12.put("/auto-settings", requireAdmin, async (req, res) => {
 });
 var isKey = (k) => MESSAGE_KEYS.includes(k);
 router12.get("/templates/:key", async (req, res) => {
-  const key = req.params.key;
-  if (!isKey(key)) return res.status(404).json({ message: "Modelo n\xE3o encontrado." });
-  const body = await templateBody(req.companyId, key);
-  res.json({ key, body: body ?? DEFAULT_MESSAGES[key], isDefault: body === null, defaultBody: DEFAULT_MESSAGES[key] });
+  const key2 = req.params.key;
+  if (!isKey(key2)) return res.status(404).json({ message: "Modelo n\xE3o encontrado." });
+  const body = await templateBody(req.companyId, key2);
+  res.json({ key: key2, body: body ?? DEFAULT_MESSAGES[key2], isDefault: body === null, defaultBody: DEFAULT_MESSAGES[key2] });
 });
 var templateSchema = z13.object({ body: z13.string().max(MESSAGE_MAX_LENGTH, `Use no m\xE1ximo ${MESSAGE_MAX_LENGTH} caracteres.`) });
 router12.put("/templates/:key", requireAdmin, async (req, res) => {
-  const key = req.params.key;
-  if (!isKey(key)) return res.status(404).json({ message: "Modelo n\xE3o encontrado." });
+  const key2 = req.params.key;
+  if (!isKey(key2)) return res.status(404).json({ message: "Modelo n\xE3o encontrado." });
   const parsed = templateSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0].message });
   const companyId = req.companyId;
   const body = parsed.data.body.replace(/\r\n/g, "\n").trim();
   try {
-    if (!body || body === DEFAULT_MESSAGES[key]) {
-      await db.delete(messageTemplates).where(and18(eq25(messageTemplates.companyId, companyId), eq25(messageTemplates.key, key)));
-      return res.json({ key, body: DEFAULT_MESSAGES[key], isDefault: true, defaultBody: DEFAULT_MESSAGES[key] });
+    if (!body || body === DEFAULT_MESSAGES[key2]) {
+      await db.delete(messageTemplates).where(and18(eq25(messageTemplates.companyId, companyId), eq25(messageTemplates.key, key2)));
+      return res.json({ key: key2, body: DEFAULT_MESSAGES[key2], isDefault: true, defaultBody: DEFAULT_MESSAGES[key2] });
     }
     const updatedBy = req.user.id;
-    await db.insert(messageTemplates).values({ companyId, key, body, updatedBy }).onConflictDoUpdate({ target: [messageTemplates.companyId, messageTemplates.key], set: { body, updatedBy, updatedAt: /* @__PURE__ */ new Date() } });
-    res.json({ key, body, isDefault: false, defaultBody: DEFAULT_MESSAGES[key] });
+    await db.insert(messageTemplates).values({ companyId, key: key2, body, updatedBy }).onConflictDoUpdate({ target: [messageTemplates.companyId, messageTemplates.key], set: { body, updatedBy, updatedAt: /* @__PURE__ */ new Date() } });
+    res.json({ key: key2, body, isDefault: false, defaultBody: DEFAULT_MESSAGES[key2] });
   } catch (error) {
     console.error("whatsapp template error:", error);
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel salvar o modelo." });
@@ -11556,22 +11624,22 @@ async function cleanCustomValues(scope, pipelineId, values, previous = {}) {
   const out = { ...previous };
   const input = values ?? {};
   for (const f of applicable) {
-    const key = String(f.id);
-    if (!(key in input)) continue;
-    const raw = input[key];
+    const key2 = String(f.id);
+    if (!(key2 in input)) continue;
+    const raw = input[key2];
     const empty = raw === null || raw === void 0 || raw === "" || Array.isArray(raw) && raw.length === 0;
     if (empty) {
-      delete out[key];
+      delete out[key2];
       continue;
     }
     const opts = Array.isArray(f.options) ? f.options : [];
-    const bad = () => new CrmError(`Valor inv\xE1lido em "${f.label}".`, 400, `custom.${key}`);
+    const bad = () => new CrmError(`Valor inv\xE1lido em "${f.label}".`, 400, `custom.${key2}`);
     switch (f.type) {
       case "text":
       case "textarea": {
         const s = String(raw).trim();
-        if (s.length > LIMITS.text) throw new CrmError(`"${f.label}" passou de ${LIMITS.text} caracteres.`, 400, `custom.${key}`);
-        out[key] = s;
+        if (s.length > LIMITS.text) throw new CrmError(`"${f.label}" passou de ${LIMITS.text} caracteres.`, 400, `custom.${key2}`);
+        out[key2] = s;
         break;
       }
       case "number":
@@ -11579,28 +11647,28 @@ async function cleanCustomValues(scope, pipelineId, values, previous = {}) {
         const txt = String(raw).trim();
         const n = typeof raw === "number" ? raw : Number(txt.includes(",") ? txt.replace(/\./g, "").replace(",", ".") : txt);
         if (!Number.isFinite(n)) throw bad();
-        out[key] = f.type === "money" ? Math.round(n * 100) / 100 : n;
+        out[key2] = f.type === "money" ? Math.round(n * 100) / 100 : n;
         break;
       }
       case "date": {
         const s = String(raw);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) throw bad();
-        out[key] = s;
+        out[key2] = s;
         break;
       }
       case "select": {
         const s = String(raw);
         if (!opts.includes(s)) throw bad();
-        out[key] = s;
+        out[key2] = s;
         break;
       }
       case "multiselect": {
         if (!Array.isArray(raw) || raw.some((v) => !opts.includes(String(v)))) throw bad();
-        out[key] = raw.map(String);
+        out[key2] = raw.map(String);
         break;
       }
       case "boolean":
-        out[key] = raw === true || raw === "true";
+        out[key2] = raw === true || raw === "true";
         break;
       default:
         throw bad();
@@ -12249,10 +12317,10 @@ router17.patch(
     if (body.sourceId && !await ownOption(scope, body.sourceId, "source")) throw new CrmError("Origem inv\xE1lida.", 400, "sourceId");
     const set = { updatedAt: /* @__PURE__ */ new Date() };
     const changed = [];
-    const take = (key, value, before) => {
+    const take = (key2, value, before) => {
       if (value === void 0) return;
-      if ((value ?? null) !== (before ?? null)) changed.push(EDIT_LABEL[key] ?? String(key));
-      set[key] = value;
+      if ((value ?? null) !== (before ?? null)) changed.push(EDIT_LABEL[key2] ?? String(key2));
+      set[key2] = value;
     };
     take("name", body.name, lead.name);
     take("phone", body.phone, lead.phone);
@@ -13937,18 +14005,678 @@ router25.post("/respond/:token", async (req, res) => {
 });
 var care_public_default = router25;
 
-// server/routes/commissions.ts
+// server/routes/consents.ts
 import { Router as Router26 } from "express";
-import { eq as eq41, and as and29, gte as gte9, lte as lte8 } from "drizzle-orm";
+import { and as and30, desc as desc12, eq as eq42 } from "drizzle-orm";
 import { z as z23 } from "zod";
+
+// shared/consent-term.ts
+var CONSENT_TERM_VERSION = "v1";
+function consentTermSections(v) {
+  const who = v.isMinor ? `o(a) paciente ${v.patientName}, por quem sou respons\xE1vel legal,` : "eu";
+  return [
+    {
+      title: "O que \xE9",
+      body: `Com este termo, ${who} autorizo que as sess\xF5es online com ${v.psychologistName} (${v.professionalTitle}, ${v.clinicName}) sejam transcritas, isto \xE9, convertidas em texto, para apoiar o registro e o acompanhamento do atendimento. A autoriza\xE7\xE3o \xE9 opcional: recusar ou revogar n\xE3o muda em nada o atendimento.`
+    },
+    {
+      title: "Como funciona",
+      body: "No in\xEDcio de cada sess\xE3o, a profissional confirma com voc\xEA, verbalmente, se a transcri\xE7\xE3o pode ser feita naquele dia. Durante a sess\xE3o, a tela dela mostra que a transcri\xE7\xE3o est\xE1 ativa e ela pode pausar ou encerrar a qualquer momento, inclusive a seu pedido. O \xE1udio \xE9 usado apenas para gerar o texto e \xE9 descartado logo em seguida: nenhuma grava\xE7\xE3o de \xE1udio ou v\xEDdeo \xE9 guardada."
+    },
+    {
+      title: "O que \xE9 guardado e por quanto tempo",
+      body: "Fica guardado o texto da sess\xE3o e um resumo dele, criptografados, como parte do prontu\xE1rio psicol\xF3gico, pelo prazo m\xEDnimo de 5 anos exigido pelas normas do Conselho Federal de Psicologia. A profissional pode usar esse material para escrever a evolu\xE7\xE3o da sess\xE3o e para acompanhar a sua evolu\xE7\xE3o ao longo do tempo. Tudo o que for gerado \xE9 revisado por ela antes de entrar no prontu\xE1rio."
+    },
+    {
+      title: "Quem tem acesso",
+      body: "Somente a profissional respons\xE1vel pelo seu atendimento. A recep\xE7\xE3o, a administra\xE7\xE3o da cl\xEDnica e a empresa que fornece o sistema n\xE3o t\xEAm acesso ao conte\xFAdo. Todo acesso fica registrado. O sigilo profissional previsto no C\xF3digo de \xC9tica do Psic\xF3logo vale integralmente para esse material."
+    },
+    {
+      title: "Uso de intelig\xEAncia artificial",
+      body: "A convers\xE3o do \xE1udio em texto e o resumo s\xE3o feitos por um servi\xE7o de intelig\xEAncia artificial de terceiro, que pode processar os dados em servidores fora do Brasil (Estados Unidos). Antes do envio, o seu nome e o seu CPF s\xE3o retirados do texto. O servi\xE7o \xE9 contratado para n\xE3o usar esses dados para treinar modelos. A intelig\xEAncia artificial n\xE3o faz diagn\xF3stico e n\xE3o toma decis\xF5es sobre o seu tratamento: ela apenas organiza o texto para a profissional."
+    },
+    {
+      title: "Seus direitos",
+      body: `Voc\xEA pode revogar esta autoriza\xE7\xE3o quando quiser, pelo mesmo link deste termo ou pedindo diretamente \xE0 profissional, sem custo e sem justificativa. A revoga\xE7\xE3o vale a partir dali: nenhuma nova sess\xE3o ser\xE1 transcrita, e voc\xEA pode pedir que as transcri\xE7\xF5es j\xE1 feitas sejam apagadas, respeitado o que a lei exige guardar no prontu\xE1rio. Voc\xEA tamb\xE9m pode pedir acesso, corre\xE7\xE3o ou informa\xE7\xF5es sobre o uso dos seus dados (Lei Geral de Prote\xE7\xE3o de Dados, Lei n\xBA 13.709/2018), falando com ${v.clinicName}.`
+    },
+    ...v.isMinor ? [
+      {
+        title: "Paciente menor de idade",
+        body: "Como o(a) paciente \xE9 menor de idade, esta autoriza\xE7\xE3o \xE9 dada pelo respons\xE1vel legal. Al\xE9m dela, a profissional s\xF3 far\xE1 a transcri\xE7\xE3o se o(a) pr\xF3prio(a) paciente tamb\xE9m concordar, de forma adequada \xE0 idade dele(a), no in\xEDcio das sess\xF5es."
+      }
+    ] : []
+  ];
+}
+var consentDeclaration = (isMinor2) => isMinor2 ? "Li e entendi este termo e, como respons\xE1vel legal, autorizo a transcri\xE7\xE3o das sess\xF5es online nas condi\xE7\xF5es acima." : "Li e entendi este termo e autorizo a transcri\xE7\xE3o das minhas sess\xF5es online nas condi\xE7\xF5es acima.";
+function consentTermText(v) {
+  const body = consentTermSections(v).map((s) => `${s.title}
+${s.body}`).join("\n\n");
+  return `Termo de consentimento para transcri\xE7\xE3o de sess\xF5es (${CONSENT_TERM_VERSION})
+
+${body}
+
+${consentDeclaration(v.isMinor)}`;
+}
+
+// server/lib/consents.ts
+import { createHash } from "crypto";
+import { and as and29, desc as desc11, eq as eq41, inArray as inArray7, isNull as isNull11 } from "drizzle-orm";
+var CONSENT_LINK_DAYS = 7;
+var sha256 = (text4) => createHash("sha256").update(text4, "utf8").digest("hex");
+function ageOf(birthDate, now = /* @__PURE__ */ new Date()) {
+  if (!birthDate) return null;
+  const [y, m, d] = birthDate.split("-").map(Number);
+  if (!y || !m || !d) return null;
+  let age = now.getFullYear() - y;
+  if (now.getMonth() + 1 < m || now.getMonth() + 1 === m && now.getDate() < d) age--;
+  return age;
+}
+var isMinor = (birthDate) => {
+  const age = ageOf(birthDate);
+  return age !== null && age < 18;
+};
+async function latestConsent(patientId, psychologistId) {
+  const [row] = await db.select().from(sessionConsents).where(and29(eq41(sessionConsents.patientId, patientId), eq41(sessionConsents.psychologistId, psychologistId))).orderBy(desc11(sessionConsents.createdAt), desc11(sessionConsents.id)).limit(1);
+  return row ?? null;
+}
+async function activeConsent(patientId, psychologistId) {
+  const [row] = await db.select().from(sessionConsents).where(
+    and29(
+      eq41(sessionConsents.patientId, patientId),
+      eq41(sessionConsents.psychologistId, psychologistId),
+      eq41(sessionConsents.status, "accepted"),
+      isNull11(sessionConsents.revokedAt)
+    )
+  ).orderBy(desc11(sessionConsents.respondedAt)).limit(1);
+  return row ?? null;
+}
+async function expireIfDue(consent) {
+  if (consent.status !== "pending" || consent.expiresAt > /* @__PURE__ */ new Date()) return consent;
+  const [row] = await db.update(sessionConsents).set({ status: "expired" }).where(eq41(sessionConsents.id, consent.id)).returning();
+  return row ?? consent;
+}
+async function deleteTranscriptsOf(patientId, psychologistId, reason) {
+  const rows2 = await db.select({ id: sessionTranscripts.id }).from(sessionTranscripts).where(and29(eq41(sessionTranscripts.patientId, patientId), eq41(sessionTranscripts.psychologistId, psychologistId), isNull11(sessionTranscripts.deletedAt)));
+  const ids = rows2.map((r) => r.id);
+  if (!ids.length) return 0;
+  await db.delete(sessionTranscriptParts).where(inArray7(sessionTranscriptParts.transcriptId, ids));
+  await db.update(sessionTranscripts).set({ status: "deleted", summaryEnc: null, deletedAt: /* @__PURE__ */ new Date(), deletedReason: reason }).where(inArray7(sessionTranscripts.id, ids));
+  return ids.length;
+}
+async function closeOpenTranscripts(patientId, psychologistId) {
+  await db.update(sessionTranscripts).set({ status: "ready", endedAt: /* @__PURE__ */ new Date() }).where(and29(eq41(sessionTranscripts.patientId, patientId), eq41(sessionTranscripts.psychologistId, psychologistId), eq41(sessionTranscripts.status, "recording")));
+}
+function auditClinical(a) {
+  return storage.createAuditLog(a.companyId, {
+    userId: a.userId,
+    action: a.action,
+    resourceType: a.resourceType,
+    resourceId: a.resourceId,
+    patientId: a.patientId,
+    ipAddress: a.ip ?? null,
+    userAgent: a.userAgent ?? null,
+    details: a.details ?? null
+  });
+}
+function presentConsent(c) {
+  if (!c) return null;
+  return {
+    id: c.id,
+    status: c.status,
+    termVersion: c.termVersion,
+    sentAt: c.sentAt,
+    expiresAt: c.expiresAt,
+    respondedAt: c.respondedAt,
+    signerName: c.signerName,
+    signerRole: c.signerRole,
+    signerCpfMasked: c.signerCpf ? `***.${c.signerCpf.slice(3, 6)}.***-**` : null,
+    revokedAt: c.revokedAt,
+    revokedBy: c.revokedBy,
+    revokeChoice: c.revokeChoice
+  };
+}
+
+// server/routes/consents.ts
 var router26 = Router26();
+router26.use(checkAuth);
+var guard = [requireAi, checkPatientAccess, requireClinicalOwner];
+var escapeHtml3 = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+router26.get("/:id/consent", ...guard, async (req, res) => {
+  try {
+    const patient = req.patient;
+    const own = req.ownPsychologist;
+    const rows2 = await db.select().from(sessionConsents).where(and30(eq42(sessionConsents.patientId, patient.id), eq42(sessionConsents.psychologistId, own.id))).orderBy(desc12(sessionConsents.createdAt), desc12(sessionConsents.id)).limit(20);
+    const current = rows2[0] ? await expireIfDue(rows2[0]) : null;
+    const active = await activeConsent(patient.id, own.id);
+    res.json({
+      current: presentConsent(current),
+      active: !!active,
+      // revoked by the patient and the psychologist has not decided about the transcripts yet
+      awaitingChoice: !!current && current.status === "revoked" && !current.revokeChoice,
+      minor: isMinor(patient.birthDate),
+      guardianName: patient.legalGuardianName ?? null,
+      hasEmail: !!patient.email,
+      hasPhone: !!patient.phone,
+      history: rows2.slice(1).map(presentConsent)
+    });
+  } catch (error) {
+    console.error("GET consent error:", error);
+    res.status(500).json({ message: "Erro ao buscar o consentimento." });
+  }
+});
+router26.post("/:id/consent", ...guard, async (req, res) => {
+  try {
+    const body = z23.object({ sendEmail: z23.boolean().optional() }).parse(req.body ?? {});
+    const patient = req.patient;
+    const own = req.ownPsychologist;
+    const user = req.user;
+    if (await activeConsent(patient.id, own.id)) {
+      return res.status(409).json({ message: "O paciente j\xE1 aceitou a transcri\xE7\xE3o. Para pedir de novo, revogue o atual primeiro." });
+    }
+    const minor = isMinor(patient.birthDate);
+    const clinic = await publicClinic(req.companyId);
+    const psychologistName = user.fullName || user.username;
+    const termText = consentTermText({
+      clinicName: clinic.name,
+      psychologistName,
+      professionalTitle: professionalTitleLower(own.professionalTitle),
+      patientName: patient.fullName,
+      isMinor: minor
+    });
+    await db.update(sessionConsents).set({ status: "expired" }).where(and30(eq42(sessionConsents.patientId, patient.id), eq42(sessionConsents.psychologistId, own.id), eq42(sessionConsents.status, "pending")));
+    const token = generateResponseToken();
+    const [consent] = await db.insert(sessionConsents).values({
+      companyId: req.companyId,
+      patientId: patient.id,
+      psychologistId: own.id,
+      termVersion: CONSENT_TERM_VERSION,
+      termText,
+      termHash: sha256(termText),
+      status: "pending",
+      tokenHash: sha256(token),
+      expiresAt: new Date(Date.now() + CONSENT_LINK_DAYS * 864e5),
+      sentBy: user.id
+    }).returning();
+    const link = `${getAppUrl()}/consentimento/${token}`;
+    const firstName = patient.fullName.split(" ")[0];
+    const greeting = minor && patient.legalGuardianName ? `Ol\xE1, ${patient.legalGuardianName.split(" ")[0]}!` : `Ol\xE1, ${firstName}!`;
+    const message = `${greeting} ${psychologistName} enviou o termo de consentimento para a transcri\xE7\xE3o das sess\xF5es online${minor ? ` de ${firstName}` : ""}. A autoriza\xE7\xE3o \xE9 opcional. Leia com calma e responda por este link (vale por ${CONSENT_LINK_DAYS} dias): ${link}`;
+    let emailSent = false;
+    if (body.sendEmail && patient.email) {
+      emailSent = await sendAppEmail({
+        to: patient.email,
+        subject: `Termo de consentimento: transcri\xE7\xE3o das sess\xF5es (${clinic.name})`,
+        fromName: clinic.name,
+        html: `<p>${escapeHtml3(greeting)}</p><p>${escapeHtml3(psychologistName)} enviou o termo de consentimento para a transcri\xE7\xE3o das sess\xF5es online${minor ? ` de ${escapeHtml3(firstName)}` : ""}. A autoriza\xE7\xE3o \xE9 opcional e pode ser revogada a qualquer momento.</p><p><a href="${link}">Ler e responder o termo</a></p><p style="color:#667">O link vale por ${CONSENT_LINK_DAYS} dias.</p>`
+      });
+    }
+    await auditClinical({
+      companyId: req.companyId,
+      userId: user.id,
+      action: "consent_sent",
+      resourceType: "session_consent",
+      resourceId: consent.id,
+      patientId: patient.id,
+      ip: req.ip,
+      userAgent: req.get("user-agent"),
+      details: { termVersion: CONSENT_TERM_VERSION, emailSent, minor }
+    });
+    res.status(201).json({
+      consent: presentConsent(consent),
+      link,
+      message,
+      whatsappUrl: patient.phone ? whatsappLink(patient.phone, message) : null,
+      emailSent
+    });
+  } catch (error) {
+    if (error instanceof z23.ZodError) return res.status(400).json({ message: "Dados inv\xE1lidos." });
+    console.error("POST consent error:", error);
+    res.status(500).json({ message: "Erro ao gerar o termo." });
+  }
+});
+router26.post("/:id/consent/revoke", ...guard, async (req, res) => {
+  try {
+    const body = z23.object({
+      choice: z23.enum(["kept", "deleted"]),
+      reason: z23.string().trim().max(500).optional()
+    }).parse(req.body ?? {});
+    const patient = req.patient;
+    const own = req.ownPsychologist;
+    const user = req.user;
+    const active = await activeConsent(patient.id, own.id);
+    const latest = await latestConsent(patient.id, own.id);
+    let consentId;
+    let action;
+    if (active) {
+      await db.update(sessionConsents).set({ status: "revoked", revokedAt: /* @__PURE__ */ new Date(), revokedBy: "psychologist", revokeReason: body.reason || null, revokeChoice: body.choice }).where(eq42(sessionConsents.id, active.id));
+      consentId = active.id;
+      action = "consent_revoked";
+    } else if (latest && latest.status === "revoked" && !latest.revokeChoice) {
+      await db.update(sessionConsents).set({ revokeChoice: body.choice }).where(eq42(sessionConsents.id, latest.id));
+      consentId = latest.id;
+      action = "consent_revoke_choice";
+    } else {
+      return res.status(409).json({ message: "N\xE3o h\xE1 consentimento ativo para revogar." });
+    }
+    await closeOpenTranscripts(patient.id, own.id);
+    const deleted = body.choice === "deleted" ? await deleteTranscriptsOf(patient.id, own.id, "consent_revoked") : 0;
+    await auditClinical({
+      companyId: req.companyId,
+      userId: user.id,
+      action,
+      resourceType: "session_consent",
+      resourceId: consentId,
+      patientId: patient.id,
+      ip: req.ip,
+      userAgent: req.get("user-agent"),
+      details: { by: "psychologist", choice: body.choice, transcriptsDeleted: deleted }
+    });
+    res.json({ ok: true, transcriptsDeleted: deleted });
+  } catch (error) {
+    if (error instanceof z23.ZodError) return res.status(400).json({ message: "Escolha se as transcri\xE7\xF5es ser\xE3o mantidas ou apagadas." });
+    console.error("POST consent revoke error:", error);
+    res.status(500).json({ message: "Erro ao revogar o consentimento." });
+  }
+});
+var consents_default = router26;
+
+// server/routes/consent-public.ts
+import { Router as Router27 } from "express";
+import { and as and31, eq as eq43 } from "drizzle-orm";
+import { z as z24 } from "zod";
+var router27 = Router27();
+async function findByToken(token) {
+  if (!/^[a-f0-9]{64}$/.test(token)) return null;
+  const [row] = await db.select().from(sessionConsents).where(eq43(sessionConsents.tokenHash, sha256(token)));
+  return row ? expireIfDue(row) : null;
+}
+function splitTerm(text4) {
+  const blocks = text4.split("\n\n");
+  const header = blocks[0];
+  const declaration = blocks[blocks.length - 1];
+  const sections = blocks.slice(1, -1).map((b) => {
+    const i = b.indexOf("\n");
+    return { title: b.slice(0, i), body: b.slice(i + 1) };
+  });
+  return { header, sections, declaration };
+}
+var audit3 = (c, req, action, details) => auditClinical({
+  companyId: c.companyId,
+  userId: c.sentBy,
+  // the patient has no user: the entry is attached to whoever sent the link
+  action,
+  resourceType: "session_consent",
+  resourceId: c.id,
+  patientId: c.patientId,
+  ip: req.ip,
+  userAgent: req.get("user-agent"),
+  details: { by: "patient", ...details }
+});
+router27.get("/:token", async (req, res) => {
+  try {
+    const consent = await findByToken(req.params.token);
+    if (!consent) return res.status(404).json({ error: "not_found", message: "Termo n\xE3o encontrado." });
+    if (consent.status === "expired") {
+      return res.status(410).json({ error: "expired", message: "Este link expirou. Pe\xE7a um novo \xE0 profissional que te atende." });
+    }
+    const [patient] = await db.select({ fullName: patients.fullName, birthDate: patients.birthDate, legalGuardianName: patients.legalGuardianName }).from(patients).where(eq43(patients.id, consent.patientId));
+    const [psych] = await db.select({ fullName: users.fullName, professionalTitle: psychologists.professionalTitle }).from(psychologists).innerJoin(users, eq43(users.id, psychologists.userId)).where(eq43(psychologists.id, consent.psychologistId));
+    const clinic = await publicClinic(consent.companyId);
+    res.json({
+      status: consent.status,
+      clinicName: clinic.name,
+      clinicLogoUrl: clinic.logoUrl,
+      psychologistName: psych?.fullName ?? "",
+      professionalTitle: psych?.professionalTitle ?? "psicologa",
+      patientFirstName: patient?.fullName.split(" ")[0] ?? "Paciente",
+      minor: isMinor(patient?.birthDate),
+      guardianName: patient?.legalGuardianName ?? null,
+      termVersion: consent.termVersion,
+      termHash: consent.termHash,
+      term: splitTerm(consent.termText),
+      respondedAt: consent.respondedAt,
+      signerName: consent.signerName,
+      revokedAt: consent.revokedAt
+    });
+  } catch (error) {
+    console.error("GET public consent error:", error);
+    res.status(500).json({ message: "Erro ao abrir o termo." });
+  }
+});
+router27.post("/:token", async (req, res) => {
+  try {
+    const consent = await findByToken(req.params.token);
+    if (!consent) return res.status(404).json({ error: "not_found", message: "Termo n\xE3o encontrado." });
+    if (consent.status === "expired") return res.status(410).json({ error: "expired", message: "Este link expirou." });
+    if (consent.status !== "pending") return res.status(409).json({ error: "already_answered", message: "Este termo j\xE1 foi respondido." });
+    const body = z24.object({
+      decision: z24.enum(["accept", "decline"]),
+      signerName: z24.string().trim().max(120).optional(),
+      signerCpf: z24.string().trim().max(20).optional(),
+      agree: z24.boolean().optional()
+    }).parse(req.body ?? {});
+    const [patient] = await db.select({ cpf: patients.cpf, birthDate: patients.birthDate, legalGuardianCpf: patients.legalGuardianCpf }).from(patients).where(eq43(patients.id, consent.patientId));
+    const minor = isMinor(patient?.birthDate);
+    if (body.decision === "decline") {
+      await db.update(sessionConsents).set({ status: "declined", respondedAt: /* @__PURE__ */ new Date(), ip: req.ip ?? null, userAgent: req.get("user-agent") ?? null }).where(and31(eq43(sessionConsents.id, consent.id), eq43(sessionConsents.status, "pending")));
+      await audit3(consent, req, "consent_declined", {});
+      return res.json({ status: "declined" });
+    }
+    const name2 = body.signerName ?? "";
+    const cpf = onlyDigits(body.signerCpf ?? "");
+    if (name2.length < 5 || !name2.includes(" ")) {
+      return res.status(400).json({ field: "signerName", message: "Informe o nome completo." });
+    }
+    if (!isValidCpf(cpf)) return res.status(400).json({ field: "signerCpf", message: "CPF inv\xE1lido." });
+    if (!body.agree) return res.status(400).json({ field: "agree", message: "Marque que leu e concorda com o termo." });
+    const expected = onlyDigits((minor ? patient?.legalGuardianCpf : patient?.cpf) ?? "");
+    if (expected.length === 11 && expected !== cpf) {
+      return res.status(400).json({
+        field: "signerCpf",
+        message: minor ? "O CPF n\xE3o confere com o do respons\xE1vel cadastrado na cl\xEDnica. Confira ou fale com a profissional." : "O CPF n\xE3o confere com o cadastro na cl\xEDnica. Confira ou fale com a profissional."
+      });
+    }
+    const [updated] = await db.update(sessionConsents).set({
+      status: "accepted",
+      respondedAt: /* @__PURE__ */ new Date(),
+      signerName: name2,
+      signerCpf: cpf,
+      signerRole: minor ? "guardian" : "patient",
+      ip: req.ip ?? null,
+      userAgent: req.get("user-agent") ?? null
+    }).where(and31(eq43(sessionConsents.id, consent.id), eq43(sessionConsents.status, "pending"))).returning();
+    if (!updated) return res.status(409).json({ error: "already_answered", message: "Este termo j\xE1 foi respondido." });
+    await audit3(consent, req, "consent_accepted", { signerRole: updated.signerRole, termVersion: consent.termVersion, cpfMatchedRecord: expected.length === 11 });
+    res.json({ status: "accepted", respondedAt: updated.respondedAt, termHash: updated.termHash, termVersion: updated.termVersion });
+  } catch (error) {
+    if (error instanceof z24.ZodError) return res.status(400).json({ message: "Dados inv\xE1lidos." });
+    console.error("POST public consent error:", error);
+    res.status(500).json({ message: "Erro ao registrar a resposta." });
+  }
+});
+router27.post("/:token/revoke", async (req, res) => {
+  try {
+    const consent = await findByToken(req.params.token);
+    if (!consent) return res.status(404).json({ error: "not_found", message: "Termo n\xE3o encontrado." });
+    if (consent.status !== "accepted" || consent.revokedAt) {
+      return res.status(409).json({ message: "N\xE3o h\xE1 autoriza\xE7\xE3o ativa neste termo." });
+    }
+    const body = z24.object({ wantsDeletion: z24.boolean().optional() }).parse(req.body ?? {});
+    await db.update(sessionConsents).set({
+      status: "revoked",
+      revokedAt: /* @__PURE__ */ new Date(),
+      revokedBy: "patient",
+      revokeReason: body.wantsDeletion ? "O paciente pediu que as transcri\xE7\xF5es j\xE1 feitas sejam apagadas." : null
+    }).where(eq43(sessionConsents.id, consent.id));
+    await closeOpenTranscripts(consent.patientId, consent.psychologistId);
+    await audit3(consent, req, "consent_revoked", { wantsDeletion: !!body.wantsDeletion });
+    res.json({ status: "revoked" });
+  } catch (error) {
+    console.error("POST public consent revoke error:", error);
+    res.status(500).json({ message: "Erro ao revogar." });
+  }
+});
+var consent_public_default = router27;
+
+// server/routes/transcripts.ts
+import { Router as Router28 } from "express";
+import multer5 from "multer";
+import { and as and32, asc as asc9, desc as desc13, eq as eq44, isNull as isNull12 } from "drizzle-orm";
+import { toFile as toFile2 } from "groq-sdk";
+import { z as z25 } from "zod";
+
+// server/lib/clinical-crypto.ts
+import { createCipheriv, createDecipheriv, randomBytes as randomBytes2 } from "crypto";
+var VERSION = "v1";
+function key() {
+  const raw = process.env.CLINICAL_DATA_KEY;
+  if (!raw) return null;
+  const buf = Buffer.from(raw, "base64");
+  return buf.length === 32 ? buf : null;
+}
+var clinicalCryptoReady = () => key() !== null;
+var ClinicalCryptoError = class extends Error {
+  constructor(message = "A prote\xE7\xE3o de dados cl\xEDnicos n\xE3o est\xE1 configurada.") {
+    super(message);
+    this.name = "ClinicalCryptoError";
+  }
+};
+function encryptText(plain2) {
+  const k = key();
+  if (!k) throw new ClinicalCryptoError();
+  const iv = randomBytes2(12);
+  const cipher = createCipheriv("aes-256-gcm", k, iv);
+  const data = Buffer.concat([cipher.update(plain2, "utf8"), cipher.final()]);
+  return [VERSION, iv.toString("base64"), cipher.getAuthTag().toString("base64"), data.toString("base64")].join(":");
+}
+function decryptText(stored) {
+  const k = key();
+  if (!k) throw new ClinicalCryptoError();
+  const [version, iv, tag, data] = stored.split(":");
+  if (version !== VERSION || !iv || !tag || data === void 0) throw new ClinicalCryptoError("Dado cl\xEDnico em formato desconhecido.");
+  const decipher = createDecipheriv("aes-256-gcm", k, Buffer.from(iv, "base64"));
+  decipher.setAuthTag(Buffer.from(tag, "base64"));
+  return Buffer.concat([decipher.update(Buffer.from(data, "base64")), decipher.final()]).toString("utf8");
+}
+var encryptJson = (value) => encryptText(JSON.stringify(value));
+var decryptJson = (stored) => JSON.parse(decryptText(stored));
+
+// server/routes/transcripts.ts
+var router28 = Router28();
+router28.use(checkAuth);
+var STT_MODEL2 = "whisper-large-v3-turbo";
+var upload3 = multer5({ storage: multer5.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024 } });
+var HALLUCINATION = /(obrigad[oa] por (assistir|ver)|legendas? (pela|por|feitas)|amara\.org|inscreva-se|se inscreva|ative o sininho|deixe (seu|o) like|tchau,? tchau|^\W*$)/i;
+var LONE_FILLER = /^(obrigad[oa]s?|tchau|até mais|até a próxima|valeu|hum+|ah+)[.!…]*$/i;
+function clean(segments, offset) {
+  const out = segments.filter((s) => (s.no_speech_prob ?? 0) < 0.6 && (s.compression_ratio ?? 0) < 2.4).map((s) => ({ s: Math.round(offset + (s.start ?? 0)), t: String(s.text ?? "").trim() })).filter((s) => s.t && !HALLUCINATION.test(s.t));
+  return out.length === 1 && LONE_FILLER.test(out[0].t) ? [] : out;
+}
+var AccessError = class extends Error {
+  constructor(status, message, code) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+};
+async function ownMeeting2(req, meetingId) {
+  const [meeting] = await db.select().from(meetings).where(eq44(meetings.id, meetingId));
+  if (!meeting || meeting.psychologistId !== req.user.id || meeting.companyId !== req.companyId) {
+    throw new AccessError(404, "Sess\xE3o n\xE3o encontrada.");
+  }
+  const psychologist = await storage.getPsychologistByUserId(req.companyId, req.user.id);
+  const patient = await storage.getPatient(req.companyId, meeting.patientId);
+  if (!psychologist || !patient || !isPatientOwned(patient, psychologist.id, req.user.id)) {
+    throw new AccessError(403, "S\xF3 a psic\xF3loga respons\xE1vel pelo paciente pode transcrever a sess\xE3o.", "NOT_OWNER");
+  }
+  return { meeting, psychologist, patient };
+}
+async function ownTranscript(req, id2) {
+  const [t] = await db.select().from(sessionTranscripts).where(eq44(sessionTranscripts.id, id2));
+  if (!t || t.companyId !== req.companyId) throw new AccessError(404, "Transcri\xE7\xE3o n\xE3o encontrada.");
+  const psychologist = await storage.getPsychologistByUserId(req.companyId, req.user.id);
+  const patient = await storage.getPatient(req.companyId, t.patientId);
+  if (!psychologist || psychologist.id !== t.psychologistId || !patient || !isPatientOwned(patient, psychologist.id, req.user.id)) {
+    throw new AccessError(404, "Transcri\xE7\xE3o n\xE3o encontrada.");
+  }
+  return t;
+}
+function fail(res, error, context) {
+  if (error instanceof AccessError) return res.status(error.status).json({ message: error.message, code: error.code });
+  if (error instanceof z25.ZodError) return res.status(400).json({ message: "Dados inv\xE1lidos." });
+  console.error(context, error);
+  return res.status(500).json({ message: "Erro na transcri\xE7\xE3o." });
+}
+var audit4 = (req, t, action, details = {}) => auditClinical({
+  companyId: req.companyId,
+  userId: req.user.id,
+  action,
+  resourceType: "session_transcript",
+  resourceId: t.id,
+  patientId: t.patientId,
+  ip: req.ip,
+  userAgent: req.get("user-agent"),
+  details
+});
+router28.get("/meeting/:meetingId/status", async (req, res) => {
+  try {
+    const { meeting, psychologist, patient } = await ownMeeting2(req, Number(req.params.meetingId));
+    const consent = await latestConsent(patient.id, psychologist.id);
+    const active = await activeConsent(patient.id, psychologist.id);
+    const [open] = await db.select({ id: sessionTranscripts.id, startedAt: sessionTranscripts.startedAt }).from(sessionTranscripts).where(and32(eq44(sessionTranscripts.meetingId, meeting.id), eq44(sessionTranscripts.status, "recording"))).limit(1);
+    res.json({
+      available: aiAllowed(req) && clinicalCryptoReady(),
+      inPlan: aiAllowed(req),
+      cryptoReady: clinicalCryptoReady(),
+      patientId: patient.id,
+      consent: presentConsent(consent),
+      consentActive: !!active,
+      openTranscript: open ?? null
+    });
+  } catch (error) {
+    fail(res, error, "GET transcript status error:");
+  }
+});
+router28.get("/mine", requireAi, async (req, res) => {
+  try {
+    const psychologist = await storage.getPsychologistByUserId(req.companyId, req.user.id);
+    if (!psychologist) return res.json([]);
+    const rows2 = await db.select({
+      id: sessionTranscripts.id,
+      meetingId: sessionTranscripts.meetingId,
+      patientId: sessionTranscripts.patientId,
+      clinicalSessionId: sessionTranscripts.clinicalSessionId,
+      status: sessionTranscripts.status,
+      startedAt: sessionTranscripts.startedAt,
+      durationSec: sessionTranscripts.durationSec
+    }).from(sessionTranscripts).where(and32(eq44(sessionTranscripts.companyId, req.companyId), eq44(sessionTranscripts.psychologistId, psychologist.id), isNull12(sessionTranscripts.deletedAt))).orderBy(desc13(sessionTranscripts.startedAt)).limit(300);
+    res.json(rows2);
+  } catch (error) {
+    fail(res, error, "GET transcripts mine error:");
+  }
+});
+router28.post("/", requireAi, async (req, res) => {
+  try {
+    if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "A IA n\xE3o est\xE1 configurada." });
+    if (!clinicalCryptoReady()) return res.status(503).json({ message: "A prote\xE7\xE3o de dados cl\xEDnicos n\xE3o est\xE1 configurada." });
+    const body = z25.object({ meetingId: z25.number().int().positive(), verbalConfirmed: z25.literal(true) }).parse(req.body ?? {});
+    const { meeting, psychologist, patient } = await ownMeeting2(req, body.meetingId);
+    if (meeting.status !== "active") return res.status(409).json({ message: "Inicie a sess\xE3o antes de transcrever." });
+    const consent = await activeConsent(patient.id, psychologist.id);
+    if (!consent) return res.status(403).json({ message: "O paciente n\xE3o autorizou a transcri\xE7\xE3o.", code: "NO_CONSENT" });
+    const [existing] = await db.select().from(sessionTranscripts).where(and32(eq44(sessionTranscripts.meetingId, meeting.id), eq44(sessionTranscripts.status, "recording")));
+    if (existing) return res.json(existing);
+    const [t] = await db.insert(sessionTranscripts).values({
+      companyId: req.companyId,
+      patientId: patient.id,
+      psychologistId: psychologist.id,
+      meetingId: meeting.id,
+      consentId: consent.id,
+      status: "recording",
+      verbalConfirmedAt: /* @__PURE__ */ new Date()
+    }).returning();
+    await audit4(req, t, "transcript_started", { meetingId: meeting.id, consentId: consent.id });
+    res.status(201).json(t);
+  } catch (error) {
+    fail(res, error, "POST transcript error:");
+  }
+});
+router28.post("/:id/parts", requireAi, (req, res) => {
+  upload3.single("audio")(req, res, async (err) => {
+    if (err) {
+      const tooBig = err instanceof multer5.MulterError && err.code === "LIMIT_FILE_SIZE";
+      return res.status(400).json({ message: tooBig ? "Trecho de \xE1udio grande demais." : "N\xE3o foi poss\xEDvel ler o \xE1udio." });
+    }
+    try {
+      const t = await ownTranscript(req, Number(req.params.id));
+      if (t.status !== "recording") return res.status(409).json({ message: "A transcri\xE7\xE3o j\xE1 foi encerrada.", code: "NOT_RECORDING" });
+      const consent = await activeConsent(t.patientId, t.psychologistId);
+      if (!consent || consent.id !== t.consentId) {
+        await db.update(sessionTranscripts).set({ status: "ready", endedAt: /* @__PURE__ */ new Date() }).where(eq44(sessionTranscripts.id, t.id));
+        return res.status(403).json({ message: "O consentimento foi revogado. A transcri\xE7\xE3o foi interrompida.", code: "CONSENT_REVOKED" });
+      }
+      const meta = z25.object({
+        seq: z25.coerce.number().int().min(0).max(6 * 3600),
+        speaker: z25.enum(["psychologist", "patient"]),
+        startSec: z25.coerce.number().int().min(0).max(6 * 3600)
+      }).parse(req.body ?? {});
+      if (!req.file) return res.status(400).json({ message: "Envie o \xE1udio." });
+      let segments = [];
+      try {
+        const ext = req.file.mimetype.includes("ogg") ? "ogg" : req.file.mimetype.includes("mp4") ? "m4a" : "webm";
+        const result = await groq.audio.transcriptions.create(
+          {
+            file: await toFile2(req.file.buffer, `part.${ext}`, { type: req.file.mimetype }),
+            model: STT_MODEL2,
+            language: "pt",
+            temperature: 0,
+            response_format: "verbose_json"
+          },
+          { timeout: 6e4, maxRetries: 1 }
+        );
+        segments = Array.isArray(result.segments) ? clean(result.segments, meta.startSec) : clean([{ start: 0, text: result.text ?? "" }], meta.startSec);
+      } catch (error) {
+        const status = error.status;
+        if (status === 429) return res.status(503).json({ message: "A transcri\xE7\xE3o est\xE1 com muitos pedidos. Tentando de novo.", code: "RETRY" });
+        logGroqError("transcript part", STT_MODEL2, error);
+        return res.status(502).json({ message: "N\xE3o foi poss\xEDvel transcrever este trecho.", code: "RETRY" });
+      }
+      await db.insert(sessionTranscriptParts).values({ transcriptId: t.id, seq: meta.seq, speaker: meta.speaker, startSec: meta.startSec, textEnc: encryptJson(segments) }).onConflictDoNothing();
+      res.json({ ok: true, segments: segments.length });
+    } catch (error) {
+      fail(res, error, "POST transcript part error:");
+    }
+  });
+});
+router28.post("/:id/finish", requireAi, async (req, res) => {
+  try {
+    const t = await ownTranscript(req, Number(req.params.id));
+    if (t.status !== "recording") return res.json(t);
+    const endedAt = /* @__PURE__ */ new Date();
+    const [updated] = await db.update(sessionTranscripts).set({ status: "ready", endedAt, durationSec: Math.round((endedAt.getTime() - t.startedAt.getTime()) / 1e3) }).where(eq44(sessionTranscripts.id, t.id)).returning();
+    await audit4(req, t, "transcript_finished", { durationSec: updated.durationSec });
+    res.json(updated);
+  } catch (error) {
+    fail(res, error, "POST transcript finish error:");
+  }
+});
+router28.get("/:id", requireAi, async (req, res) => {
+  try {
+    const t = await ownTranscript(req, Number(req.params.id));
+    if (t.deletedAt) return res.status(410).json({ message: "Esta transcri\xE7\xE3o foi apagada.", deletedAt: t.deletedAt });
+    if (!clinicalCryptoReady()) return res.status(503).json({ message: "A prote\xE7\xE3o de dados cl\xEDnicos n\xE3o est\xE1 configurada." });
+    const parts = await db.select().from(sessionTranscriptParts).where(eq44(sessionTranscriptParts.transcriptId, t.id)).orderBy(asc9(sessionTranscriptParts.startSec), asc9(sessionTranscriptParts.seq));
+    const lines = parts.flatMap((p) => decryptJson(p.textEnc).map((s) => ({ speaker: p.speaker, sec: s.s, text: s.t }))).sort((a, b) => a.sec - b.sec);
+    await audit4(req, t, "transcript_view");
+    res.json({
+      id: t.id,
+      meetingId: t.meetingId,
+      patientId: t.patientId,
+      status: t.status,
+      startedAt: t.startedAt,
+      endedAt: t.endedAt,
+      durationSec: t.durationSec,
+      verbalConfirmedAt: t.verbalConfirmedAt,
+      lines
+    });
+  } catch (error) {
+    fail(res, error, "GET transcript error:");
+  }
+});
+var transcripts_default = router28;
+
+// server/routes/commissions.ts
+import { Router as Router29 } from "express";
+import { eq as eq45, and as and33, gte as gte9, lte as lte8 } from "drizzle-orm";
+import { z as z26 } from "zod";
+var router29 = Router29();
 function adminOnly(req, res, next) {
   if (!req.user || req.user.role !== "admin") {
     return res.status(403).json({ message: "Acesso negado. Somente administradores." });
   }
   next();
 }
-router26.use(adminOnly);
+router29.use(adminOnly);
 function hoursFromTime(start, end) {
   const [sh, sm] = start.split(":").map(Number);
   const [eh, em] = end.split(":").map(Number);
@@ -13963,10 +14691,10 @@ async function calcCommissionPreview(companyId, psychologistId, periodStart, per
     roomId: roomBookings.roomId,
     roomName: rooms.name,
     roomHourlyRate: rooms.hourlyRate
-  }).from(roomBookings).leftJoin(rooms, eq41(roomBookings.roomId, rooms.id)).where(
-    and29(
-      eq41(roomBookings.companyId, companyId),
-      eq41(roomBookings.psychologistId, psychologistId),
+  }).from(roomBookings).leftJoin(rooms, eq45(roomBookings.roomId, rooms.id)).where(
+    and33(
+      eq45(roomBookings.companyId, companyId),
+      eq45(roomBookings.psychologistId, psychologistId),
       gte9(roomBookings.date, periodStart),
       lte8(roomBookings.date, periodEnd)
     )
@@ -14003,7 +14731,7 @@ async function calcCommissionPreview(companyId, psychologistId, periodStart, per
   const totalRepasse = items.reduce((acc, i) => acc + i.repasseValue, 0);
   return { items, totalRoomsValue, totalRepasse, totalBookings: items.length };
 }
-router26.get("/dashboard", async (req, res) => {
+router29.get("/dashboard", async (req, res) => {
   try {
     const month = req.query.month || (/* @__PURE__ */ new Date()).toISOString().slice(0, 7);
     const data = await storage.getCommissionDashboard(req.companyId, month);
@@ -14012,7 +14740,7 @@ router26.get("/dashboard", async (req, res) => {
     res.status(500).json({ message: "Erro ao buscar dashboard" });
   }
 });
-router26.get("/", async (req, res) => {
+router29.get("/", async (req, res) => {
   try {
     const { psychologistId, status, periodStart, periodEnd } = req.query;
     const list = await storage.listCommissions(req.companyId, {
@@ -14033,7 +14761,7 @@ router26.get("/", async (req, res) => {
     res.status(500).json({ message: "Erro ao listar comissionamentos" });
   }
 });
-router26.get("/preview", async (req, res) => {
+router29.get("/preview", async (req, res) => {
   try {
     const { psychologistId, periodStart, periodEnd } = req.query;
     if (!psychologistId || !periodStart || !periodEnd) {
@@ -14050,7 +14778,7 @@ router26.get("/preview", async (req, res) => {
     res.status(500).json({ message: "Erro ao calcular preview" });
   }
 });
-router26.get("/:id", async (req, res) => {
+router29.get("/:id", async (req, res) => {
   try {
     const c = await storage.getCommission(req.companyId, parseInt(req.params.id));
     if (!c) return res.status(404).json({ message: "Comissionamento n\xE3o encontrado" });
@@ -14061,7 +14789,7 @@ router26.get("/:id", async (req, res) => {
     res.status(500).json({ message: "Erro ao buscar comissionamento" });
   }
 });
-router26.get("/:id/items", async (req, res) => {
+router29.get("/:id/items", async (req, res) => {
   try {
     const c = await storage.getCommission(req.companyId, parseInt(req.params.id));
     if (!c) return res.status(404).json({ message: "Comissionamento n\xE3o encontrado" });
@@ -14071,12 +14799,12 @@ router26.get("/:id/items", async (req, res) => {
     res.status(500).json({ message: "Erro ao buscar itens" });
   }
 });
-router26.post("/generate", async (req, res) => {
+router29.post("/generate", async (req, res) => {
   try {
-    const schema = z23.object({
-      psychologistId: z23.number(),
-      periodStart: z23.string(),
-      periodEnd: z23.string()
+    const schema = z26.object({
+      psychologistId: z26.number(),
+      periodStart: z26.string(),
+      periodEnd: z26.string()
     });
     const { psychologistId, periodStart, periodEnd } = schema.parse(req.body);
     if (!await storage.getPsychologist(req.companyId, psychologistId)) {
@@ -14120,16 +14848,16 @@ router26.post("/generate", async (req, res) => {
     );
     res.status(201).json(commission);
   } catch (e) {
-    if (e instanceof z23.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z26.ZodError) return res.status(400).json({ message: e.errors[0].message });
     res.status(500).json({ message: "Erro ao gerar comissionamento" });
   }
 });
-router26.patch("/:id/pay", async (req, res) => {
+router29.patch("/:id/pay", async (req, res) => {
   try {
-    const schema = z23.object({
-      paymentDate: z23.string(),
-      paymentMethod: z23.string().min(1, "Informe o m\xE9todo de pagamento"),
-      paymentNotes: z23.string().optional()
+    const schema = z26.object({
+      paymentDate: z26.string(),
+      paymentMethod: z26.string().min(1, "Informe o m\xE9todo de pagamento"),
+      paymentNotes: z26.string().optional()
     });
     const data = schema.parse(req.body);
     const c = await storage.getCommission(req.companyId, parseInt(req.params.id));
@@ -14138,11 +14866,11 @@ router26.patch("/:id/pay", async (req, res) => {
     const updated = await storage.updateCommission(req.companyId, c.id, { ...data, status: "paid" });
     res.json(updated);
   } catch (e) {
-    if (e instanceof z23.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z26.ZodError) return res.status(400).json({ message: e.errors[0].message });
     res.status(500).json({ message: "Erro ao registrar pagamento" });
   }
 });
-router26.patch("/:id/cancel", async (req, res) => {
+router29.patch("/:id/cancel", async (req, res) => {
   try {
     const c = await storage.getCommission(req.companyId, parseInt(req.params.id));
     if (!c) return res.status(404).json({ message: "Comissionamento n\xE3o encontrado" });
@@ -14153,8 +14881,8 @@ router26.patch("/:id/cancel", async (req, res) => {
     res.status(500).json({ message: "Erro ao cancelar comissionamento" });
   }
 });
-var commissions_default = router26;
-var commissionConfigsRouter = Router26();
+var commissions_default = router29;
+var commissionConfigsRouter = Router29();
 commissionConfigsRouter.use(adminOnly);
 commissionConfigsRouter.get("/", async (req, res) => {
   try {
@@ -14177,12 +14905,12 @@ commissionConfigsRouter.get("/", async (req, res) => {
 });
 commissionConfigsRouter.post("/", async (req, res) => {
   try {
-    const schema = z23.object({
-      psychologistId: z23.number(),
-      payoutType: z23.enum(["percentual", "fixed"]),
-      payoutValue: z23.union([z23.string().transform(parseFloat), z23.number()]),
-      validFrom: z23.string(),
-      validUntil: z23.string().nullable().optional()
+    const schema = z26.object({
+      psychologistId: z26.number(),
+      payoutType: z26.enum(["percentual", "fixed"]),
+      payoutValue: z26.union([z26.string().transform(parseFloat), z26.number()]),
+      validFrom: z26.string(),
+      validUntil: z26.string().nullable().optional()
     });
     const data = schema.parse(req.body);
     if (!await storage.getPsychologist(req.companyId, data.psychologistId)) {
@@ -14194,17 +14922,17 @@ commissionConfigsRouter.post("/", async (req, res) => {
     });
     res.status(201).json(config);
   } catch (e) {
-    if (e instanceof z23.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z26.ZodError) return res.status(400).json({ message: e.errors[0].message });
     res.status(500).json({ message: "Erro ao criar configura\xE7\xE3o" });
   }
 });
 commissionConfigsRouter.put("/:id", async (req, res) => {
   try {
-    const schema = z23.object({
-      payoutType: z23.enum(["percentual", "fixed"]).optional(),
-      payoutValue: z23.union([z23.string().transform(parseFloat), z23.number()]).optional(),
-      validFrom: z23.string().optional(),
-      validUntil: z23.string().nullable().optional()
+    const schema = z26.object({
+      payoutType: z26.enum(["percentual", "fixed"]).optional(),
+      payoutValue: z26.union([z26.string().transform(parseFloat), z26.number()]).optional(),
+      validFrom: z26.string().optional(),
+      validUntil: z26.string().nullable().optional()
     });
     const parsed = schema.parse(req.body);
     const updateData = {
@@ -14217,14 +14945,14 @@ commissionConfigsRouter.put("/:id", async (req, res) => {
     if (!updated) return res.status(404).json({ message: "Configura\xE7\xE3o n\xE3o encontrada" });
     res.json(updated);
   } catch (e) {
-    if (e instanceof z23.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z26.ZodError) return res.status(400).json({ message: e.errors[0].message });
     res.status(500).json({ message: "Erro ao atualizar configura\xE7\xE3o" });
   }
 });
 
 // server/routes.ts
-var upload3 = multer5({
-  storage: multer5.memoryStorage(),
+var upload4 = multer6({
+  storage: multer6.memoryStorage(),
   limits: {
     fileSize: 1024 * 1024 * 2
     // 2MB max file size
@@ -14258,6 +14986,8 @@ async function registerRoutes(app) {
     // platform admin, guarded by requirePlatformAdmin (may have no company)
     { path: /^\/api\/care\/respond\// },
     // patient form link (scoped by its token)
+    { path: /^\/api\/consent\/[a-f0-9]{64}(\/revoke)?$/ },
+    // transcription consent link (scoped by its token)
     { method: "GET", path: /^\/api\/google-calendar\/auth\/callback$/ },
     // OAuth redirect
     { path: /^\/api\/cron\/whatsapp-reminders$/ },
@@ -14365,8 +15095,8 @@ async function registerRoutes(app) {
     }
   });
   app.post("/api/psychologists/:id/photo", requireAuth, (req, res, next) => {
-    upload3.single("profileImageFile")(req, res, (err) => {
-      if (err instanceof multer5.MulterError) {
+    upload4.single("profileImageFile")(req, res, (err) => {
+      if (err instanceof multer6.MulterError) {
         console.error("Multer error:", err);
         if (err.code === "LIMIT_FILE_SIZE") {
           return res.status(400).json({
@@ -15350,8 +16080,8 @@ async function registerRoutes(app) {
     }
   });
   app.post("/api/profile", (req, res, next) => {
-    upload3.single("profileImageFile")(req, res, (err) => {
-      if (err instanceof multer5.MulterError) {
+    upload4.single("profileImageFile")(req, res, (err) => {
+      if (err instanceof multer6.MulterError) {
         if (err.code === "LIMIT_FILE_SIZE") {
           return res.status(400).json({
             message: "O arquivo \xE9 muito grande. O tamanho m\xE1ximo permitido \xE9 2MB."
@@ -15615,6 +16345,9 @@ async function registerRoutes(app) {
   app.use("/api/meetings", meetings_default);
   console.log("Registering /api/patients routes...");
   app.use("/api/patients", patient_records_default);
+  app.use("/api/patients", consents_default);
+  app.use("/api/consent", consent_public_default);
+  app.use("/api/transcripts", transcripts_default);
   app.use("/api/profile", profile_default);
   app.use("/api/specialization-areas", specialization_areas_default);
   app.use("/api/admin/psychologists", admin_psychologists_default);
@@ -16661,6 +17394,67 @@ async function migrateClinicalAi() {
       ADD COLUMN IF NOT EXISTS ai_draft boolean DEFAULT false,
       ADD COLUMN IF NOT EXISTS meeting_id integer,
       ADD COLUMN IF NOT EXISTS transcript_id integer
+
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS session_consents (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id),
+      patient_id integer NOT NULL REFERENCES patients(id),
+      psychologist_id integer NOT NULL REFERENCES psychologists(id),
+      term_version text NOT NULL,
+      term_text text NOT NULL,
+      term_hash text NOT NULL,
+      status text NOT NULL DEFAULT 'pending',
+      token_hash text NOT NULL UNIQUE,
+      expires_at timestamp NOT NULL,
+      sent_by integer NOT NULL REFERENCES users(id),
+      sent_at timestamp NOT NULL DEFAULT now(),
+      responded_at timestamp,
+      signer_name text,
+      signer_cpf text,
+      signer_role text,
+      ip text,
+      user_agent text,
+      revoked_at timestamp,
+      revoked_by text,
+      revoke_reason text,
+      revoke_choice text,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS session_consents_patient_idx ON session_consents (patient_id, psychologist_id);
+    CREATE TABLE IF NOT EXISTS session_transcripts (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id),
+      patient_id integer NOT NULL REFERENCES patients(id),
+      psychologist_id integer NOT NULL REFERENCES psychologists(id),
+      meeting_id integer,
+      clinical_session_id integer,
+      consent_id integer NOT NULL REFERENCES session_consents(id),
+      status text NOT NULL DEFAULT 'recording',
+      verbal_confirmed_at timestamp NOT NULL,
+      started_at timestamp NOT NULL DEFAULT now(),
+      ended_at timestamp,
+      duration_sec integer,
+      summary_enc text,
+      summary_model text,
+      summary_at timestamp,
+      deleted_at timestamp,
+      deleted_reason text,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS session_transcripts_patient_idx ON session_transcripts (patient_id, psychologist_id);
+    CREATE INDEX IF NOT EXISTS session_transcripts_meeting_idx ON session_transcripts (meeting_id);
+    CREATE TABLE IF NOT EXISTS session_transcript_parts (
+      id serial PRIMARY KEY,
+      transcript_id integer NOT NULL REFERENCES session_transcripts(id),
+      seq integer NOT NULL,
+      speaker text NOT NULL,
+      start_sec integer NOT NULL,
+      text_enc text NOT NULL,
+      created_at timestamp NOT NULL DEFAULT now(),
+      CONSTRAINT session_transcript_parts_seq UNIQUE (transcript_id, seq, speaker)
+    );
   `);
 }
 async function migrateCrm() {

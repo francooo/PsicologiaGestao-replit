@@ -417,7 +417,68 @@ async function migrateClinicalAi() {
     ALTER TABLE clinical_sessions
       ADD COLUMN IF NOT EXISTS ai_draft boolean DEFAULT false,
       ADD COLUMN IF NOT EXISTS meeting_id integer,
-      ADD COLUMN IF NOT EXISTS transcript_id integer
+      ADD COLUMN IF NOT EXISTS transcript_id integer
+  `);
+  // Fase 2–3: consent by link and session transcripts (clinical text only encrypted)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS session_consents (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id),
+      patient_id integer NOT NULL REFERENCES patients(id),
+      psychologist_id integer NOT NULL REFERENCES psychologists(id),
+      term_version text NOT NULL,
+      term_text text NOT NULL,
+      term_hash text NOT NULL,
+      status text NOT NULL DEFAULT 'pending',
+      token_hash text NOT NULL UNIQUE,
+      expires_at timestamp NOT NULL,
+      sent_by integer NOT NULL REFERENCES users(id),
+      sent_at timestamp NOT NULL DEFAULT now(),
+      responded_at timestamp,
+      signer_name text,
+      signer_cpf text,
+      signer_role text,
+      ip text,
+      user_agent text,
+      revoked_at timestamp,
+      revoked_by text,
+      revoke_reason text,
+      revoke_choice text,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS session_consents_patient_idx ON session_consents (patient_id, psychologist_id);
+    CREATE TABLE IF NOT EXISTS session_transcripts (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id),
+      patient_id integer NOT NULL REFERENCES patients(id),
+      psychologist_id integer NOT NULL REFERENCES psychologists(id),
+      meeting_id integer,
+      clinical_session_id integer,
+      consent_id integer NOT NULL REFERENCES session_consents(id),
+      status text NOT NULL DEFAULT 'recording',
+      verbal_confirmed_at timestamp NOT NULL,
+      started_at timestamp NOT NULL DEFAULT now(),
+      ended_at timestamp,
+      duration_sec integer,
+      summary_enc text,
+      summary_model text,
+      summary_at timestamp,
+      deleted_at timestamp,
+      deleted_reason text,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS session_transcripts_patient_idx ON session_transcripts (patient_id, psychologist_id);
+    CREATE INDEX IF NOT EXISTS session_transcripts_meeting_idx ON session_transcripts (meeting_id);
+    CREATE TABLE IF NOT EXISTS session_transcript_parts (
+      id serial PRIMARY KEY,
+      transcript_id integer NOT NULL REFERENCES session_transcripts(id),
+      seq integer NOT NULL,
+      speaker text NOT NULL,
+      start_sec integer NOT NULL,
+      text_enc text NOT NULL,
+      created_at timestamp NOT NULL DEFAULT now(),
+      CONSTRAINT session_transcript_parts_seq UNIQUE (transcript_id, seq, speaker)
+    );
   `);
 }
 

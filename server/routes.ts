@@ -42,6 +42,9 @@ import { companyCan, companyPlan, professionalSeatError, publicClinic } from "./
 import careTemplatesRouter from "./routes/care-templates";
 import careDispatchRouter from "./routes/care-dispatch";
 import carePublicRouter from "./routes/care-public";
+import consentsRouter from "./routes/consents";
+import consentPublicRouter from "./routes/consent-public";
+import transcriptsRouter from "./routes/transcripts";
 import commissionsRouter, { commissionConfigsRouter } from "./routes/commissions";
 import { analyzeInvoiceImage, analyzeInvoicePdf, type PsychologistProfileForInvoice, AIServiceError, AIQuotaError, UnsupportedFormatError } from "./services/ai";
 
@@ -84,6 +87,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     { path: /^\/api\/companies\// }, // choosing the company itself
     { path: /^\/api\/platform\// }, // platform admin, guarded by requirePlatformAdmin (may have no company)
     { path: /^\/api\/care\/respond\// }, // patient form link (scoped by its token)
+    { path: /^\/api\/consent\/[a-f0-9]{64}(\/revoke)?$/ }, // transcription consent link (scoped by its token)
     { method: "GET", path: /^\/api\/google-calendar\/auth\/callback$/ }, // OAuth redirect
     { path: /^\/api\/cron\/whatsapp-reminders$/ }, // scheduler, guarded by CRON_SECRET
     { method: "POST", path: /^\/api\/twilio\/status$/ }, // Twilio callback, guarded by its signature
@@ -1768,6 +1772,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Patient Record System Routes
   console.log("Registering /api/patients routes...");
   app.use("/api/patients", patientRecordsRouter);
+  // IA no atendimento: transcription consent (psychologist side + public link) and session transcripts
+  app.use("/api/patients", consentsRouter);
+  app.use("/api/consent", consentPublicRouter);
+  app.use("/api/transcripts", transcriptsRouter);
 
   // Profile routes (psicóloga logada)
   app.use("/api/profile", profileRouter);
