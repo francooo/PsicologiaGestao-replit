@@ -9,6 +9,7 @@ import { AssessmentsTab } from '@/components/patient/AssessmentsTab';
 import { CareTab } from '@/components/patient/CareTab';
 import { DocumentsTab } from '@/components/patient/DocumentsTab';
 import { EvolutionsTab } from '@/components/patient/EvolutionsTab';
+import { FollowupTab } from '@/components/patient/FollowupTab';
 import { PersonalDataTab } from '@/components/patient/PersonalDataTab';
 import { AppText } from '@/components/ui/AppText';
 import { Avatar } from '@/components/ui/Avatar';
@@ -26,7 +27,7 @@ import { ageFrom, patientStatusBadge } from '@/utils/patient';
 import { professionalTitleLabel } from '@/utils/professional-title';
 import { colors } from '@/theme/tokens';
 
-type Tab = 'details' | 'anamnesis' | 'sessions' | 'documents' | 'cuidados' | 'assessments';
+type Tab = 'details' | 'anamnesis' | 'sessions' | 'documents' | 'cuidados' | 'assessments' | 'followup';
 const TAB_KEY = 'prontuario_active_tab';
 
 export default function PatientRecordScreen() {
@@ -34,6 +35,8 @@ export default function PatientRecordScreen() {
   const patientId = Number(id);
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
+  // IA no atendimento (fase 5): "Acompanhamento" tab, AI plans only, never for the front desk
+  const aiOn = user?.role !== 'receptionist' && user?.activeCompany?.aiEnabled !== false && user?.activeCompany?.features?.includes('ai') !== false;
   const [tab, setTab] = useState<Tab>('details');
 
   const patient = usePatient(patientId);
@@ -43,9 +46,9 @@ export default function PatientRecordScreen() {
   // Remember the last tab, like the web (localStorage → AsyncStorage)
   useEffect(() => {
     AsyncStorage.getItem(TAB_KEY)
-      .then((saved) => saved && setTab(saved as Tab))
+      .then((saved) => saved && (saved !== 'followup' || aiOn) && setTab(saved as Tab))
       .catch(() => {});
-  }, []);
+  }, [aiOn]);
   const changeTab = (t: Tab) => {
     setTab(t);
     AsyncStorage.setItem(TAB_KEY, t).catch(() => {});
@@ -91,6 +94,7 @@ export default function PatientRecordScreen() {
     { label: withCount('Documentos', c?.documents), value: 'documents' },
     { label: 'Cuidados ♥', value: 'cuidados' },
     { label: withCount('Avaliações', c?.assessments), value: 'assessments' },
+    ...(aiOn ? [{ label: 'Acompanhamento', value: 'followup' as Tab }] : []),
   ];
 
   return (
@@ -135,6 +139,7 @@ export default function PatientRecordScreen() {
         {tab === 'documents' && <DocumentsTab patientId={patientId} />}
         {tab === 'cuidados' && <CareTab patient={p} onEditProfile={() => changeTab('details')} />}
         {tab === 'assessments' && <AssessmentsTab patient={p} />}
+        {tab === 'followup' && aiOn && <FollowupTab patientId={patientId} />}
       </Screen>
     </>
   );

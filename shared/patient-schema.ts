@@ -576,3 +576,19 @@ export const sessionTranscriptParts = pgTable("session_transcript_parts", {
     textEnc: text("text_enc").notNull(), // encrypted JSON [{s: seconds from start, t: text}]
     createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [unique("session_transcript_parts_seq").on(t.transcriptId, t.seq, t.speaker)]);
+
+// Acompanhamento entre sessões (IA no atendimento, fase 5): cache of the last AI reading of the
+// patient's evolutions (+ session summaries), one per patient + psychologist, content encrypted.
+export const patientFollowups = pgTable("patient_followups", {
+    id: serial("id").primaryKey(),
+    companyId: integer("company_id").notNull().references(() => companies.id),
+    patientId: integer("patient_id").notNull().references(() => patients.id),
+    psychologistId: integer("psychologist_id").notNull().references(() => psychologists.id),
+    contentEnc: text("content_enc").notNull(),
+    sourceSessionIds: jsonb("source_session_ids").$type<number[]>().notNull(),
+    sourceTranscriptIds: jsonb("source_transcript_ids").$type<number[]>().notNull(),
+    model: text("model").notNull(),
+    generatedAt: timestamp("generated_at").notNull().defaultNow(),
+}, (t) => [unique("patient_followups_pair").on(t.patientId, t.psychologistId)]);
+
+export type PatientFollowup = typeof patientFollowups.$inferSelect;

@@ -45,6 +45,7 @@ import carePublicRouter from "./routes/care-public";
 import consentsRouter from "./routes/consents";
 import consentPublicRouter from "./routes/consent-public";
 import transcriptsRouter from "./routes/transcripts";
+import followupsRouter from "./routes/followups";
 import commissionsRouter, { commissionConfigsRouter } from "./routes/commissions";
 import { analyzeInvoiceImage, analyzeInvoicePdf, type PsychologistProfileForInvoice, AIServiceError, AIQuotaError, UnsupportedFormatError } from "./services/ai";
 
@@ -1774,6 +1775,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/patients", patientRecordsRouter);
   // IA no atendimento: transcription consent (psychologist side + public link) and session transcripts
   app.use("/api/patients", consentsRouter);
+  app.use("/api/patients", followupsRouter);
   app.use("/api/consent", consentPublicRouter);
   app.use("/api/transcripts", transcriptsRouter);
 

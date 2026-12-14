@@ -1,7 +1,7 @@
 import { createHash } from "crypto";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "../db";
-import { sessionConsents, sessionTranscripts, sessionTranscriptParts, type SessionConsent } from "@shared/patient-schema";
+import { patientFollowups, sessionConsents, sessionTranscripts, sessionTranscriptParts, type SessionConsent } from "@shared/patient-schema";
 import { storage } from "../storage";
 
 // IA no atendimento (fase 2): consent for session transcription is per patient + psychologist
@@ -72,6 +72,8 @@ export async function deleteTranscriptsOf(patientId: number, psychologistId: num
     .from(sessionTranscripts)
     .where(and(eq(sessionTranscripts.patientId, patientId), eq(sessionTranscripts.psychologistId, psychologistId), isNull(sessionTranscripts.deletedAt)));
   const ids = rows.map((r) => r.id);
+  // the "Acompanhamento" reading may carry content from these summaries: drop it (it can be regenerated)
+  await db.delete(patientFollowups).where(and(eq(patientFollowups.patientId, patientId), eq(patientFollowups.psychologistId, psychologistId)));
   if (!ids.length) return 0;
   await db.delete(sessionTranscriptParts).where(inArray(sessionTranscriptParts.transcriptId, ids));
   await db

@@ -106,6 +106,7 @@ __export(schema_exports, {
   passwordResetTokensRelations: () => passwordResetTokensRelations,
   patientDocuments: () => patientDocuments,
   patientDocumentsRelations: () => patientDocumentsRelations,
+  patientFollowups: () => patientFollowups,
   patientTransfers: () => patientTransfers,
   patients: () => patients,
   patientsRelations: () => patientsRelations,
@@ -655,6 +656,17 @@ var sessionTranscriptParts = pgTable("session_transcript_parts", {
   // encrypted JSON [{s: seconds from start, t: text}]
   createdAt: timestamp("created_at").notNull().defaultNow()
 }, (t) => [unique("session_transcript_parts_seq").on(t.transcriptId, t.seq, t.speaker)]);
+var patientFollowups = pgTable("patient_followups", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id").notNull().references(() => companies.id),
+  patientId: integer("patient_id").notNull().references(() => patients.id),
+  psychologistId: integer("psychologist_id").notNull().references(() => psychologists.id),
+  contentEnc: text("content_enc").notNull(),
+  sourceSessionIds: jsonb("source_session_ids").$type().notNull(),
+  sourceTranscriptIds: jsonb("source_transcript_ids").$type().notNull(),
+  model: text("model").notNull(),
+  generatedAt: timestamp("generated_at").notNull().defaultNow()
+}, (t) => [unique("patient_followups_pair").on(t.patientId, t.psychologistId)]);
 
 // shared/crm-schema.ts
 import { pgTable as pgTable2, text as text2, serial as serial2, integer as integer2, boolean as boolean2, decimal as decimal2, timestamp as timestamp2, jsonb as jsonb2, doublePrecision, primaryKey as primaryKey2, index } from "drizzle-orm/pg-core";
@@ -4304,6 +4316,36 @@ ${prev}
 """`;
   }
   return completeJson("clinical draftEvolutionFromSession", SESSION_DRAFT_SYSTEM, user, evolutionDraftSchema);
+}
+var refs = z3.preprocess((v) => Array.isArray(v) ? v.map(String) : typeof v === "string" ? [v] : [], z3.array(z3.string()));
+var objList = (shape) => z3.preprocess((v) => Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : [], z3.array(z3.object(shape)));
+var followupSchema = z3.object({
+  temasRecorrentes: objList({ tema: str, sessoes: refs }),
+  mudancas: objList({ aspecto: str, antes: str, agora: str, sessoes: refs }),
+  combinadosPendentes: objList({ texto: str, sessoes: refs }),
+  pontosParaExplorar: objList({ texto: str, sessoes: refs })
+});
+var FOLLOWUP_SYSTEM = `Voc\xEA ajuda psic\xF3logas a acompanhar a evolu\xE7\xE3o de um(a) paciente ENTRE as sess\xF5es. Voc\xEA recebe os registros das \xFAltimas sess\xF5es, em ordem cronol\xF3gica, cada um com um c\xF3digo (S1, S2, ...). Seu papel \xE9 organizar o que est\xE1 escrito para apoiar a reflex\xE3o da psic\xF3loga, nunca concluir por ela.
+
+${BASE_RULES}
+- Cada item deve citar, em "sessoes", os c\xF3digos das sess\xF5es de onde saiu (ex.: ["S2","S5"]). Use s\xF3 c\xF3digos que existem.
+- "mudancas": s\xF3 quando os registros mostram claramente uma diferen\xE7a entre sess\xF5es; "antes" e "agora" com as palavras dos registros.
+- "combinadosPendentes": combinados ou tarefas registrados que n\xE3o aparecem como retomados ou conclu\xEDdos em sess\xF5es posteriores.
+- "pontosParaExplorar": assuntos citados que n\xE3o foram aprofundados ou que a psic\xF3loga marcou para retomar; escreva como tema, n\xE3o como interpreta\xE7\xE3o.
+- No m\xE1ximo 6 itens por lista.
+
+Formato do JSON:
+{
+  "temasRecorrentes": [{"tema": "...", "sessoes": ["S1","S3"]}],
+  "mudancas": [{"aspecto": "...", "antes": "...", "agora": "...", "sessoes": ["S1","S4"]}],
+  "combinadosPendentes": [{"texto": "...", "sessoes": ["S4"]}],
+  "pontosParaExplorar": [{"texto": "...", "sessoes": ["S2"]}]
+}`;
+function buildFollowup(records, patient) {
+  const user = records.map((r) => pseudonymize(r, patient)).join("\n\n");
+  return completeJson("clinical buildFollowup", FOLLOWUP_SYSTEM, `Registros das sess\xF5es:
+
+${user}`, followupSchema, 3e3);
 }
 
 // server/routes/patient-records.ts
@@ -14221,6 +14263,7 @@ async function expireIfDue(consent) {
 async function deleteTranscriptsOf(patientId, psychologistId, reason) {
   const rows2 = await db.select({ id: sessionTranscripts.id }).from(sessionTranscripts).where(and29(eq41(sessionTranscripts.patientId, patientId), eq41(sessionTranscripts.psychologistId, psychologistId), isNull11(sessionTranscripts.deletedAt)));
   const ids = rows2.map((r) => r.id);
+  await db.delete(patientFollowups).where(and29(eq41(patientFollowups.patientId, patientId), eq41(patientFollowups.psychologistId, psychologistId)));
   if (!ids.length) return 0;
   await db.delete(sessionTranscriptParts).where(inArray7(sessionTranscriptParts.transcriptId, ids));
   await db.update(sessionTranscripts).set({ status: "deleted", summaryEnc: null, deletedAt: /* @__PURE__ */ new Date(), deletedReason: reason }).where(inArray7(sessionTranscripts.id, ids));
@@ -14884,18 +14927,192 @@ router28.post("/:id/evolution-draft", requireAi, async (req, res) => {
 });
 var transcripts_default = router28;
 
-// server/routes/commissions.ts
+// server/routes/followups.ts
 import { Router as Router29 } from "express";
-import { eq as eq45, and as and33, gte as gte9, lte as lte8 } from "drizzle-orm";
-import { z as z26 } from "zod";
+import { and as and33, eq as eq45, isNotNull as isNotNull3, isNull as isNull13 } from "drizzle-orm";
 var router29 = Router29();
+router29.use(checkAuth);
+var guard2 = [requireAi, checkPatientAccess, requireClinicalOwner];
+var MAX_RECORDS = 10;
+var RECORD_CHARS = 1400;
+var TOTAL_CHARS = 14e3;
+var br = (iso2) => {
+  const [y, m, d] = iso2.slice(0, 10).split("-");
+  return `${d}/${m}/${y}`;
+};
+var cut = (s, n) => {
+  const t = (s ?? "").trim();
+  return t.length > n ? `${t.slice(0, n)}\u2026` : t;
+};
+function summaryText(s) {
+  const parts = [
+    s.temas.length && `temas: ${s.temas.join("; ")}`,
+    s.relatos.length && `relatos: ${s.relatos.join("; ")}`,
+    s.emocoes.length && `emo\xE7\xF5es: ${s.emocoes.join("; ")}`,
+    s.combinados.length && `combinados: ${s.combinados.join("; ")}`,
+    s.pontosDeAtencao.length && `pontos de aten\xE7\xE3o: ${s.pontosDeAtencao.join("; ")}`
+  ].filter(Boolean);
+  return parts.join(" | ");
+}
+async function collect(patientId, psychologistId) {
+  const sessions = (await storage.listSessionsByPatientId(patientId)).filter(
+    (s) => s.isActive !== false && (s.evolutionNotes?.trim() || s.clinicalObservations?.trim() || s.nextSteps?.trim())
+  );
+  const consent = await activeConsent(patientId, psychologistId);
+  const transcripts = consent ? await db.select().from(sessionTranscripts).where(
+    and33(
+      eq45(sessionTranscripts.patientId, patientId),
+      eq45(sessionTranscripts.psychologistId, psychologistId),
+      eq45(sessionTranscripts.consentId, consent.id),
+      isNotNull3(sessionTranscripts.summaryEnc),
+      isNull13(sessionTranscripts.deletedAt)
+    )
+  ) : [];
+  const bySession = new Map(transcripts.filter((t) => t.clinicalSessionId).map((t) => [t.clinicalSessionId, t]));
+  const items = sessions.map((s) => {
+    const t = bySession.get(s.id) ?? null;
+    const date3 = `${String(s.sessionDate).slice(0, 10)} ${s.sessionTime ?? ""}`;
+    return {
+      key: date3,
+      sessionId: s.id,
+      transcript: t,
+      date: String(s.sessionDate).slice(0, 10),
+      text: (label) => cut(
+        [
+          `${label} \u2014 sess\xE3o de ${br(String(s.sessionDate))}`,
+          s.evolutionNotes?.trim() && `Evolu\xE7\xE3o: ${s.evolutionNotes.trim()}`,
+          s.clinicalObservations?.trim() && `Observa\xE7\xF5es: ${s.clinicalObservations.trim()}`,
+          s.nextSteps?.trim() && `Pr\xF3ximos passos: ${s.nextSteps.trim()}`,
+          t && `Resumo da transcri\xE7\xE3o: ${summaryText(decryptJson(t.summaryEnc))}`
+        ].filter(Boolean).join("\n"),
+        RECORD_CHARS
+      )
+    };
+  });
+  for (const t of transcripts.filter((x) => !x.clinicalSessionId)) {
+    const iso2 = t.startedAt.toISOString();
+    items.push({
+      key: iso2.slice(0, 16).replace("T", " "),
+      sessionId: null,
+      transcript: t,
+      date: iso2.slice(0, 10),
+      text: (label) => cut(`${label} \u2014 sess\xE3o de ${br(iso2)} (transcrita, sem evolu\xE7\xE3o registrada)
+Resumo da transcri\xE7\xE3o: ${summaryText(decryptJson(t.summaryEnc))}`, RECORD_CHARS)
+    });
+  }
+  items.sort((a, b) => a.key.localeCompare(b.key));
+  const recent = items.slice(-MAX_RECORDS);
+  return {
+    items: recent,
+    sessionIds: recent.map((i) => i.sessionId).filter((x) => x !== null),
+    transcriptIds: recent.map((i) => i.transcript?.id).filter((x) => !!x)
+  };
+}
+var sameIds = (a, b) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
+async function cached(patientId, psychologistId) {
+  const [row] = await db.select().from(patientFollowups).where(and33(eq45(patientFollowups.patientId, patientId), eq45(patientFollowups.psychologistId, psychologistId)));
+  return row ?? null;
+}
+router29.get("/:id/followup", ...guard2, async (req, res) => {
+  try {
+    if (!clinicalCryptoReady()) return res.status(503).json({ message: "A prote\xE7\xE3o de dados cl\xEDnicos n\xE3o est\xE1 configurada." });
+    const patient = req.patient;
+    const own = req.ownPsychologist;
+    const [row, material] = await Promise.all([cached(patient.id, own.id), collect(patient.id, own.id)]);
+    if (row) {
+      await auditClinical({
+        companyId: req.companyId,
+        userId: req.user.id,
+        action: "followup_view",
+        resourceType: "patient_followup",
+        resourceId: row.id,
+        patientId: patient.id,
+        ip: req.ip,
+        userAgent: req.get("user-agent")
+      });
+    }
+    const stored = row ? decryptJson(row.contentEnc) : null;
+    res.json({
+      followup: stored?.data ?? null,
+      refs: stored?.refs ?? {},
+      generatedAt: row?.generatedAt ?? null,
+      stale: !!row && (!sameIds(row.sourceSessionIds, material.sessionIds) || !sameIds(row.sourceTranscriptIds, material.transcriptIds)),
+      recordCount: material.items.length
+    });
+  } catch (error) {
+    console.error("GET followup error:", error);
+    res.status(500).json({ message: "Erro ao abrir o acompanhamento." });
+  }
+});
+router29.post("/:id/followup/refresh", ...guard2, async (req, res) => {
+  try {
+    if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "A IA n\xE3o est\xE1 configurada." });
+    if (!clinicalCryptoReady()) return res.status(503).json({ message: "A prote\xE7\xE3o de dados cl\xEDnicos n\xE3o est\xE1 configurada." });
+    const patient = req.patient;
+    const own = req.ownPsychologist;
+    const material = await collect(patient.id, own.id);
+    if (material.items.length < 2) {
+      return res.status(409).json({ message: "O acompanhamento precisa de pelo menos 2 sess\xF5es com evolu\xE7\xE3o registrada.", code: "TOO_FEW" });
+    }
+    let items = material.items;
+    let texts = items.map((it, i) => it.text(`S${i + 1}`));
+    while (texts.join("\n\n").length > TOTAL_CHARS && items.length > 2) {
+      items = items.slice(1);
+      texts = items.map((it, i) => it.text(`S${i + 1}`));
+    }
+    const refs2 = Object.fromEntries(
+      items.map((it, i) => [`S${i + 1}`, { sessionId: it.sessionId, transcriptId: it.transcript?.id ?? null, date: it.date }])
+    );
+    const raw = await buildFollowup(texts, patient);
+    const keep = (codes) => Array.from(new Set(codes.map((c) => c.trim().toUpperCase()))).filter((c) => refs2[c]);
+    const data = {
+      temasRecorrentes: raw.temasRecorrentes.filter((x) => x.tema.trim()).slice(0, 6).map((x) => ({ ...x, sessoes: keep(x.sessoes) })),
+      mudancas: raw.mudancas.filter((x) => x.aspecto.trim()).slice(0, 6).map((x) => ({ ...x, sessoes: keep(x.sessoes) })),
+      combinadosPendentes: raw.combinadosPendentes.filter((x) => x.texto.trim()).slice(0, 6).map((x) => ({ ...x, sessoes: keep(x.sessoes) })),
+      pontosParaExplorar: raw.pontosParaExplorar.filter((x) => x.texto.trim()).slice(0, 6).map((x) => ({ ...x, sessoes: keep(x.sessoes) }))
+    };
+    const values = {
+      contentEnc: encryptJson({ data, refs: refs2 }),
+      // the whole candidate set (not only what fit the budget) decides "stale"
+      sourceSessionIds: material.sessionIds,
+      sourceTranscriptIds: material.transcriptIds,
+      model: GROQ_TEXT_MODEL,
+      generatedAt: /* @__PURE__ */ new Date()
+    };
+    const [row] = await db.insert(patientFollowups).values({ companyId: req.companyId, patientId: patient.id, psychologistId: own.id, ...values }).onConflictDoUpdate({ target: [patientFollowups.patientId, patientFollowups.psychologistId], set: values }).returning();
+    await auditClinical({
+      companyId: req.companyId,
+      userId: req.user.id,
+      action: "followup_generated",
+      resourceType: "patient_followup",
+      resourceId: row.id,
+      patientId: patient.id,
+      ip: req.ip,
+      userAgent: req.get("user-agent"),
+      details: { sessions: items.length }
+    });
+    res.json({ followup: data, refs: refs2, generatedAt: row.generatedAt, stale: false, recordCount: material.items.length });
+  } catch (error) {
+    if (error instanceof AIQuotaError) return res.status(503).json({ message: error.message });
+    if (error instanceof AIServiceError) return res.status(502).json({ message: error.message });
+    console.error("POST followup refresh error:", error);
+    res.status(500).json({ message: "Erro ao gerar o acompanhamento." });
+  }
+});
+var followups_default = router29;
+
+// server/routes/commissions.ts
+import { Router as Router30 } from "express";
+import { eq as eq46, and as and34, gte as gte9, lte as lte8 } from "drizzle-orm";
+import { z as z26 } from "zod";
+var router30 = Router30();
 function adminOnly(req, res, next) {
   if (!req.user || req.user.role !== "admin") {
     return res.status(403).json({ message: "Acesso negado. Somente administradores." });
   }
   next();
 }
-router29.use(adminOnly);
+router30.use(adminOnly);
 function hoursFromTime(start, end) {
   const [sh, sm] = start.split(":").map(Number);
   const [eh, em] = end.split(":").map(Number);
@@ -14910,10 +15127,10 @@ async function calcCommissionPreview(companyId, psychologistId, periodStart, per
     roomId: roomBookings.roomId,
     roomName: rooms.name,
     roomHourlyRate: rooms.hourlyRate
-  }).from(roomBookings).leftJoin(rooms, eq45(roomBookings.roomId, rooms.id)).where(
-    and33(
-      eq45(roomBookings.companyId, companyId),
-      eq45(roomBookings.psychologistId, psychologistId),
+  }).from(roomBookings).leftJoin(rooms, eq46(roomBookings.roomId, rooms.id)).where(
+    and34(
+      eq46(roomBookings.companyId, companyId),
+      eq46(roomBookings.psychologistId, psychologistId),
       gte9(roomBookings.date, periodStart),
       lte8(roomBookings.date, periodEnd)
     )
@@ -14950,7 +15167,7 @@ async function calcCommissionPreview(companyId, psychologistId, periodStart, per
   const totalRepasse = items.reduce((acc, i) => acc + i.repasseValue, 0);
   return { items, totalRoomsValue, totalRepasse, totalBookings: items.length };
 }
-router29.get("/dashboard", async (req, res) => {
+router30.get("/dashboard", async (req, res) => {
   try {
     const month = req.query.month || (/* @__PURE__ */ new Date()).toISOString().slice(0, 7);
     const data = await storage.getCommissionDashboard(req.companyId, month);
@@ -14959,7 +15176,7 @@ router29.get("/dashboard", async (req, res) => {
     res.status(500).json({ message: "Erro ao buscar dashboard" });
   }
 });
-router29.get("/", async (req, res) => {
+router30.get("/", async (req, res) => {
   try {
     const { psychologistId, status, periodStart, periodEnd } = req.query;
     const list = await storage.listCommissions(req.companyId, {
@@ -14980,7 +15197,7 @@ router29.get("/", async (req, res) => {
     res.status(500).json({ message: "Erro ao listar comissionamentos" });
   }
 });
-router29.get("/preview", async (req, res) => {
+router30.get("/preview", async (req, res) => {
   try {
     const { psychologistId, periodStart, periodEnd } = req.query;
     if (!psychologistId || !periodStart || !periodEnd) {
@@ -14997,7 +15214,7 @@ router29.get("/preview", async (req, res) => {
     res.status(500).json({ message: "Erro ao calcular preview" });
   }
 });
-router29.get("/:id", async (req, res) => {
+router30.get("/:id", async (req, res) => {
   try {
     const c = await storage.getCommission(req.companyId, parseInt(req.params.id));
     if (!c) return res.status(404).json({ message: "Comissionamento n\xE3o encontrado" });
@@ -15008,7 +15225,7 @@ router29.get("/:id", async (req, res) => {
     res.status(500).json({ message: "Erro ao buscar comissionamento" });
   }
 });
-router29.get("/:id/items", async (req, res) => {
+router30.get("/:id/items", async (req, res) => {
   try {
     const c = await storage.getCommission(req.companyId, parseInt(req.params.id));
     if (!c) return res.status(404).json({ message: "Comissionamento n\xE3o encontrado" });
@@ -15018,7 +15235,7 @@ router29.get("/:id/items", async (req, res) => {
     res.status(500).json({ message: "Erro ao buscar itens" });
   }
 });
-router29.post("/generate", async (req, res) => {
+router30.post("/generate", async (req, res) => {
   try {
     const schema = z26.object({
       psychologistId: z26.number(),
@@ -15071,7 +15288,7 @@ router29.post("/generate", async (req, res) => {
     res.status(500).json({ message: "Erro ao gerar comissionamento" });
   }
 });
-router29.patch("/:id/pay", async (req, res) => {
+router30.patch("/:id/pay", async (req, res) => {
   try {
     const schema = z26.object({
       paymentDate: z26.string(),
@@ -15089,7 +15306,7 @@ router29.patch("/:id/pay", async (req, res) => {
     res.status(500).json({ message: "Erro ao registrar pagamento" });
   }
 });
-router29.patch("/:id/cancel", async (req, res) => {
+router30.patch("/:id/cancel", async (req, res) => {
   try {
     const c = await storage.getCommission(req.companyId, parseInt(req.params.id));
     if (!c) return res.status(404).json({ message: "Comissionamento n\xE3o encontrado" });
@@ -15100,8 +15317,8 @@ router29.patch("/:id/cancel", async (req, res) => {
     res.status(500).json({ message: "Erro ao cancelar comissionamento" });
   }
 });
-var commissions_default = router29;
-var commissionConfigsRouter = Router29();
+var commissions_default = router30;
+var commissionConfigsRouter = Router30();
 commissionConfigsRouter.use(adminOnly);
 commissionConfigsRouter.get("/", async (req, res) => {
   try {
@@ -15232,12 +15449,12 @@ async function registerRoutes(app) {
     return { message: "An unexpected error occurred" };
   };
   const ONLINE_ROOM_ID4 = 0;
-  async function foreignReference(companyId, refs, { allowOnline = false } = {}) {
-    const online = allowOnline && Number(refs.roomId) === ONLINE_ROOM_ID4;
-    if (refs.roomId !== void 0 && !online && !await storage.getRoom(companyId, Number(refs.roomId))) {
+  async function foreignReference(companyId, refs2, { allowOnline = false } = {}) {
+    const online = allowOnline && Number(refs2.roomId) === ONLINE_ROOM_ID4;
+    if (refs2.roomId !== void 0 && !online && !await storage.getRoom(companyId, Number(refs2.roomId))) {
       return "Sala n\xE3o encontrada.";
     }
-    if (refs.psychologistId !== void 0 && !await storage.getPsychologist(companyId, Number(refs.psychologistId))) {
+    if (refs2.psychologistId !== void 0 && !await storage.getPsychologist(companyId, Number(refs2.psychologistId))) {
       return "Psic\xF3loga n\xE3o encontrada.";
     }
     return null;
@@ -16565,6 +16782,7 @@ async function registerRoutes(app) {
   console.log("Registering /api/patients routes...");
   app.use("/api/patients", patient_records_default);
   app.use("/api/patients", consents_default);
+  app.use("/api/patients", followups_default);
   app.use("/api/consent", consent_public_default);
   app.use("/api/transcripts", transcripts_default);
   app.use("/api/profile", profile_default);
@@ -17675,6 +17893,18 @@ async function migrateClinicalAi() {
       CONSTRAINT session_transcript_parts_seq UNIQUE (transcript_id, seq, speaker)
     );
     ALTER TABLE session_transcripts ADD COLUMN IF NOT EXISTS summary_blocks_enc text;
+    CREATE TABLE IF NOT EXISTS patient_followups (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id),
+      patient_id integer NOT NULL REFERENCES patients(id),
+      psychologist_id integer NOT NULL REFERENCES psychologists(id),
+      content_enc text NOT NULL,
+      source_session_ids jsonb NOT NULL,
+      source_transcript_ids jsonb NOT NULL,
+      model text NOT NULL,
+      generated_at timestamp NOT NULL DEFAULT now(),
+      CONSTRAINT patient_followups_pair UNIQUE (patient_id, psychologist_id)
+    );
   `);
 }
 async function migrateCrm() {

@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import Sidebar from "@/components/sidebar";
 import MobileNav from "@/components/mobile-nav";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, User, Activity, FileText, FolderOpen, ClipboardList, Lock, ArrowLeft, ShieldX, Heart } from "lucide-react";
+import { Loader2, User, Activity, FileText, FolderOpen, ClipboardList, Lock, ArrowLeft, ShieldX, Heart, Compass } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -46,6 +46,7 @@ import AssessmentsTab from "@/components/patient-record/AssessmentsTab";
 import CuidadosTab from "@/components/patient-record/CuidadosTab";
 import { NewEvolutionDialog } from "@/components/patient-record/NewEvolutionDialog";
 import { ConsentCard } from "@/components/patient-record/ConsentCard";
+import FollowupTab from "@/components/patient-record/FollowupTab";
 
 const TAB_KEY = "prontuario_active_tab";
 
@@ -56,6 +57,7 @@ const TABS = [
     { value: "documents", label: "Documentos", icon: FolderOpen, countKey: "documents" },
     { value: "cuidados", label: "Cuidados", icon: Heart, countKey: null },
     { value: "assessments", label: "Avaliações", icon: ClipboardList, countKey: "assessments" },
+    { value: "followup", label: "Acompanhamento", icon: Compass, countKey: null }, // IA no atendimento (fase 5)
 ] as const;
 
 type TabValue = (typeof TABS)[number]["value"];
@@ -81,9 +83,17 @@ export default function PatientRecord() {
     const { user } = useAuth();
     const isAdmin = user?.role === "admin";
 
+    const aiOn = user?.role !== "receptionist" && user?.activeCompany?.aiEnabled !== false && user?.activeCompany?.features?.includes("ai") !== false;
+    const visibleTabs = TABS.filter((t) => t.value !== "followup" || aiOn);
     const [activeTab, setActiveTab] = useState<TabValue>(() => {
-        const saved = localStorage.getItem(TAB_KEY);
-        return (saved as TabValue) || "details";
+        // "Preparar sessão" opens the record on the follow-up: ?aba=acompanhamento
+        if (aiOn && new URLSearchParams(window.location.search).get("aba") === "acompanhamento") {
+            window.history.replaceState(null, "", window.location.pathname);
+            return "followup";
+        }
+        const saved = localStorage.getItem(TAB_KEY) as TabValue | null;
+        if (saved === "followup" && !aiOn) return "details";
+        return saved || "details";
     });
 
     const [editOpen, setEditOpen] = useState(false);
@@ -281,7 +291,7 @@ export default function PatientRecord() {
 
                     <Tabs value={activeTab} onValueChange={(v) => handleTabChange(v as TabValue)} className="w-full">
                         <TabsList className="w-full justify-start flex-nowrap overflow-x-auto mb-6 h-auto gap-1 rounded-2xl border border-cp-divider bg-white p-1.5 shadow-[0_10px_40px_-22px_rgba(36,54,71,0.2)]">
-                            {TABS.map(({ value, label, icon: Icon, countKey }) => {
+                            {visibleTabs.map(({ value, label, icon: Icon, countKey }) => {
                                 const count = countKey && counts ? counts[countKey as keyof TabCounts] : null;
                                 return (
                                     <TabsTrigger
@@ -347,6 +357,12 @@ export default function PatientRecord() {
                             <TabsContent value="cuidados" className="mt-0">
                                 {patient && <CuidadosTab patient={patient} />}
                             </TabsContent>
+
+                            {aiOn && (
+                                <TabsContent value="followup" className="mt-0">
+                                    {activeTab === "followup" && <FollowupTab patientId={id} onGoToSessions={() => handleTabChange("sessions")} />}
+                                </TabsContent>
+                            )}
                         </div>
                     </Tabs>
                 </main>

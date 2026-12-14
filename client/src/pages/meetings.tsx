@@ -49,6 +49,7 @@ import {
 } from "@/components/ui/popover";
 import {
   AudioLines,
+  Compass,
   Video,
   Plus,
   ExternalLink,
@@ -209,7 +210,10 @@ function MeetingCard({
   onEnterMeet,
   transcript,
   onViewTranscript,
+  showPrepare,
 }: {
+  /** "Preparar sessão": opens the patient's follow-up (IA no atendimento, fase 5) */
+  showPrepare?: boolean;
   transcript?: TranscriptMeta;
   onViewTranscript?: (id: number) => void;
   meeting: Meeting;
@@ -290,6 +294,15 @@ function MeetingCard({
 
       {/* Actions */}
       <div className="mt-3 flex flex-wrap gap-2">
+        {showPrepare && (meeting.status === "scheduled" || meeting.status === "active") && (
+          <Link
+            href={`/patients/${meeting.patientId}/record?aba=acompanhamento`}
+            className="inline-flex h-8 items-center rounded-lg border border-cp-border px-3 text-xs font-medium text-cp-ink hover:bg-cp-hover"
+          >
+            <Compass className="h-3 w-3 mr-1" />
+            Preparar sessão
+          </Link>
+        )}
         {meeting.status === "scheduled" && (
           <>
             <Button
@@ -792,6 +805,7 @@ export default function Meetings() {
                   onSendLink={(m) => sendLinkMutation.mutate(m.id)}
                   onViewNotes={(m) => { setViewNotesMeeting(m); setNotesText(m.notes || ""); setEditingNotes(false); }}
                   transcript={transcriptByMeeting.get(meeting.id)}
+                  showPrepare={transcription.aiOn}
                   onViewTranscript={setViewTranscriptId}
                   onCancel={(m) => setCancelMeetingId(m.id)}
                   onEnterMeet={(m) => window.open(m.meetLink!, "_blank")}

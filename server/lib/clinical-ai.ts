@@ -240,3 +240,40 @@ export async function draftEvolutionFromSession(input: {
   }
   return completeJson("clinical draftEvolutionFromSession", SESSION_DRAFT_SYSTEM, user, evolutionDraftSchema);
 }
+
+// ========== Fase 5: acompanhamento entre sessões ==========
+
+const refs = z.preprocess((v) => (Array.isArray(v) ? v.map(String) : typeof v === "string" ? [v] : []), z.array(z.string()));
+const objList = <T extends z.ZodRawShape>(shape: T) =>
+  z.preprocess((v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []), z.array(z.object(shape)));
+
+export const followupSchema = z.object({
+  temasRecorrentes: objList({ tema: str, sessoes: refs }),
+  mudancas: objList({ aspecto: str, antes: str, agora: str, sessoes: refs }),
+  combinadosPendentes: objList({ texto: str, sessoes: refs }),
+  pontosParaExplorar: objList({ texto: str, sessoes: refs }),
+});
+export type Followup = z.output<typeof followupSchema>;
+
+const FOLLOWUP_SYSTEM = `Você ajuda psicólogas a acompanhar a evolução de um(a) paciente ENTRE as sessões. Você recebe os registros das últimas sessões, em ordem cronológica, cada um com um código (S1, S2, ...). Seu papel é organizar o que está escrito para apoiar a reflexão da psicóloga, nunca concluir por ela.
+
+${BASE_RULES}
+- Cada item deve citar, em "sessoes", os códigos das sessões de onde saiu (ex.: ["S2","S5"]). Use só códigos que existem.
+- "mudancas": só quando os registros mostram claramente uma diferença entre sessões; "antes" e "agora" com as palavras dos registros.
+- "combinadosPendentes": combinados ou tarefas registrados que não aparecem como retomados ou concluídos em sessões posteriores.
+- "pontosParaExplorar": assuntos citados que não foram aprofundados ou que a psicóloga marcou para retomar; escreva como tema, não como interpretação.
+- No máximo 6 itens por lista.
+
+Formato do JSON:
+{
+  "temasRecorrentes": [{"tema": "...", "sessoes": ["S1","S3"]}],
+  "mudancas": [{"aspecto": "...", "antes": "...", "agora": "...", "sessoes": ["S1","S4"]}],
+  "combinadosPendentes": [{"texto": "...", "sessoes": ["S4"]}],
+  "pontosParaExplorar": [{"texto": "...", "sessoes": ["S2"]}]
+}`;
+
+/** Follow-up reading of the records (already labeled S1..Sn, oldest first, pseudonymized here). */
+export function buildFollowup(records: string[], patient: { fullName?: string | null; cpf?: string | null }) {
+  const user = records.map((r) => pseudonymize(r, patient)).join("\n\n");
+  return completeJson("clinical buildFollowup", FOLLOWUP_SYSTEM, `Registros das sessões:\n\n${user}`, followupSchema, 3000);
+}

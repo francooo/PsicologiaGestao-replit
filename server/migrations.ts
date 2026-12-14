@@ -480,6 +480,18 @@ async function migrateClinicalAi() {
       CONSTRAINT session_transcript_parts_seq UNIQUE (transcript_id, seq, speaker)
     );
     ALTER TABLE session_transcripts ADD COLUMN IF NOT EXISTS summary_blocks_enc text;
+    CREATE TABLE IF NOT EXISTS patient_followups (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id),
+      patient_id integer NOT NULL REFERENCES patients(id),
+      psychologist_id integer NOT NULL REFERENCES psychologists(id),
+      content_enc text NOT NULL,
+      source_session_ids jsonb NOT NULL,
+      source_transcript_ids jsonb NOT NULL,
+      model text NOT NULL,
+      generated_at timestamp NOT NULL DEFAULT now(),
+      CONSTRAINT patient_followups_pair UNIQUE (patient_id, psychologist_id)
+    );
   `);
 }
 
