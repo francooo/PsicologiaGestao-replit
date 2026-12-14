@@ -479,6 +479,7 @@ async function migrateClinicalAi() {
       created_at timestamp NOT NULL DEFAULT now(),
       CONSTRAINT session_transcript_parts_seq UNIQUE (transcript_id, seq, speaker)
     );
+    ALTER TABLE session_transcripts ADD COLUMN IF NOT EXISTS summary_blocks_enc text;
   `);
 }
 

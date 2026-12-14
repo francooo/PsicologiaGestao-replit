@@ -283,7 +283,9 @@ var insertClinicalSessionSchema = createInsertSchema(clinicalSessions).pick({
   evolutionNotes: true,
   clinicalObservations: true,
   nextSteps: true,
-  aiDraft: true
+  aiDraft: true,
+  meetingId: true,
+  transcriptId: true
 });
 var patientDocuments = pgTable("patient_documents", {
   id: serial("id").primaryKey(),
@@ -634,6 +636,8 @@ var sessionTranscripts = pgTable("session_transcripts", {
   endedAt: timestamp("ended_at"),
   durationSec: integer("duration_sec"),
   summaryEnc: text("summary_enc"),
+  summaryBlocksEnc: text("summary_blocks_enc"),
+  // partial summaries while the summary is built step by step
   summaryModel: text("summary_model"),
   summaryAt: timestamp("summary_at"),
   deletedAt: timestamp("deleted_at"),
@@ -4195,6 +4199,112 @@ ${prev}
   }
   return completeJson("clinical draftEvolution", DRAFT_SYSTEM, user, evolutionDraftSchema);
 }
+var quoteList = z3.preprocess(
+  (v) => Array.isArray(v) ? v.filter((q) => q && typeof q === "object").map((q) => ({ texto: String(q.texto ?? ""), minuto: String(q.minuto ?? ""), falante: String(q.falante ?? "") })).filter((q) => q.texto.trim()) : [],
+  z3.array(z3.object({ texto: z3.string(), minuto: z3.string(), falante: z3.string() }))
+);
+var sessionSummarySchema = z3.object({
+  temas: strList,
+  relatos: strList,
+  emocoes: strList,
+  eventos: strList,
+  combinados: strList,
+  frasesMarcantes: quoteList,
+  pontosDeAtencao: strList
+});
+var emptySummary = () => ({
+  temas: [],
+  relatos: [],
+  emocoes: [],
+  eventos: [],
+  combinados: [],
+  frasesMarcantes: [],
+  pontosDeAtencao: []
+});
+var SUMMARY_FORMAT = `Formato do JSON (listas de frases curtas; lista vazia quando n\xE3o houver):
+{
+  "temas": ["assuntos trabalhados na sess\xE3o"],
+  "relatos": ["fatos e situa\xE7\xF5es que o(a) paciente contou"],
+  "emocoes": ["emo\xE7\xF5es e estados que o(a) paciente nomeou ou descreveu, com as palavras dele(a) quando poss\xEDvel"],
+  "eventos": ["acontecimentos da vida do(a) paciente citados (trabalho, fam\xEDlia, sa\xFAde...)"],
+  "combinados": ["tarefas, combinados e pr\xF3ximos passos acertados na sess\xE3o"],
+  "frasesMarcantes": [{"texto": "fala literal, copiada do texto", "minuto": "mm:ss", "falante": "paciente | psic\xF3loga"}],
+  "pontosDeAtencao": ["pontos que a psic\xF3loga pode querer retomar (ex.: men\xE7\xE3o a risco, mudan\xE7a importante), sem interpretar nem diagnosticar"]
+}`;
+var BLOCK_SYSTEM = `Voc\xEA ajuda psic\xF3logas a organizar a transcri\xE7\xE3o autom\xE1tica de uma sess\xE3o. Voc\xEA recebe UM TRECHO da transcri\xE7\xE3o, com marca\xE7\xE3o de tempo e de quem fala ("Paciente" ou "Psic\xF3loga"). A transcri\xE7\xE3o autom\xE1tica pode ter erros: na d\xFAvida, n\xE3o use a frase.
+
+${BASE_RULES}
+- Frases marcantes: no m\xE1ximo 3 por trecho, copiadas literalmente do texto.
+
+${SUMMARY_FORMAT}`;
+var MERGE_SYSTEM = `Voc\xEA recebe os resumos parciais, em ordem, de trechos de UMA mesma sess\xE3o de psicoterapia. Junte-os num \xFAnico resumo da sess\xE3o: elimine repeti\xE7\xF5es, mantenha a ordem em que os assuntos apareceram e n\xE3o acrescente nada que n\xE3o esteja nos resumos parciais.
+
+${BASE_RULES}
+- Frases marcantes: no m\xE1ximo 6 no total, as mais relevantes, mantendo texto, minuto e falante como vieram.
+
+${SUMMARY_FORMAT}`;
+function summarizeTranscriptBlock(block, index3, total, patient) {
+  const user = `Trecho ${index3 + 1} de ${total} da transcri\xE7\xE3o:
+"""
+${pseudonymize(block, patient)}
+"""`;
+  return completeJson("clinical summarizeTranscriptBlock", BLOCK_SYSTEM, user, sessionSummarySchema, 2500);
+}
+function mergeTranscriptSummary(parts) {
+  const user = `Resumos parciais, em ordem:
+${JSON.stringify(parts)}`;
+  return completeJson("clinical mergeTranscriptSummary", MERGE_SYSTEM, user, sessionSummarySchema, 3e3);
+}
+function transcriptBlocks(lines, maxChars = 9e3) {
+  const blocks = [];
+  let cur = "";
+  for (const line of lines) {
+    if (cur && cur.length + line.length + 1 > maxChars) {
+      blocks.push(cur);
+      cur = "";
+    }
+    cur += (cur ? "\n" : "") + line.slice(0, maxChars);
+  }
+  if (cur) blocks.push(cur);
+  return blocks;
+}
+var SESSION_DRAFT_SYSTEM = `Voc\xEA ajuda psic\xF3logas a redigir a evolu\xE7\xE3o de uma sess\xE3o no prontu\xE1rio a partir do RESUMO da transcri\xE7\xE3o da sess\xE3o (e das anota\xE7\xF5es dela, quando houver). As anota\xE7\xF5es da psic\xF3loga t\xEAm prioridade sobre o resumo. Voc\xEA redige; ela revisa e decide.
+
+${BASE_RULES}
+
+Formato do JSON:
+{
+  "evolutionNotes": "texto corrido da evolu\xE7\xE3o: o que foi trabalhado, o que o(a) paciente relatou e como se apresentou",
+  "clinicalObservations": "observa\xE7\xF5es cl\xEDnicas (afeto, comportamento, ades\xE3o) s\xF3 se estiverem nas anota\xE7\xF5es ou no resumo",
+  "nextSteps": "combinados e foco para a pr\xF3xima sess\xE3o, s\xF3 se existirem",
+  "missing": ["pontos cl\xEDnicos que ficaram vagos e a psic\xF3loga pode querer completar, em frases curtas"]
+}
+
+N\xE3o cite falas literais longas na evolu\xE7\xE3o. Em "missing", cite s\xF3 conte\xFAdo cl\xEDnico, nunca data, hor\xE1rio, dura\xE7\xE3o ou nome.`;
+async function draftEvolutionFromSession(input) {
+  let user = `Resumo da transcri\xE7\xE3o da sess\xE3o de hoje:
+${JSON.stringify(input.summary)}`;
+  if (input.notes?.trim()) user += `
+
+Anota\xE7\xF5es da psic\xF3loga:
+"""
+${pseudonymize(input.notes.slice(0, 4e3), input.patient)}
+"""`;
+  if (input.previous) {
+    const prev = pseudonymize(
+      `${input.previous.evolutionNotes.slice(0, 2500)}${input.previous.nextSteps ? `
+Pr\xF3ximos passos combinados: ${input.previous.nextSteps.slice(0, 800)}` : ""}`,
+      input.patient
+    );
+    user += `
+
+Evolu\xE7\xE3o da sess\xE3o anterior (${input.previous.date}), s\xF3 como contexto de continuidade:
+"""
+${prev}
+"""`;
+  }
+  return completeJson("clinical draftEvolutionFromSession", SESSION_DRAFT_SYSTEM, user, evolutionDraftSchema);
+}
 
 // server/routes/patient-records.ts
 var router2 = Router2();
@@ -4521,7 +4631,20 @@ router2.post("/:id/sessions", checkPatientAccess, async (req, res) => {
     if (req.user.role === "psychologist" && psychologist.userId !== userId) {
       return res.status(403).json({ message: "Voc\xEA s\xF3 pode registrar evolu\xE7\xF5es em seu pr\xF3prio nome." });
     }
+    let transcript;
+    if (data.transcriptId) {
+      [transcript] = await db.select().from(sessionTranscripts).where(eq6(sessionTranscripts.id, data.transcriptId));
+      if (!transcript || transcript.companyId !== req.companyId || transcript.patientId !== patientId || transcript.psychologistId !== psychologist.id || transcript.deletedAt) {
+        return res.status(400).json({ message: "Transcri\xE7\xE3o inv\xE1lida para esta evolu\xE7\xE3o." });
+      }
+      data.meetingId = transcript.meetingId;
+    } else {
+      data.meetingId = null;
+    }
     const session3 = await storage.createSession(data);
+    if (transcript) {
+      await db.update(sessionTranscripts).set({ clinicalSessionId: session3.id }).where(eq6(sessionTranscripts.id, transcript.id));
+    }
     await storage.createAuditLog(req.companyId, {
       userId,
       action: "create",
@@ -4530,7 +4653,7 @@ router2.post("/:id/sessions", checkPatientAccess, async (req, res) => {
       patientId,
       ipAddress: req.ip || null,
       userAgent: req.get("user-agent") || null,
-      details: { date: session3.sessionDate, aiDraft: !!session3.aiDraft }
+      details: { date: session3.sessionDate, aiDraft: !!session3.aiDraft, transcriptId: transcript?.id ?? null }
     });
     res.status(201).json(session3);
   } catch (error) {
@@ -4546,7 +4669,7 @@ router2.put("/sessions/:sessionId", checkSessionAccess, async (req, res) => {
   try {
     const sessionId = parseInt(req.params.sessionId);
     const userId = req.user.id;
-    const { patientId: _patientId, ...data } = insertClinicalSessionSchema.partial().parse(req.body);
+    const { patientId: _patientId, meetingId: _meetingId, transcriptId: _transcriptId, ...data } = insertClinicalSessionSchema.partial().parse(req.body);
     const oldSession = await storage.getSession(sessionId);
     if (!oldSession) return res.status(404).json({ message: "Sess\xE3o n\xE3o encontrada" });
     if (req.user.role === "psychologist") {
@@ -14633,34 +14756,130 @@ router28.post("/:id/finish", requireAi, async (req, res) => {
     const t = await ownTranscript(req, Number(req.params.id));
     if (t.status !== "recording") return res.json(t);
     const endedAt = /* @__PURE__ */ new Date();
-    const [updated] = await db.update(sessionTranscripts).set({ status: "ready", endedAt, durationSec: Math.round((endedAt.getTime() - t.startedAt.getTime()) / 1e3) }).where(eq44(sessionTranscripts.id, t.id)).returning();
+    const [updated] = await db.update(sessionTranscripts).set({ status: "processing", endedAt, durationSec: Math.round((endedAt.getTime() - t.startedAt.getTime()) / 1e3) }).where(eq44(sessionTranscripts.id, t.id)).returning();
     await audit4(req, t, "transcript_finished", { durationSec: updated.durationSec });
     res.json(updated);
   } catch (error) {
     fail(res, error, "POST transcript finish error:");
   }
 });
+async function transcriptLines(t) {
+  const parts = await db.select().from(sessionTranscriptParts).where(eq44(sessionTranscriptParts.transcriptId, t.id)).orderBy(asc9(sessionTranscriptParts.startSec), asc9(sessionTranscriptParts.seq));
+  return parts.flatMap((p) => decryptJson(p.textEnc).map((s) => ({ speaker: p.speaker, sec: s.s, text: s.t }))).sort((a, b) => a.sec - b.sec);
+}
+var mmss = (sec) => `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+var lineText = (l) => `[${mmss(l.sec)}] ${l.speaker === "patient" ? "Paciente" : "Psic\xF3loga"}: ${l.text}`;
+async function consentStillActive(t) {
+  const consent = await activeConsent(t.patientId, t.psychologistId);
+  return !!consent && consent.id === t.consentId;
+}
 router28.get("/:id", requireAi, async (req, res) => {
   try {
     const t = await ownTranscript(req, Number(req.params.id));
     if (t.deletedAt) return res.status(410).json({ message: "Esta transcri\xE7\xE3o foi apagada.", deletedAt: t.deletedAt });
     if (!clinicalCryptoReady()) return res.status(503).json({ message: "A prote\xE7\xE3o de dados cl\xEDnicos n\xE3o est\xE1 configurada." });
-    const parts = await db.select().from(sessionTranscriptParts).where(eq44(sessionTranscriptParts.transcriptId, t.id)).orderBy(asc9(sessionTranscriptParts.startSec), asc9(sessionTranscriptParts.seq));
-    const lines = parts.flatMap((p) => decryptJson(p.textEnc).map((s) => ({ speaker: p.speaker, sec: s.s, text: s.t }))).sort((a, b) => a.sec - b.sec);
+    const lines = await transcriptLines(t);
     await audit4(req, t, "transcript_view");
     res.json({
       id: t.id,
       meetingId: t.meetingId,
       patientId: t.patientId,
+      clinicalSessionId: t.clinicalSessionId,
       status: t.status,
       startedAt: t.startedAt,
       endedAt: t.endedAt,
       durationSec: t.durationSec,
       verbalConfirmedAt: t.verbalConfirmedAt,
+      summary: t.summaryEnc ? decryptJson(t.summaryEnc) : null,
+      summaryAt: t.summaryAt,
+      consentActive: await consentStillActive(t),
       lines
     });
   } catch (error) {
     fail(res, error, "GET transcript error:");
+  }
+});
+function aiFail(res, error, context) {
+  if (error instanceof AIQuotaError) {
+    return res.status(503).json({ message: "A IA est\xE1 com muitos pedidos. Continuando em instantes\u2026", code: "RETRY", retryAfter: 20 });
+  }
+  if (error instanceof AIServiceError) return res.status(502).json({ message: error.message });
+  return fail(res, error, context);
+}
+router28.post("/:id/summary", requireAi, async (req, res) => {
+  try {
+    if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "A IA n\xE3o est\xE1 configurada." });
+    if (!clinicalCryptoReady()) return res.status(503).json({ message: "A prote\xE7\xE3o de dados cl\xEDnicos n\xE3o est\xE1 configurada." });
+    const body = z25.object({ restart: z25.boolean().optional() }).parse(req.body ?? {});
+    let t = await ownTranscript(req, Number(req.params.id));
+    if (t.deletedAt) return res.status(410).json({ message: "Esta transcri\xE7\xE3o foi apagada." });
+    if (t.status === "recording") return res.status(409).json({ message: "Encerre a transcri\xE7\xE3o antes de resumir." });
+    if (!await consentStillActive(t)) {
+      return res.status(403).json({ message: "O consentimento foi revogado: a transcri\xE7\xE3o n\xE3o pode mais ser processada pela IA.", code: "CONSENT_REVOKED" });
+    }
+    if (t.summaryEnc && !body.restart) return res.json({ done: true, step: 1, total: 1 });
+    const patient = await storage.getPatient(req.companyId, t.patientId);
+    const lines = await transcriptLines(t);
+    const blocks = transcriptBlocks(lines.map(lineText));
+    const total = blocks.length > 1 ? blocks.length + 1 : 1;
+    if (!blocks.length) {
+      await db.update(sessionTranscripts).set({ summaryEnc: encryptJson(emptySummary()), summaryModel: GROQ_TEXT_MODEL, summaryAt: /* @__PURE__ */ new Date(), summaryBlocksEnc: null, status: "ready" }).where(eq44(sessionTranscripts.id, t.id));
+      return res.json({ done: true, step: 1, total: 1 });
+    }
+    if (body.restart) {
+      [t] = await db.update(sessionTranscripts).set({ summaryBlocksEnc: null, status: "processing" }).where(eq44(sessionTranscripts.id, t.id)).returning();
+    }
+    const done = t.summaryBlocksEnc ? decryptJson(t.summaryBlocksEnc) : [];
+    const partial = done.length <= blocks.length ? done : [];
+    if (partial.length < blocks.length) {
+      const next = await summarizeTranscriptBlock(blocks[partial.length], partial.length, blocks.length, patient ?? {});
+      partial.push(next);
+      if (blocks.length > 1) {
+        await db.update(sessionTranscripts).set({ summaryBlocksEnc: encryptJson(partial), status: "processing" }).where(eq44(sessionTranscripts.id, t.id));
+        return res.json({ done: false, step: partial.length, total });
+      }
+    }
+    const summary = partial.length === 1 ? partial[0] : await mergeTranscriptSummary(partial);
+    await db.update(sessionTranscripts).set({ summaryEnc: encryptJson(summary), summaryModel: GROQ_TEXT_MODEL, summaryAt: /* @__PURE__ */ new Date(), summaryBlocksEnc: null, status: "ready" }).where(eq44(sessionTranscripts.id, t.id));
+    await audit4(req, t, "transcript_summarized", { blocks: blocks.length });
+    res.json({ done: true, step: total, total });
+  } catch (error) {
+    if (error instanceof AIServiceError && !(error instanceof AIQuotaError)) {
+      await db.update(sessionTranscripts).set({ status: "failed" }).where(eq44(sessionTranscripts.id, Number(req.params.id))).catch(() => void 0);
+    }
+    aiFail(res, error, "POST transcript summary error:");
+  }
+});
+router28.post("/:id/evolution-draft", requireAi, async (req, res) => {
+  try {
+    if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "A IA n\xE3o est\xE1 configurada." });
+    const body = z25.object({ includePrevious: z25.boolean().optional() }).parse(req.body ?? {});
+    const t = await ownTranscript(req, Number(req.params.id));
+    if (t.deletedAt) return res.status(410).json({ message: "Esta transcri\xE7\xE3o foi apagada." });
+    if (!t.summaryEnc) return res.status(409).json({ message: "Gere o resumo da sess\xE3o primeiro.", code: "NO_SUMMARY" });
+    if (!await consentStillActive(t)) {
+      return res.status(403).json({ message: "O consentimento foi revogado: a transcri\xE7\xE3o n\xE3o pode mais ser processada pela IA.", code: "CONSENT_REVOKED" });
+    }
+    const patient = await storage.getPatient(req.companyId, t.patientId);
+    let notes = null;
+    if (t.meetingId) {
+      const [m] = await db.select({ notes: meetings.notes }).from(meetings).where(eq44(meetings.id, t.meetingId));
+      notes = m?.notes ?? null;
+    }
+    let previous = null;
+    if (body.includePrevious) {
+      const sessions = await storage.listSessionsByPatientId(t.patientId);
+      const last = sessions.filter((s) => s.isActive !== false && s.evolutionNotes?.trim() && s.psychologistId === t.psychologistId).sort((a, b) => `${b.sessionDate} ${b.sessionTime}`.localeCompare(`${a.sessionDate} ${a.sessionTime}`))[0];
+      if (last) {
+        const [y, m, d] = String(last.sessionDate).slice(0, 10).split("-");
+        previous = { date: `${d}/${m}/${y}`, evolutionNotes: last.evolutionNotes, nextSteps: last.nextSteps };
+      }
+    }
+    const draft = await draftEvolutionFromSession({ summary: decryptJson(t.summaryEnc), notes, previous, patient: patient ?? {} });
+    await audit4(req, t, "ai_draft_generated", { source: "transcript", usedNotes: !!notes?.trim(), usedPrevious: !!previous });
+    res.json({ ...draft, usedPrevious: !!previous, transcriptId: t.id, meetingId: t.meetingId, sessionDate: t.startedAt });
+  } catch (error) {
+    aiFail(res, error, "POST transcript evolution-draft error:");
   }
 });
 var transcripts_default = router28;
@@ -17455,6 +17674,7 @@ async function migrateClinicalAi() {
       created_at timestamp NOT NULL DEFAULT now(),
       CONSTRAINT session_transcript_parts_seq UNIQUE (transcript_id, seq, speaker)
     );
+    ALTER TABLE session_transcripts ADD COLUMN IF NOT EXISTS summary_blocks_enc text;
   `);
 }
 async function migrateCrm() {

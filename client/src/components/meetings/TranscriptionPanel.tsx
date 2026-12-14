@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { AudioLines, FileSignature, Headphones, Loader2, Pause, Play, Square } from "lucide-react";
+import { AudioLines, FileSignature, Headphones, Loader2, Pause, Play, Sparkles, Square } from "lucide-react";
 import { Link } from "wouter";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,6 +13,7 @@ import { errorMessage } from "@/lib/api-error";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 import { CaptureError, SessionRecorder, canTranscribeSessions, captureSessionAudio } from "./session-recorder";
+import { runSummary, type SummaryProgress } from "./summary";
 
 type TranscriptStatus = {
   available: boolean;
@@ -39,7 +40,7 @@ type Phase = "idle" | "starting" | "recording" | "paused" | "stopping";
 const clock = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
 
 /** Recording state of the active session; lives in the meetings page so the banner and "Encerrar" share it. */
-export function useSessionTranscription(meetingId: number | null) {
+export function useSessionTranscription(meetingId: number | null, onSummaryReady?: () => void) {
   const { user } = useAuth();
   const company = user?.activeCompany;
   const aiOn = company?.aiEnabled !== false && company?.features?.includes("ai") !== false;
@@ -123,7 +124,16 @@ export function useSessionTranscription(meetingId: number | null) {
     setPhase("stopping");
     try {
       await r?.stop();
-      if (id) await apiRequest("POST", `/api/transcripts/${id}/finish`);
+      if (id) {
+        await apiRequest("POST", `/api/transcripts/${id}/finish`);
+        // the summary starts right away; if the page closes, it can be generated later from "Transcrição"
+        runSummary(id)
+          .then(() => {
+            queryClient.invalidateQueries({ queryKey: ["/api/transcripts/mine"] });
+            onSummaryReady?.();
+          })
+          .catch(() => undefined);
+      }
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -134,7 +144,7 @@ export function useSessionTranscription(meetingId: number | null) {
       queryClient.invalidateQueries({ queryKey: [statusUrl] });
       queryClient.invalidateQueries({ queryKey: ["/api/transcripts/mine"] });
     }
-  }, [status.data, statusUrl]);
+  }, [status.data, statusUrl, onSummaryReady]);
 
   const { refetch } = status;
   const refresh = useCallback(() => void refetch(), [refetch]);
@@ -253,27 +263,112 @@ export function TranscriptionStartDialog({ t, open, onClose }: { t: SessionTrans
   );
 }
 
+type Quote = { texto: string; minuto: string; falante: string };
+type Summary = {
+  temas: string[];
+  relatos: string[];
+  emocoes: string[];
+  eventos: string[];
+  combinados: string[];
+  frasesMarcantes: Quote[];
+  pontosDeAtencao: string[];
+};
+
 type TranscriptText = {
   id: number;
+  patientId: number;
+  clinicalSessionId: number | null;
+  status: TranscriptMeta["status"];
   startedAt: string;
   durationSec: number | null;
   verbalConfirmedAt: string;
+  summary: Summary | null;
+  summaryAt: string | null;
+  consentActive: boolean;
   lines: { speaker: "psychologist" | "patient"; sec: number; text: string }[];
 };
 
-/** Reads a transcript (only the responsible psychologist; each opening is audited). */
+const SUMMARY_SECTIONS: { key: Exclude<keyof Summary, "frasesMarcantes">; title: string }[] = [
+  { key: "temas", title: "Temas" },
+  { key: "relatos", title: "Relatos" },
+  { key: "emocoes", title: "Emoções" },
+  { key: "eventos", title: "Eventos citados" },
+  { key: "combinados", title: "Combinados" },
+  { key: "pontosDeAtencao", title: "Pontos para retomar" },
+];
+
+function SummaryView({ s }: { s: Summary }) {
+  const empty = SUMMARY_SECTIONS.every((x) => !s[x.key].length) && !s.frasesMarcantes.length;
+  if (empty) return <p className="py-6 text-center text-sm text-cp-muted">A transcrição não trouxe conteúdo suficiente para um resumo.</p>;
+  return (
+    <div className="space-y-4">
+      {SUMMARY_SECTIONS.filter((x) => s[x.key].length).map((x) => (
+        <section key={x.key}>
+          <h3 className="text-[13px] font-semibold uppercase tracking-wide text-cp-muted">{x.title}</h3>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-cp-ink">
+            {s[x.key].map((item, i) => (
+              <li key={i}>{item}</li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {s.frasesMarcantes.length > 0 && (
+        <section>
+          <h3 className="text-[13px] font-semibold uppercase tracking-wide text-cp-muted">Frases marcantes</h3>
+          <div className="mt-1 space-y-1.5">
+            {s.frasesMarcantes.map((q, i) => (
+              <blockquote key={i} className="border-l-2 border-cp-sage pl-3 text-sm italic text-cp-ink">
+                "{q.texto}" <span className="not-italic text-xs text-cp-muted">({q.falante}{q.minuto ? `, ${q.minuto}` : ""})</span>
+              </blockquote>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+/** Reads a transcript and its summary (only the responsible psychologist; each opening is audited). */
 export function TranscriptDialog({ transcriptId, onClose }: { transcriptId: number | null; onClose: () => void }) {
-  const { data, isLoading, error } = useQuery<TranscriptText>({
-    queryKey: [`/api/transcripts/${transcriptId}`],
+  const url = `/api/transcripts/${transcriptId}`;
+  const { data, isLoading, error, refetch } = useQuery<TranscriptText>({
+    queryKey: [url],
     enabled: !!transcriptId,
     staleTime: 0,
     gcTime: 0,
   });
+  const [tab, setTab] = useState<"summary" | "text">("summary");
+  const [progress, setProgress] = useState<SummaryProgress | null>(null);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setTab("summary");
+    setProgress(null);
+    setSummaryError(null);
+  }, [transcriptId]);
+
+  const summarize = async (restart: boolean) => {
+    if (!transcriptId) return;
+    setBusy(true);
+    setSummaryError(null);
+    try {
+      await runSummary(transcriptId, { restart, onProgress: setProgress });
+      await refetch();
+      queryClient.invalidateQueries({ queryKey: ["/api/transcripts/mine"] });
+    } catch (e) {
+      setSummaryError(errorMessage(e));
+    } finally {
+      setBusy(false);
+      setProgress(null);
+    }
+  };
+
   return (
     <Dialog open={!!transcriptId} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[85vh] max-w-2xl overflow-hidden">
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-hidden">
         <DialogHeader>
-          <DialogTitle>Transcrição da sessão</DialogTitle>
+          <DialogTitle>Sessão transcrita</DialogTitle>
         </DialogHeader>
         {isLoading && (
           <div className="flex justify-center py-10">
@@ -285,19 +380,86 @@ export function TranscriptDialog({ transcriptId, onClose }: { transcriptId: numb
           <div className="space-y-3">
             <p className="text-xs text-cp-muted">
               {format(new Date(data.startedAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
-              {data.durationSec ? ` · ${Math.round(data.durationSec / 60)} min` : ""} · confirmação verbal registrada · texto gerado por IA, pode conter erros
+              {data.durationSec ? ` · ${Math.round(data.durationSec / 60)} min` : ""} · texto gerado por IA, pode conter erros
             </p>
-            <div className="max-h-[60vh] space-y-2 overflow-y-auto pr-1">
-              {data.lines.length === 0 && <p className="py-6 text-center text-sm text-cp-muted">Nenhuma fala foi transcrita.</p>}
-              {data.lines.map((l, i) => (
-                <div key={i} className={cn("rounded-xl px-3 py-2 text-sm", l.speaker === "patient" ? "bg-cp-sage-soft/60" : "bg-cp-bg")}>
-                  <p className="text-[11px] font-semibold text-cp-muted">
-                    {l.speaker === "patient" ? "Paciente" : "Você"} · {clock(l.sec)}
-                  </p>
-                  <p className="text-cp-ink">{l.text}</p>
-                </div>
+            <div className="flex gap-1 rounded-xl bg-cp-bg p-1">
+              {(["summary", "text"] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setTab(k)}
+                  className={cn("flex-1 rounded-lg py-1.5 text-sm font-medium", tab === k ? "bg-white text-cp-ink shadow-sm" : "text-cp-muted")}
+                >
+                  {k === "summary" ? "Resumo" : "Transcrição"}
+                </button>
               ))}
             </div>
+
+            <div className="max-h-[55vh] overflow-y-auto pr-1">
+              {tab === "text" && (
+                <div className="space-y-2">
+                  {data.lines.length === 0 && <p className="py-6 text-center text-sm text-cp-muted">Nenhuma fala foi transcrita.</p>}
+                  {data.lines.map((l, i) => (
+                    <div key={i} className={cn("rounded-xl px-3 py-2 text-sm", l.speaker === "patient" ? "bg-cp-sage-soft/60" : "bg-cp-bg")}>
+                      <p className="text-[11px] font-semibold text-cp-muted">
+                        {l.speaker === "patient" ? "Paciente" : "Você"} · {clock(l.sec)}
+                      </p>
+                      <p className="text-cp-ink">{l.text}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {tab === "summary" && (
+                <div className="space-y-3">
+                  {data.summary && <SummaryView s={data.summary} />}
+                  {!data.summary && !busy && data.consentActive && data.status !== "recording" && (
+                    <div className="space-y-3 py-4 text-center">
+                      <p className="text-sm text-cp-muted">
+                        {data.status === "failed" ? "O resumo não pôde ser gerado." : "O resumo desta sessão ainda não foi gerado."}
+                      </p>
+                      <button type="button" className={cpButton.primary} onClick={() => void summarize(data.status === "failed")}>
+                        <Sparkles className="h-4 w-4" /> {data.status === "failed" ? "Tentar de novo" : "Gerar resumo"}
+                      </button>
+                    </div>
+                  )}
+                  {!data.summary && !data.consentActive && (
+                    <InfoBanner variant="warning">O consentimento foi revogado: esta transcrição não pode mais ser processada pela IA.</InfoBanner>
+                  )}
+                  {busy && (
+                    <div className="flex flex-col items-center gap-2 py-6 text-sm text-cp-muted">
+                      <Loader2 className="h-6 w-6 animate-spin text-cp-action" />
+                      {progress?.waiting
+                        ? "A IA pediu uma pausa. Continuando em instantes…"
+                        : progress && progress.total > 1
+                          ? `Resumindo a sessão: etapa ${progress.step} de ${progress.total}`
+                          : "Resumindo a sessão…"}
+                      <p className="text-xs">Pode levar alguns minutos em sessões longas. Mantenha esta janela aberta.</p>
+                    </div>
+                  )}
+                  {summaryError && <InfoBanner variant="danger">{summaryError}</InfoBanner>}
+                </div>
+              )}
+            </div>
+
+            {data.summary && (
+              <div className="flex flex-wrap justify-end gap-2 border-t border-cp-divider pt-3">
+                {data.consentActive && (
+                  <button type="button" className={cpButton.secondary} disabled={busy} onClick={() => void summarize(true)}>
+                    Refazer resumo
+                  </button>
+                )}
+                {data.clinicalSessionId ? (
+                  <span className="flex items-center text-xs text-cp-muted">Evolução já registrada a partir desta sessão.</span>
+                ) : (
+                  data.consentActive && (
+                    <Link href={`/patients/${data.patientId}/record?evolucaoTranscricao=${data.id}`} className={cpButton.primary} onClick={onClose}>
+                      <Sparkles className="h-4 w-4" /> Gerar evolução
+                    </Link>
+                  )
+                )}
+              </div>
+            )}
           </div>
         )}
       </DialogContent>

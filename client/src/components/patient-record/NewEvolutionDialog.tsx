@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format, isValid, parse } from "date-fns";
 import { Loader2, FilePlus2, Calendar as CalendarIcon, Clock, Timer, Monitor, CircleCheck } from "lucide-react";
@@ -67,11 +67,14 @@ export function NewEvolutionDialog({
   onOpenChange,
   patientId,
   patientPsychologistId,
+  fromTranscriptId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   patientId: number;
   patientPsychologistId: number | null;
+  /** IA no atendimento (fase 4): start from the draft built from this session transcript */
+  fromTranscriptId?: number | null;
 }) {
   const { toast } = useToast();
   const { user } = useAuth();
@@ -82,6 +85,34 @@ export function NewEvolutionDialog({
   // AI draft: the last one applied (banner + aiDraft flag) and one waiting for "replace?" confirmation
   const [draft, setDraft] = useState<EvolutionDraft | null>(null);
   const [pendingDraft, setPendingDraft] = useState<EvolutionDraft | null>(null);
+  // transcript the draft came from: sent on save so the evolution links to the session and transcript
+  const [transcriptLink, setTranscriptLink] = useState<number | null>(null);
+
+  const transcriptDraft = useMutation({
+    mutationFn: async (id: number) =>
+      (await (await apiRequest("POST", `/api/transcripts/${id}/evolution-draft`, { includePrevious: true })).json()) as EvolutionDraft & {
+        transcriptId: number;
+        sessionDate: string;
+      },
+    onSuccess: (d) => {
+      const when = new Date(d.sessionDate);
+      setForm((f) => ({
+        ...f,
+        sessionDate: format(when, "yyyy-MM-dd"),
+        sessionTime: format(when, "HH:mm"),
+        sessionType: "online",
+        notes: d.evolutionNotes,
+        observations: d.clinicalObservations,
+        nextSteps: d.nextSteps,
+      }));
+      setDraft(d);
+      setTranscriptLink(d.transcriptId);
+    },
+  });
+  const { mutate: loadTranscriptDraft, reset: resetTranscriptDraft } = transcriptDraft;
+  useEffect(() => {
+    if (open && fromTranscriptId) loadTranscriptDraft(fromTranscriptId);
+  }, [open, fromTranscriptId, loadTranscriptDraft]);
 
   const applyDraft = (d: EvolutionDraft) => {
     setForm((f) => ({ ...f, notes: d.evolutionNotes, observations: d.clinicalObservations, nextSteps: d.nextSteps }));
@@ -116,6 +147,8 @@ export function NewEvolutionDialog({
       setServerError(null);
       setDraft(null);
       setPendingDraft(null);
+      setTranscriptLink(null);
+      resetTranscriptDraft();
     }
   };
 
@@ -142,6 +175,7 @@ export function NewEvolutionDialog({
         clinicalObservations: form.observations.trim() || null,
         nextSteps: form.nextSteps.trim() || null,
         aiDraft: !!draft,
+        transcriptId: transcriptLink,
       });
       return res.json();
     },
@@ -195,7 +229,17 @@ export function NewEvolutionDialog({
             </InfoBanner>
           )}
 
-          <AiDraftPanel patientId={patientId} onDraft={onDraft} />
+          {fromTranscriptId && transcriptDraft.isPending && (
+            <InfoBanner variant="info" title="Gerando o rascunho a partir da sessão transcrita…">
+              <Loader2 className="inline h-4 w-4 animate-spin" /> Usamos o resumo da sessão e as suas anotações.
+            </InfoBanner>
+          )}
+          {transcriptDraft.isError && (
+            <InfoBanner variant="danger" title="Não foi possível gerar o rascunho">
+              {errorMessage(transcriptDraft.error)}
+            </InfoBanner>
+          )}
+          {!transcriptLink && <AiDraftPanel patientId={patientId} onDraft={onDraft} />}
           {pendingDraft && (
             <InfoBanner variant="warning" title="Substituir o que você já escreveu?">
               <p>O rascunho vai trocar o texto dos campos Evolução, Observações e Próximos passos.</p>
@@ -207,7 +251,11 @@ export function NewEvolutionDialog({
           )}
           {draft && (
             <InfoBanner variant="info" title="Rascunho gerado por IA: revise antes de salvar">
-              <p>Confira cada frase e ajuste o que precisar. A evolução é sua.{draft.usedPrevious ? " A última evolução foi usada como contexto." : ""}</p>
+              <p>
+                Confira cada frase e ajuste o que precisar. A evolução é sua.
+                {transcriptLink ? " Feito a partir do resumo da sessão transcrita; ao salvar, a evolução fica ligada à transcrição." : ""}
+                {draft.usedPrevious ? " A última evolução foi usada como contexto." : ""}
+              </p>
               {draft.missing.length > 0 && (
                 <ul className="mt-1.5 list-disc pl-5">
                   {draft.missing.slice(0, 6).map((m, i) => <li key={i}>{m}</li>)}

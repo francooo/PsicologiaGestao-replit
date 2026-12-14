@@ -137,6 +137,8 @@ export const insertClinicalSessionSchema = createInsertSchema(clinicalSessions).
     clinicalObservations: true,
     nextSteps: true,
     aiDraft: true,
+    meetingId: true,
+    transcriptId: true,
 });
 
 // Patient Documents (Documentos)
@@ -555,6 +557,7 @@ export const sessionTranscripts = pgTable("session_transcripts", {
     endedAt: timestamp("ended_at"),
     durationSec: integer("duration_sec"),
     summaryEnc: text("summary_enc"),
+    summaryBlocksEnc: text("summary_blocks_enc"), // partial summaries while the summary is built step by step
     summaryModel: text("summary_model"),
     summaryAt: timestamp("summary_at"),
     deletedAt: timestamp("deleted_at"),

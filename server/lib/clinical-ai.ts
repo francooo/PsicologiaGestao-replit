@@ -121,3 +121,122 @@ export async function draftEvolution(input: {
   }
   return completeJson("clinical draftEvolution", DRAFT_SYSTEM, user, evolutionDraftSchema);
 }
+
+// ========== Fase 4: resumo da sessão transcrita e evolução a partir dele ==========
+
+const quoteList = z.preprocess(
+  (v) =>
+    Array.isArray(v)
+      ? v
+          .filter((q) => q && typeof q === "object")
+          .map((q: any) => ({ texto: String(q.texto ?? ""), minuto: String(q.minuto ?? ""), falante: String(q.falante ?? "") }))
+          .filter((q) => q.texto.trim())
+      : [],
+  z.array(z.object({ texto: z.string(), minuto: z.string(), falante: z.string() })),
+);
+
+export const sessionSummarySchema = z.object({
+  temas: strList,
+  relatos: strList,
+  emocoes: strList,
+  eventos: strList,
+  combinados: strList,
+  frasesMarcantes: quoteList,
+  pontosDeAtencao: strList,
+});
+export type SessionSummary = z.output<typeof sessionSummarySchema>;
+
+export const emptySummary = (): SessionSummary => ({
+  temas: [],
+  relatos: [],
+  emocoes: [],
+  eventos: [],
+  combinados: [],
+  frasesMarcantes: [],
+  pontosDeAtencao: [],
+});
+
+const SUMMARY_FORMAT = `Formato do JSON (listas de frases curtas; lista vazia quando não houver):
+{
+  "temas": ["assuntos trabalhados na sessão"],
+  "relatos": ["fatos e situações que o(a) paciente contou"],
+  "emocoes": ["emoções e estados que o(a) paciente nomeou ou descreveu, com as palavras dele(a) quando possível"],
+  "eventos": ["acontecimentos da vida do(a) paciente citados (trabalho, família, saúde...)"],
+  "combinados": ["tarefas, combinados e próximos passos acertados na sessão"],
+  "frasesMarcantes": [{"texto": "fala literal, copiada do texto", "minuto": "mm:ss", "falante": "paciente | psicóloga"}],
+  "pontosDeAtencao": ["pontos que a psicóloga pode querer retomar (ex.: menção a risco, mudança importante), sem interpretar nem diagnosticar"]
+}`;
+
+const BLOCK_SYSTEM = `Você ajuda psicólogas a organizar a transcrição automática de uma sessão. Você recebe UM TRECHO da transcrição, com marcação de tempo e de quem fala ("Paciente" ou "Psicóloga"). A transcrição automática pode ter erros: na dúvida, não use a frase.
+
+${BASE_RULES}
+- Frases marcantes: no máximo 3 por trecho, copiadas literalmente do texto.
+
+${SUMMARY_FORMAT}`;
+
+const MERGE_SYSTEM = `Você recebe os resumos parciais, em ordem, de trechos de UMA mesma sessão de psicoterapia. Junte-os num único resumo da sessão: elimine repetições, mantenha a ordem em que os assuntos apareceram e não acrescente nada que não esteja nos resumos parciais.
+
+${BASE_RULES}
+- Frases marcantes: no máximo 6 no total, as mais relevantes, mantendo texto, minuto e falante como vieram.
+
+${SUMMARY_FORMAT}`;
+
+/** Summary of one block of transcript lines ("[mm:ss] Paciente: ..."). */
+export function summarizeTranscriptBlock(block: string, index: number, total: number, patient: { fullName?: string | null; cpf?: string | null }) {
+  const user = `Trecho ${index + 1} de ${total} da transcrição:\n"""\n${pseudonymize(block, patient)}\n"""`;
+  return completeJson("clinical summarizeTranscriptBlock", BLOCK_SYSTEM, user, sessionSummarySchema, 2500);
+}
+
+/** One summary from the partial ones (already pseudonymized). */
+export function mergeTranscriptSummary(parts: SessionSummary[]) {
+  const user = `Resumos parciais, em ordem:\n${JSON.stringify(parts)}`;
+  return completeJson("clinical mergeTranscriptSummary", MERGE_SYSTEM, user, sessionSummarySchema, 3000);
+}
+
+/** Splits transcript lines into blocks of about maxChars (~2.500 tokens in Portuguese). */
+export function transcriptBlocks(lines: string[], maxChars = 9000): string[] {
+  const blocks: string[] = [];
+  let cur = "";
+  for (const line of lines) {
+    if (cur && cur.length + line.length + 1 > maxChars) {
+      blocks.push(cur);
+      cur = "";
+    }
+    cur += (cur ? "\n" : "") + line.slice(0, maxChars);
+  }
+  if (cur) blocks.push(cur);
+  return blocks;
+}
+
+const SESSION_DRAFT_SYSTEM = `Você ajuda psicólogas a redigir a evolução de uma sessão no prontuário a partir do RESUMO da transcrição da sessão (e das anotações dela, quando houver). As anotações da psicóloga têm prioridade sobre o resumo. Você redige; ela revisa e decide.
+
+${BASE_RULES}
+
+Formato do JSON:
+{
+  "evolutionNotes": "texto corrido da evolução: o que foi trabalhado, o que o(a) paciente relatou e como se apresentou",
+  "clinicalObservations": "observações clínicas (afeto, comportamento, adesão) só se estiverem nas anotações ou no resumo",
+  "nextSteps": "combinados e foco para a próxima sessão, só se existirem",
+  "missing": ["pontos clínicos que ficaram vagos e a psicóloga pode querer completar, em frases curtas"]
+}
+
+Não cite falas literais longas na evolução. Em "missing", cite só conteúdo clínico, nunca data, horário, duração ou nome.`;
+
+/** Evolution draft from a session summary (+ the psychologist's meeting notes). Nothing is saved. */
+export async function draftEvolutionFromSession(input: {
+  summary: SessionSummary;
+  notes?: string | null;
+  previous?: { date: string; evolutionNotes: string; nextSteps?: string | null } | null;
+  patient: { fullName?: string | null; cpf?: string | null };
+}): Promise<EvolutionDraft> {
+  let user = `Resumo da transcrição da sessão de hoje:\n${JSON.stringify(input.summary)}`;
+  if (input.notes?.trim()) user += `\n\nAnotações da psicóloga:\n"""\n${pseudonymize(input.notes.slice(0, 4000), input.patient)}\n"""`;
+  if (input.previous) {
+    const prev = pseudonymize(
+      `${input.previous.evolutionNotes.slice(0, 2500)}${input.previous.nextSteps ? `\nPróximos passos combinados: ${input.previous.nextSteps.slice(0, 800)}` : ""}`,
+      input.patient,
+    );
+    user += `\n\nEvolução da sessão anterior (${input.previous.date}), só como contexto de continuidade:\n"""\n${prev}\n"""`;
+  }
+  return completeJson("clinical draftEvolutionFromSession", SESSION_DRAFT_SYSTEM, user, evolutionDraftSchema);
+}

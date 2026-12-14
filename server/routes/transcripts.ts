@@ -7,10 +7,18 @@ import { db } from "../db";
 import { meetings } from "@shared/schema";
 import { sessionTranscripts, sessionTranscriptParts, type SessionTranscript } from "@shared/patient-schema";
 import { storage } from "../storage";
-import { groq, logGroqError } from "../services/ai";
+import { groq, logGroqError, AIQuotaError, AIServiceError, GROQ_TEXT_MODEL } from "../services/ai";
 import { aiAllowed, requireAi } from "../middleware/auth-guards";
 import { isPatientOwned } from "../lib/patients";
 import { clinicalCryptoReady, decryptJson, encryptJson } from "../lib/clinical-crypto";
+import {
+  draftEvolutionFromSession,
+  emptySummary,
+  mergeTranscriptSummary,
+  summarizeTranscriptBlock,
+  transcriptBlocks,
+  type SessionSummary,
+} from "../lib/clinical-ai";
 import { activeConsent, auditClinical, latestConsent, presentConsent } from "../lib/consents";
 import { checkAuth } from "./patient-records";
 
@@ -245,7 +253,7 @@ router.post("/:id/finish", requireAi, async (req: any, res) => {
     const endedAt = new Date();
     const [updated] = await db
       .update(sessionTranscripts)
-      .set({ status: "ready", endedAt, durationSec: Math.round((endedAt.getTime() - t.startedAt.getTime()) / 1000) })
+      .set({ status: "processing", endedAt, durationSec: Math.round((endedAt.getTime() - t.startedAt.getTime()) / 1000) })
       .where(eq(sessionTranscripts.id, t.id))
       .returning();
     await audit(req, t, "transcript_finished", { durationSec: updated.durationSec });
@@ -255,34 +263,155 @@ router.post("/:id/finish", requireAi, async (req: any, res) => {
   }
 });
 
-// GET /api/transcripts/:id — the text, both speakers in time order (every read is audited)
+type Line = { speaker: string; sec: number; text: string };
+
+async function transcriptLines(t: SessionTranscript): Promise<Line[]> {
+  const parts = await db
+    .select()
+    .from(sessionTranscriptParts)
+    .where(eq(sessionTranscriptParts.transcriptId, t.id))
+    .orderBy(asc(sessionTranscriptParts.startSec), asc(sessionTranscriptParts.seq));
+  return parts
+    .flatMap((p) => decryptJson<Segment[]>(p.textEnc).map((s) => ({ speaker: p.speaker, sec: s.s, text: s.t })))
+    .sort((a, b) => a.sec - b.sec);
+}
+
+const mmss = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+const lineText = (l: Line) => `[${mmss(l.sec)}] ${l.speaker === "patient" ? "Paciente" : "Psicóloga"}: ${l.text}`;
+
+/** AI may only process a transcript while the consent it was made under is still active. */
+async function consentStillActive(t: SessionTranscript) {
+  const consent = await activeConsent(t.patientId, t.psychologistId);
+  return !!consent && consent.id === t.consentId;
+}
+
+// GET /api/transcripts/:id — the text (both speakers in time order) and the summary; every read is audited
 router.get("/:id", requireAi, async (req: any, res) => {
   try {
     const t = await ownTranscript(req, Number(req.params.id));
     if (t.deletedAt) return res.status(410).json({ message: "Esta transcrição foi apagada.", deletedAt: t.deletedAt });
     if (!clinicalCryptoReady()) return res.status(503).json({ message: "A proteção de dados clínicos não está configurada." });
-    const parts = await db
-      .select()
-      .from(sessionTranscriptParts)
-      .where(eq(sessionTranscriptParts.transcriptId, t.id))
-      .orderBy(asc(sessionTranscriptParts.startSec), asc(sessionTranscriptParts.seq));
-    const lines = parts
-      .flatMap((p) => decryptJson<Segment[]>(p.textEnc).map((s) => ({ speaker: p.speaker, sec: s.s, text: s.t })))
-      .sort((a, b) => a.sec - b.sec);
+    const lines = await transcriptLines(t);
     await audit(req, t, "transcript_view");
     res.json({
       id: t.id,
       meetingId: t.meetingId,
       patientId: t.patientId,
+      clinicalSessionId: t.clinicalSessionId,
       status: t.status,
       startedAt: t.startedAt,
       endedAt: t.endedAt,
       durationSec: t.durationSec,
       verbalConfirmedAt: t.verbalConfirmedAt,
+      summary: t.summaryEnc ? decryptJson<SessionSummary>(t.summaryEnc) : null,
+      summaryAt: t.summaryAt,
+      consentActive: await consentStillActive(t),
       lines,
     });
   } catch (error) {
     fail(res, error, "GET transcript error:");
+  }
+});
+
+function aiFail(res: any, error: unknown, context: string) {
+  if (error instanceof AIQuotaError) {
+    return res.status(503).json({ message: "A IA está com muitos pedidos. Continuando em instantes…", code: "RETRY", retryAfter: 20 });
+  }
+  if (error instanceof AIServiceError) return res.status(502).json({ message: error.message });
+  return fail(res, error, context);
+}
+
+// POST /api/transcripts/:id/summary — one step per call (a block, then the merge) to fit the AI
+// rate limit and the 60 s function limit; the page calls again until done: true
+router.post("/:id/summary", requireAi, async (req: any, res) => {
+  try {
+    if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "A IA não está configurada." });
+    if (!clinicalCryptoReady()) return res.status(503).json({ message: "A proteção de dados clínicos não está configurada." });
+    const body = z.object({ restart: z.boolean().optional() }).parse(req.body ?? {});
+    let t = await ownTranscript(req, Number(req.params.id));
+    if (t.deletedAt) return res.status(410).json({ message: "Esta transcrição foi apagada." });
+    if (t.status === "recording") return res.status(409).json({ message: "Encerre a transcrição antes de resumir." });
+    if (!(await consentStillActive(t))) {
+      return res.status(403).json({ message: "O consentimento foi revogado: a transcrição não pode mais ser processada pela IA.", code: "CONSENT_REVOKED" });
+    }
+    if (t.summaryEnc && !body.restart) return res.json({ done: true, step: 1, total: 1 });
+
+    const patient = await storage.getPatient(req.companyId, t.patientId);
+    const lines = await transcriptLines(t);
+    const blocks = transcriptBlocks(lines.map(lineText));
+    const total = blocks.length > 1 ? blocks.length + 1 : 1;
+
+    if (!blocks.length) {
+      await db
+        .update(sessionTranscripts)
+        .set({ summaryEnc: encryptJson(emptySummary()), summaryModel: GROQ_TEXT_MODEL, summaryAt: new Date(), summaryBlocksEnc: null, status: "ready" })
+        .where(eq(sessionTranscripts.id, t.id));
+      return res.json({ done: true, step: 1, total: 1 });
+    }
+
+    if (body.restart) {
+      [t] = await db.update(sessionTranscripts).set({ summaryBlocksEnc: null, status: "processing" }).where(eq(sessionTranscripts.id, t.id)).returning();
+    }
+    const done = t.summaryBlocksEnc ? decryptJson<SessionSummary[]>(t.summaryBlocksEnc) : [];
+    const partial = done.length <= blocks.length ? done : [];
+
+    if (partial.length < blocks.length) {
+      const next = await summarizeTranscriptBlock(blocks[partial.length], partial.length, blocks.length, patient ?? {});
+      partial.push(next);
+      if (blocks.length > 1) {
+        await db.update(sessionTranscripts).set({ summaryBlocksEnc: encryptJson(partial), status: "processing" }).where(eq(sessionTranscripts.id, t.id));
+        return res.json({ done: false, step: partial.length, total });
+      }
+    }
+
+    const summary = partial.length === 1 ? partial[0] : await mergeTranscriptSummary(partial);
+    await db
+      .update(sessionTranscripts)
+      .set({ summaryEnc: encryptJson(summary), summaryModel: GROQ_TEXT_MODEL, summaryAt: new Date(), summaryBlocksEnc: null, status: "ready" })
+      .where(eq(sessionTranscripts.id, t.id));
+    await audit(req, t, "transcript_summarized", { blocks: blocks.length });
+    res.json({ done: true, step: total, total });
+  } catch (error) {
+    if (error instanceof AIServiceError && !(error instanceof AIQuotaError)) {
+      await db.update(sessionTranscripts).set({ status: "failed" }).where(eq(sessionTranscripts.id, Number(req.params.id))).catch(() => undefined);
+    }
+    aiFail(res, error, "POST transcript summary error:");
+  }
+});
+
+// POST /api/transcripts/:id/evolution-draft — evolution draft from the summary (+ meeting notes). Nothing is saved.
+router.post("/:id/evolution-draft", requireAi, async (req: any, res) => {
+  try {
+    if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "A IA não está configurada." });
+    const body = z.object({ includePrevious: z.boolean().optional() }).parse(req.body ?? {});
+    const t = await ownTranscript(req, Number(req.params.id));
+    if (t.deletedAt) return res.status(410).json({ message: "Esta transcrição foi apagada." });
+    if (!t.summaryEnc) return res.status(409).json({ message: "Gere o resumo da sessão primeiro.", code: "NO_SUMMARY" });
+    if (!(await consentStillActive(t))) {
+      return res.status(403).json({ message: "O consentimento foi revogado: a transcrição não pode mais ser processada pela IA.", code: "CONSENT_REVOKED" });
+    }
+    const patient = await storage.getPatient(req.companyId, t.patientId);
+    let notes: string | null = null;
+    if (t.meetingId) {
+      const [m] = await db.select({ notes: meetings.notes }).from(meetings).where(eq(meetings.id, t.meetingId));
+      notes = m?.notes ?? null;
+    }
+    let previous: { date: string; evolutionNotes: string; nextSteps?: string | null } | null = null;
+    if (body.includePrevious) {
+      const sessions = await storage.listSessionsByPatientId(t.patientId);
+      const last = sessions
+        .filter((s) => s.isActive !== false && s.evolutionNotes?.trim() && s.psychologistId === t.psychologistId)
+        .sort((a, b) => `${b.sessionDate} ${b.sessionTime}`.localeCompare(`${a.sessionDate} ${a.sessionTime}`))[0];
+      if (last) {
+        const [y, m, d] = String(last.sessionDate).slice(0, 10).split("-");
+        previous = { date: `${d}/${m}/${y}`, evolutionNotes: last.evolutionNotes!, nextSteps: last.nextSteps };
+      }
+    }
+    const draft = await draftEvolutionFromSession({ summary: decryptJson<SessionSummary>(t.summaryEnc), notes, previous, patient: patient ?? {} });
+    await audit(req, t, "ai_draft_generated", { source: "transcript", usedNotes: !!notes?.trim(), usedPrevious: !!previous });
+    res.json({ ...draft, usedPrevious: !!previous, transcriptId: t.id, meetingId: t.meetingId, sessionDate: t.startedAt });
+  } catch (error) {
+    aiFail(res, error, "POST transcript evolution-draft error:");
   }
 });
 

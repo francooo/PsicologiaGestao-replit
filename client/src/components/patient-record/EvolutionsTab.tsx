@@ -15,7 +15,9 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Plus, Search, Archive, Monitor, Users, Calendar, Loader2, Sparkles } from "lucide-react";
+import { Plus, Search, Archive, Monitor, Users, Calendar, Loader2, Sparkles, AudioLines } from "lucide-react";
+import { TranscriptDialog, type TranscriptMeta } from "@/components/meetings/TranscriptionPanel";
+import { useAuth } from "@/hooks/use-auth";
 import { type ClinicalSession } from "@shared/schema";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -51,6 +53,12 @@ export default function EvolutionsTab({ patientId, onNewEvolution }: EvolutionsT
     const [search, setSearch] = useState("");
     const [typeFilter, setTypeFilter] = useState("all");
     const [archiveTarget, setArchiveTarget] = useState<number | null>(null);
+    const [viewTranscriptId, setViewTranscriptId] = useState<number | null>(null);
+    const { user } = useAuth();
+    const aiOn = user?.activeCompany?.aiEnabled !== false && user?.activeCompany?.features?.includes("ai") !== false;
+    // only the user's own transcripts are listed, so the button shows only for the responsible psychologist
+    const { data: myTranscripts = [] } = useQuery<TranscriptMeta[]>({ queryKey: ["/api/transcripts/mine"], enabled: aiOn, retry: false });
+    const mine = new Set(myTranscripts.map((t) => t.id));
 
     const { data: sessions, isLoading } = useQuery<ClinicalSession[]>({
         queryKey: [`/api/patients/${patientId}/sessions`],
@@ -165,6 +173,15 @@ export default function EvolutionsTab({ patientId, onNewEvolution }: EvolutionsT
                                                     <Sparkles className="h-3 w-3" /> rascunho de IA
                                                 </span>
                                             )}
+                                            {session.transcriptId && mine.has(session.transcriptId) && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setViewTranscriptId(session.transcriptId)}
+                                                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-cp-action hover:bg-cp-action-soft"
+                                                >
+                                                    <AudioLines className="h-3 w-3" /> Transcrição e resumo
+                                                </button>
+                                            )}
                                         </div>
                                         <Button
                                             variant="ghost"
@@ -218,6 +235,7 @@ export default function EvolutionsTab({ patientId, onNewEvolution }: EvolutionsT
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+            <TranscriptDialog transcriptId={viewTranscriptId} onClose={() => setViewTranscriptId(null)} />
         </div>
     );
 }

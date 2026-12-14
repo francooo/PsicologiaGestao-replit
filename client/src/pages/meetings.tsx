@@ -463,7 +463,9 @@ export default function Meetings() {
   const activeMeeting = meetingsList.find((m) => m.status === "active") ?? null;
 
   // IA no atendimento (fase 3): transcription of the active session
-  const transcription = useSessionTranscription(activeMeeting?.id ?? null);
+  const transcription = useSessionTranscription(activeMeeting?.id ?? null, () =>
+    toast({ title: "Resumo da sessão pronto", description: "Abra \"Transcrição\" no cartão da sessão para revisar e gerar a evolução." }),
+  );
   const [transcribeOpen, setTranscribeOpen] = useState(false);
   const [viewTranscriptId, setViewTranscriptId] = useState<number | null>(null);
   const { data: myTranscripts = [] } = useQuery<TranscriptMeta[]>({
@@ -1033,6 +1035,12 @@ export default function Meetings() {
                   </p>
                 )}
               </div>
+              {endingMeeting.id === activeMeeting?.id &&
+                (transcription.phase === "recording" || transcription.phase === "paused" || !!transcription.status?.openTranscript) && (
+                  <InfoBanner variant="info">
+                    A transcrição será finalizada e o resumo gerado em seguida. As anotações abaixo também entram no rascunho da evolução.
+                  </InfoBanner>
+                )}
               <div>
                 <label className="text-sm font-medium text-slate-700 mb-1.5 block">Anotações da sessão</label>
                 <Textarea

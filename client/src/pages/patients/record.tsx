@@ -89,6 +89,17 @@ export default function PatientRecord() {
     const [editOpen, setEditOpen] = useState(false);
 
     const [newEvolutionOpen, setNewEvolutionOpen] = useState(false);
+    // "Gerar evolução" from a session transcript arrives as ?evolucaoTranscricao=<id>
+    const [fromTranscriptId, setFromTranscriptId] = useState<number | null>(() => {
+        const v = Number(new URLSearchParams(window.location.search).get("evolucaoTranscricao"));
+        return Number.isInteger(v) && v > 0 ? v : null;
+    });
+    useEffect(() => {
+        if (!fromTranscriptId) return;
+        setActiveTab("sessions");
+        setNewEvolutionOpen(true);
+        window.history.replaceState(null, "", window.location.pathname); // a reload does not draft again
+    }, [fromTranscriptId]);
 
     // New Document / Assessment triggers
     const [triggerNewDocument, setTriggerNewDocument] = useState(0);
@@ -343,9 +354,13 @@ export default function PatientRecord() {
 
             <NewEvolutionDialog
                 open={newEvolutionOpen}
-                onOpenChange={setNewEvolutionOpen}
+                onOpenChange={(o) => {
+                    setNewEvolutionOpen(o);
+                    if (!o) setFromTranscriptId(null);
+                }}
                 patientId={id}
                 patientPsychologistId={patient.psychologistId ?? null}
+                fromTranscriptId={fromTranscriptId}
             />
 
             {/* Edit Patient Dialog */}

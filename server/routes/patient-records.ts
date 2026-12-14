@@ -11,6 +11,7 @@ import { and, eq } from 'drizzle-orm';
 import { requireAi } from '../middleware/auth-guards';
 import { createPatientForCompany, isPatientOwned, PatientCreateError } from '../lib/patients';
 import { draftEvolution } from '../lib/clinical-ai';
+import { sessionTranscripts, type SessionTranscript } from '@shared/patient-schema';
 
 const router = Router();
 
@@ -436,7 +437,24 @@ router.post('/:id/sessions', checkPatientAccess, async (req, res) => {
             return res.status(403).json({ message: "Você só pode registrar evoluções em seu próprio nome." });
         }
 
+        // Evolution written from a session transcript (IA no atendimento, fase 4): the transcript must be
+        // this patient's and this psychologist's; the meeting comes from it, never from the client
+        let transcript: SessionTranscript | undefined;
+        if (data.transcriptId) {
+            [transcript] = await db.select().from(sessionTranscripts).where(eq(sessionTranscripts.id, data.transcriptId));
+            if (!transcript || transcript.companyId !== req.companyId || transcript.patientId !== patientId
+                || transcript.psychologistId !== psychologist.id || transcript.deletedAt) {
+                return res.status(400).json({ message: "Transcrição inválida para esta evolução." });
+            }
+            data.meetingId = transcript.meetingId;
+        } else {
+            data.meetingId = null;
+        }
+
         const session = await storage.createSession(data);
+        if (transcript) {
+            await db.update(sessionTranscripts).set({ clinicalSessionId: session.id }).where(eq(sessionTranscripts.id, transcript.id));
+        }
 
         // Audit log
         await storage.createAuditLog(req.companyId!, {
@@ -447,7 +465,7 @@ router.post('/:id/sessions', checkPatientAccess, async (req, res) => {
             patientId: patientId,
             ipAddress: req.ip || null,
             userAgent: req.get('user-agent') || null,
-            details: { date: session.sessionDate, aiDraft: !!session.aiDraft }
+            details: { date: session.sessionDate, aiDraft: !!session.aiDraft, transcriptId: transcript?.id ?? null }
         });
 
         res.status(201).json(session);
@@ -467,7 +485,7 @@ router.put('/sessions/:sessionId', checkSessionAccess, async (req, res) => {
         const sessionId = parseInt(req.params.sessionId);
         const userId = (req.user as any).id;
         // A session never moves to another patient (that one may not even be of this company)
-        const { patientId: _patientId, ...data } = insertClinicalSessionSchema.partial().parse(req.body);
+        const { patientId: _patientId, meetingId: _meetingId, transcriptId: _transcriptId, ...data } = insertClinicalSessionSchema.partial().parse(req.body); // links to a transcript are set only on creation
 
         const oldSession = await storage.getSession(sessionId);
         if (!oldSession) return res.status(404).json({ message: "Sessão não encontrada" });
