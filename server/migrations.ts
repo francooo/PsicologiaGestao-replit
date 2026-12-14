@@ -41,6 +41,7 @@ export async function runStartupMigrations() {
     await migrateCompanies();
     await migrateAgent();
     await migrateCrm();
+    await migrateClinicalAi();
     // Appointment → Google Calendar event (schema's calendarEvents; may predate these migrations)
     await pool.query(`
       CREATE TABLE IF NOT EXISTS calendar_events (
@@ -404,6 +405,19 @@ async function migrateAgent() {
       created_at timestamp NOT NULL DEFAULT now(),
       resolved_at timestamp
     )
+  `);
+}
+
+/**
+ * IA no atendimento (clinical_sessions columns; later phases add their tables here).
+ * Additive and idempotent, runs on each cold start.
+ */
+async function migrateClinicalAi() {
+  await pool.query(`
+    ALTER TABLE clinical_sessions
+      ADD COLUMN IF NOT EXISTS ai_draft boolean DEFAULT false,
+      ADD COLUMN IF NOT EXISTS meeting_id integer,
+      ADD COLUMN IF NOT EXISTS transcript_id integer
   `);
 }
 

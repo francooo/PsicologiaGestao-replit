@@ -10,6 +10,7 @@ import { psychologists, users } from '@shared/schema';
 import { and, eq } from 'drizzle-orm';
 import { requireAi } from '../middleware/auth-guards';
 import { createPatientForCompany, isPatientOwned, PatientCreateError } from '../lib/patients';
+import { draftEvolution } from '../lib/clinical-ai';
 
 const router = Router();
 
@@ -151,6 +152,25 @@ function checkAccessVia(paramName: string, load: (id: number) => Promise<{ patie
             return res.status(500).json({ message: "Erro ao verificar permissão de acesso" });
         }
     };
+}
+
+/**
+ * After checkPatientAccess: the AI features over clinical content are only for the patient's own
+ * psychologist (an admin who also attends passes for her own patients). Sets req.ownPsychologist.
+ */
+async function requireClinicalOwner(req: any, res: any, next: any) {
+    try {
+        const user = req.user as any;
+        const psychologist = await storage.getPsychologistByUserId(req.companyId!, user.id);
+        if (psychologist && req.patient && isPatientOwned(req.patient, psychologist.id, user.id)) {
+            req.ownPsychologist = psychologist;
+            return next();
+        }
+        return res.status(403).json({ message: "Só a psicóloga responsável pelo paciente pode usar este recurso.", code: "NOT_OWNER" });
+    } catch (error) {
+        console.error("requireClinicalOwner error:", error);
+        return res.status(500).json({ message: "Erro ao verificar permissão de acesso" });
+    }
 }
 
 const checkSessionAccess = checkAccessVia('sessionId', (id) => storage.getSession(id));
@@ -355,6 +375,53 @@ router.get('/:id/sessions', checkPatientAccess, async (req, res) => {
     }
 });
 
+// Draft of an evolution from the psychologist's quick notes (IA no atendimento, fase 1). Nothing is saved.
+router.post('/:id/sessions/ai-draft', requireAi, checkPatientAccess, requireClinicalOwner, async (req: any, res) => {
+    try {
+        if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "A IA não está configurada." });
+        const body = z.object({
+            notes: z.string().trim().min(10, "Escreva um pouco mais nas anotações (pelo menos uma frase).").max(6000, "Use até 6.000 caracteres."),
+            includePrevious: z.boolean().optional(),
+        }).parse(req.body);
+
+        let previous: { date: string; evolutionNotes: string; nextSteps?: string | null } | null = null;
+        if (body.includePrevious) {
+            const sessions = await storage.listSessionsByPatientId(req.patient.id);
+            const last = sessions
+                .filter((s) => s.isActive !== false && s.evolutionNotes?.trim())
+                .sort((a, b) => `${b.sessionDate} ${b.sessionTime}`.localeCompare(`${a.sessionDate} ${a.sessionTime}`))[0];
+            if (last) {
+                const [y, m, d] = String(last.sessionDate).slice(0, 10).split('-');
+                previous = { date: `${d}/${m}/${y}`, evolutionNotes: last.evolutionNotes, nextSteps: last.nextSteps };
+            }
+        }
+
+        const draft = await draftEvolution({ notes: body.notes, previous, patient: req.patient });
+
+        await storage.createAuditLog(req.companyId!, {
+            userId: req.user.id,
+            action: "ai_draft_generated",
+            resourceType: "patient_record",
+            resourceId: req.patient.id,
+            patientId: req.patient.id,
+            ipAddress: req.ip || null,
+            userAgent: req.get('user-agent') || null,
+            details: { usedPrevious: !!previous, notesLength: body.notes.length },
+        }).catch(() => { /* never block the response on audit logging */ });
+
+        res.json({ ...draft, usedPrevious: !!previous });
+    } catch (error: any) {
+        if (error instanceof z.ZodError || error?.name === "ZodError") {
+            const issue = error.issues?.[0];
+            return res.status(400).json({ field: issue?.path?.[0], message: issue?.message ?? "Dados inválidos" });
+        }
+        if (error instanceof AIQuotaError) return res.status(503).json({ message: error.message });
+        if (error instanceof AIServiceError) return res.status(502).json({ message: error.message });
+        console.error("ai-draft error:", error);
+        res.status(500).json({ message: "Não foi possível gerar o rascunho." });
+    }
+});
+
 router.post('/:id/sessions', checkPatientAccess, async (req, res) => {
     try {
         const patientId = parseInt(req.params.id);
@@ -380,7 +447,7 @@ router.post('/:id/sessions', checkPatientAccess, async (req, res) => {
             patientId: patientId,
             ipAddress: req.ip || null,
             userAgent: req.get('user-agent') || null,
-            details: { date: session.sessionDate }
+            details: { date: session.sessionDate, aiDraft: !!session.aiDraft }
         });
 
         res.status(201).json(session);
@@ -405,8 +472,13 @@ router.put('/sessions/:sessionId', checkSessionAccess, async (req, res) => {
         const oldSession = await storage.getSession(sessionId);
         if (!oldSession) return res.status(404).json({ message: "Sessão não encontrada" });
 
-        // Ensure user has permission (is editor or admin) - to handle in permissions logic
-        // For now, allow any authenticated psychologist
+        // A psychologist edits only the evolutions recorded in her own name (admins may correct any)
+        if ((req.user as any).role === 'psychologist') {
+            const own = await storage.getPsychologistByUserId(req.companyId!, userId);
+            if (!own || own.id !== oldSession.psychologistId) {
+                return res.status(403).json({ message: "Você só pode editar evoluções registradas em seu nome." });
+            }
+        }
 
         // Add current user as editedBy
         const updateData = { ...data, editedBy: userId, version: (oldSession.version || 1) + 1 };

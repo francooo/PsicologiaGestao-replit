@@ -254,6 +254,10 @@ var clinicalSessions = pgTable("clinical_sessions", {
   evolutionNotes: text("evolution_notes").notNull(),
   clinicalObservations: text("clinical_observations"),
   nextSteps: text("next_steps"),
+  // IA no atendimento: the psychologist started from an AI draft; links to the online session / transcript
+  aiDraft: boolean("ai_draft").default(false),
+  meetingId: integer("meeting_id"),
+  transcriptId: integer("transcript_id"),
   // Version control
   version: integer("version").default(1),
   isActive: boolean("is_active").default(true),
@@ -275,7 +279,8 @@ var insertClinicalSessionSchema = createInsertSchema(clinicalSessions).pick({
   plan: true,
   evolutionNotes: true,
   clinicalObservations: true,
-  nextSteps: true
+  nextSteps: true,
+  aiDraft: true
 });
 var patientDocuments = pgTable("patient_documents", {
   id: serial("id").primaryKey(),
@@ -3647,7 +3652,7 @@ var google_calendar_default = router;
 
 // server/routes/patient-records.ts
 import { Router as Router2 } from "express";
-import { z as z3 } from "zod";
+import { z as z4 } from "zod";
 import multer from "multer";
 import path from "path";
 
@@ -4012,6 +4017,117 @@ async function createPatientForCompany(companyId, actor, data, meta, auditDetail
   return patient;
 }
 
+// server/lib/clinical-ai.ts
+import { z as z3 } from "zod";
+var BASE_RULES = `Regras obrigat\xF3rias:
+- Use SOMENTE informa\xE7\xF5es presentes no texto recebido. Nunca invente fatos, falas, sintomas, datas ou n\xFAmeros.
+- Se n\xE3o houver informa\xE7\xE3o para um campo, deixe-o como string vazia e cite o que faltou em "missing".
+- N\xE3o fa\xE7a diagn\xF3stico, n\xE3o sugira CID, n\xE3o use r\xF3tulos diagn\xF3sticos que n\xE3o estejam escritos no texto.
+- Linguagem t\xE9cnica, objetiva e respeitosa, em portugu\xEAs do Brasil, na terceira pessoa ("o(a) paciente").
+- Responda apenas com um objeto JSON v\xE1lido, sem texto antes ou depois.`;
+function pseudonymize(text4, patient) {
+  let out = text4;
+  const parts = (patient.fullName ?? "").split(/\s+/).map((p) => p.trim()).filter((p) => p.length >= 3);
+  const names = [patient.fullName?.trim() ?? "", ...parts].filter(Boolean).sort((a, b) => b.length - a.length);
+  for (const n of names) {
+    const escaped = n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    out = out.replace(new RegExp(`(?<![\\p{L}])${escaped}(?![\\p{L}])`, "giu"), "o(a) paciente");
+  }
+  out = out.replace(/o\(a\) paciente(\s+o\(a\) paciente)+/gi, "o(a) paciente");
+  const cpf = (patient.cpf ?? "").replace(/\D/g, "");
+  if (cpf.length === 11) {
+    const pattern = cpf.split("").join("[.\\-\\s]?");
+    out = out.replace(new RegExp(pattern, "g"), "[CPF]");
+  }
+  return out;
+}
+function parseJson(text4) {
+  try {
+    return JSON.parse(text4);
+  } catch {
+    const m = text4.match(/\{[\s\S]*\}/);
+    if (!m) throw new AIServiceError("A IA n\xE3o devolveu um rascunho v\xE1lido. Tente de novo.");
+    return JSON.parse(m[0]);
+  }
+}
+async function completeJson(context, system, user, schema, maxTokens = 3e3) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const completion = await groq.chat.completions.create({
+        model: GROQ_TEXT_MODEL,
+        ...reasoningOptions(GROQ_TEXT_MODEL),
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: user }
+        ],
+        temperature: 0.2,
+        max_tokens: maxTokens,
+        response_format: { type: "json_object" }
+      });
+      const text4 = completion.choices[0]?.message?.content;
+      if (!text4) throw new AIServiceError("A IA retornou uma resposta vazia.");
+      const parsed = schema.safeParse(parseJson(text4));
+      if (!parsed.success) throw new AIServiceError("A IA n\xE3o devolveu um rascunho v\xE1lido. Tente de novo.");
+      return parsed.data;
+    } catch (error) {
+      if (error instanceof AIServiceError) throw error;
+      const status = error.status;
+      if (status === 429) {
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 2500));
+          continue;
+        }
+        throw new AIQuotaError("A IA est\xE1 com muitos pedidos agora. Aguarde alguns instantes e tente de novo.");
+      }
+      logGroqError(context, GROQ_TEXT_MODEL, error);
+      throw new AIServiceError("N\xE3o foi poss\xEDvel falar com a IA. Tente de novo.");
+    }
+  }
+  throw new AIQuotaError("A IA est\xE1 com muitos pedidos agora. Aguarde alguns instantes e tente de novo.");
+}
+var str = z3.preprocess((v) => v === null || v === void 0 ? "" : typeof v === "string" ? v : String(v), z3.string());
+var strList = z3.preprocess((v) => Array.isArray(v) ? v.map(String) : [], z3.array(z3.string()));
+var evolutionDraftSchema = z3.object({
+  evolutionNotes: str,
+  clinicalObservations: str,
+  nextSteps: str,
+  missing: strList
+});
+var DRAFT_SYSTEM = `Voc\xEA ajuda psic\xF3logas a redigir a evolu\xE7\xE3o de uma sess\xE3o no prontu\xE1rio, a partir das anota\xE7\xF5es r\xE1pidas que ELA escreveu depois da sess\xE3o. Voc\xEA redige; ela revisa e decide.
+
+${BASE_RULES}
+
+Formato do JSON:
+{
+  "evolutionNotes": "texto corrido da evolu\xE7\xE3o: o que foi trabalhado, o que o(a) paciente relatou e como se apresentou",
+  "clinicalObservations": "observa\xE7\xF5es cl\xEDnicas que a psic\xF3loga anotou (comportamento, afeto, ades\xE3o), s\xF3 se existirem",
+  "nextSteps": "combinados, tarefas e foco para a pr\xF3xima sess\xE3o, s\xF3 se existirem",
+  "missing": ["pontos cl\xEDnicos que ficaram vagos e a psic\xF3loga pode querer completar, em frases curtas"]
+}
+
+Em "missing", cite s\xF3 conte\xFAdo cl\xEDnico (ex.: "como o(a) paciente reagiu \xE0 t\xE9cnica"). Nunca cite data, hor\xE1rio, dura\xE7\xE3o, nome ou dados cadastrais: esses campos ficam no formul\xE1rio. Se nada faltar, devolva [].`;
+async function draftEvolution(input) {
+  const notes = pseudonymize(input.notes.slice(0, 6e3), input.patient);
+  let user = `Anota\xE7\xF5es da psic\xF3loga sobre a sess\xE3o de hoje:
+"""
+${notes}
+"""`;
+  if (input.previous) {
+    const prev = pseudonymize(
+      `${input.previous.evolutionNotes.slice(0, 2500)}${input.previous.nextSteps ? `
+Pr\xF3ximos passos combinados: ${input.previous.nextSteps.slice(0, 800)}` : ""}`,
+      input.patient
+    );
+    user += `
+
+Evolu\xE7\xE3o da sess\xE3o anterior (${input.previous.date}), s\xF3 como contexto de continuidade \u2014 n\xE3o copie, use apenas para relacionar com o que foi anotado hoje:
+"""
+${prev}
+"""`;
+  }
+  return completeJson("clinical draftEvolution", DRAFT_SYSTEM, user, evolutionDraftSchema);
+}
+
 // server/routes/patient-records.ts
 var router2 = Router2();
 var MAX_FILE_SIZE_MB = 4;
@@ -4115,6 +4231,20 @@ function checkAccessVia(paramName, load) {
     }
   };
 }
+async function requireClinicalOwner(req, res, next) {
+  try {
+    const user = req.user;
+    const psychologist = await storage.getPsychologistByUserId(req.companyId, user.id);
+    if (psychologist && req.patient && isPatientOwned(req.patient, psychologist.id, user.id)) {
+      req.ownPsychologist = psychologist;
+      return next();
+    }
+    return res.status(403).json({ message: "S\xF3 a psic\xF3loga respons\xE1vel pelo paciente pode usar este recurso.", code: "NOT_OWNER" });
+  } catch (error) {
+    console.error("requireClinicalOwner error:", error);
+    return res.status(500).json({ message: "Erro ao verificar permiss\xE3o de acesso" });
+  }
+}
 var checkSessionAccess = checkAccessVia("sessionId", (id2) => storage.getSession(id2));
 var checkDocumentAccess = checkAccessVia("docId", (id2) => storage.getDocument(id2));
 router2.get("/", async (req, res) => {
@@ -4163,7 +4293,7 @@ router2.post("/", async (req, res) => {
     });
     res.status(201).json(patient);
   } catch (error) {
-    if (error instanceof z3.ZodError) {
+    if (error instanceof z4.ZodError) {
       return res.status(400).json({ message: error.errors[0].message });
     }
     if (error instanceof PatientCreateError) {
@@ -4193,7 +4323,7 @@ router2.put("/:id", checkPatientAccess, async (req, res) => {
     });
     res.json(patient);
   } catch (error) {
-    if (error instanceof z3.ZodError) {
+    if (error instanceof z4.ZodError) {
       return res.status(400).json({ message: error.errors[0].message });
     }
     res.status(500).json({ message: "Erro ao atualizar paciente" });
@@ -4273,6 +4403,46 @@ router2.get("/:id/sessions", checkPatientAccess, async (req, res) => {
     res.status(500).json({ message: "Erro ao listar sess\xF5es" });
   }
 });
+router2.post("/:id/sessions/ai-draft", requireAi, checkPatientAccess, requireClinicalOwner, async (req, res) => {
+  try {
+    if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "A IA n\xE3o est\xE1 configurada." });
+    const body = z4.object({
+      notes: z4.string().trim().min(10, "Escreva um pouco mais nas anota\xE7\xF5es (pelo menos uma frase).").max(6e3, "Use at\xE9 6.000 caracteres."),
+      includePrevious: z4.boolean().optional()
+    }).parse(req.body);
+    let previous = null;
+    if (body.includePrevious) {
+      const sessions = await storage.listSessionsByPatientId(req.patient.id);
+      const last = sessions.filter((s) => s.isActive !== false && s.evolutionNotes?.trim()).sort((a, b) => `${b.sessionDate} ${b.sessionTime}`.localeCompare(`${a.sessionDate} ${a.sessionTime}`))[0];
+      if (last) {
+        const [y, m, d] = String(last.sessionDate).slice(0, 10).split("-");
+        previous = { date: `${d}/${m}/${y}`, evolutionNotes: last.evolutionNotes, nextSteps: last.nextSteps };
+      }
+    }
+    const draft = await draftEvolution({ notes: body.notes, previous, patient: req.patient });
+    await storage.createAuditLog(req.companyId, {
+      userId: req.user.id,
+      action: "ai_draft_generated",
+      resourceType: "patient_record",
+      resourceId: req.patient.id,
+      patientId: req.patient.id,
+      ipAddress: req.ip || null,
+      userAgent: req.get("user-agent") || null,
+      details: { usedPrevious: !!previous, notesLength: body.notes.length }
+    }).catch(() => {
+    });
+    res.json({ ...draft, usedPrevious: !!previous });
+  } catch (error) {
+    if (error instanceof z4.ZodError || error?.name === "ZodError") {
+      const issue = error.issues?.[0];
+      return res.status(400).json({ field: issue?.path?.[0], message: issue?.message ?? "Dados inv\xE1lidos" });
+    }
+    if (error instanceof AIQuotaError) return res.status(503).json({ message: error.message });
+    if (error instanceof AIServiceError) return res.status(502).json({ message: error.message });
+    console.error("ai-draft error:", error);
+    res.status(500).json({ message: "N\xE3o foi poss\xEDvel gerar o rascunho." });
+  }
+});
 router2.post("/:id/sessions", checkPatientAccess, async (req, res) => {
   try {
     const patientId = parseInt(req.params.id);
@@ -4292,11 +4462,11 @@ router2.post("/:id/sessions", checkPatientAccess, async (req, res) => {
       patientId,
       ipAddress: req.ip || null,
       userAgent: req.get("user-agent") || null,
-      details: { date: session3.sessionDate }
+      details: { date: session3.sessionDate, aiDraft: !!session3.aiDraft }
     });
     res.status(201).json(session3);
   } catch (error) {
-    if (error instanceof z3.ZodError || error?.name === "ZodError") {
+    if (error instanceof z4.ZodError || error?.name === "ZodError") {
       const issue = error.issues?.[0];
       return res.status(400).json({ field: issue?.path?.[0], message: issue?.message ?? "Dados inv\xE1lidos" });
     }
@@ -4311,6 +4481,12 @@ router2.put("/sessions/:sessionId", checkSessionAccess, async (req, res) => {
     const { patientId: _patientId, ...data } = insertClinicalSessionSchema.partial().parse(req.body);
     const oldSession = await storage.getSession(sessionId);
     if (!oldSession) return res.status(404).json({ message: "Sess\xE3o n\xE3o encontrada" });
+    if (req.user.role === "psychologist") {
+      const own = await storage.getPsychologistByUserId(req.companyId, userId);
+      if (!own || own.id !== oldSession.psychologistId) {
+        return res.status(403).json({ message: "Voc\xEA s\xF3 pode editar evolu\xE7\xF5es registradas em seu nome." });
+      }
+    }
     const updateData = { ...data, editedBy: userId, version: (oldSession.version || 1) + 1 };
     const session3 = await storage.updateSession(sessionId, updateData);
     await storage.createAuditLog(req.companyId, {
@@ -4519,7 +4695,7 @@ router2.post("/:id/assessments", checkPatientAccess, async (req, res) => {
     });
     res.status(201).json(assessment);
   } catch (error) {
-    if (error instanceof z3.ZodError) {
+    if (error instanceof z4.ZodError) {
       return res.status(400).json({ message: error.errors[0].message });
     }
     res.status(500).json({ message: "Erro ao criar avalia\xE7\xE3o" });
@@ -4614,7 +4790,7 @@ var patient_records_default = router2;
 // server/routes/meetings.ts
 import { Router as Router3 } from "express";
 import { eq as eq7, and as and6, gte as gte2, lte as lte2, desc as desc2 } from "drizzle-orm";
-import { z as z4 } from "zod";
+import { z as z5 } from "zod";
 var router3 = Router3();
 function requireAuth2(req, res, next) {
   if (!req.isAuthenticated()) return res.status(401).json({ error: "N\xE3o autenticado" });
@@ -4728,14 +4904,14 @@ router3.get("/:id", requireAuth2, async (req, res) => {
     res.status(500).json({ error: "Erro ao buscar reuni\xE3o" });
   }
 });
-var createSchema = z4.object({
-  patientId: z4.number().int().positive(),
-  title: z4.string().optional(),
-  description: z4.string().optional(),
-  scheduledAt: z4.string(),
-  durationMinutes: z4.number().int().positive().default(50),
-  sendLinkNow: z4.boolean().optional().default(false),
-  appointmentId: z4.number().int().positive().optional()
+var createSchema = z5.object({
+  patientId: z5.number().int().positive(),
+  title: z5.string().optional(),
+  description: z5.string().optional(),
+  scheduledAt: z5.string(),
+  durationMinutes: z5.number().int().positive().default(50),
+  sendLinkNow: z5.boolean().optional().default(false),
+  appointmentId: z5.number().int().positive().optional()
 });
 router3.post("/", requireAuth2, async (req, res) => {
   try {
@@ -4794,7 +4970,7 @@ router3.post("/", requireAuth2, async (req, res) => {
     }).returning();
     res.status(201).json({ ...meeting, emailSent, hasGoogleCalendar });
   } catch (error) {
-    if (error instanceof z4.ZodError) {
+    if (error instanceof z5.ZodError) {
       return res.status(400).json({ error: error.errors });
     }
     if (isGoogleTokenExpired(error)) {
@@ -5377,7 +5553,7 @@ var admin_psychologists_default = router6;
 
 // server/routes/admin-access.ts
 import { Router as Router7 } from "express";
-import { z as z5 } from "zod";
+import { z as z6 } from "zod";
 import { and as and9, desc as desc3, eq as eq11, isNull as isNull3, ne as ne2, sql as sql6 } from "drizzle-orm";
 var router7 = Router7();
 var adminColumns2 = {
@@ -5388,7 +5564,7 @@ var adminColumns2 = {
   status: users.status,
   avatarUrl: users.avatarUrl
 };
-var emailSchema = z5.object({ email: z5.string().trim().email("Informe um e-mail v\xE1lido.") });
+var emailSchema = z6.object({ email: z6.string().trim().email("Informe um e-mail v\xE1lido.") });
 var isCompanyAdmin = (companyId) => and9(eq11(companyMemberships.companyId, companyId), eq11(companyMemberships.role, "admin"), eq11(companyMemberships.status, "active"));
 router7.get("/admins", requireCompany, requireAdmin, async (req, res) => {
   const companyId = req.companyId;
@@ -5446,7 +5622,7 @@ var admin_access_default = router7;
 
 // server/routes/companies.ts
 import { Router as Router8 } from "express";
-import { z as z6 } from "zod";
+import { z as z7 } from "zod";
 import multer3 from "multer";
 import { eq as eq12 } from "drizzle-orm";
 var router8 = Router8();
@@ -5458,7 +5634,7 @@ router8.get("/mine", requireAuth, async (req, res) => {
     res.status(500).json({ message: "Erro ao carregar empresas." });
   }
 });
-var switchSchema = z6.object({ companyId: z6.coerce.number().int().positive() });
+var switchSchema = z7.object({ companyId: z7.coerce.number().int().positive() });
 router8.post("/switch", requireAuth, async (req, res) => {
   const parsed = switchSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: "Empresa inv\xE1lida." });
@@ -5512,7 +5688,7 @@ router8.get("/current", requireCompany, async (req, res) => {
     res.status(500).json({ message: "Erro ao carregar a empresa." });
   }
 });
-var updateSchema = z6.object({ name: companyNameSchema.optional(), cnpj: cnpjSchema.optional() });
+var updateSchema = z7.object({ name: companyNameSchema.optional(), cnpj: cnpjSchema.optional() });
 router8.patch("/current", requireCompany, requireAdmin, async (req, res) => {
   const parsed = updateSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0].message });
@@ -5586,7 +5762,7 @@ var companies_default = router8;
 
 // server/routes/platform.ts
 import { Router as Router10 } from "express";
-import { z as z10 } from "zod";
+import { z as z11 } from "zod";
 import { and as and12, asc as asc2, count, desc as desc5, eq as eq16, gte as gte3, inArray, isNull as isNull5, lte as lte3, ne as ne4, sql as sql8 } from "drizzle-orm";
 
 // server/services/asaas.ts
@@ -5689,7 +5865,7 @@ var methodFromBillingType = (t) => t === "PIX" ? "pix" : t === "BOLETO" ? "bolet
 
 // server/lib/billing.ts
 import { and as and10, eq as eq14, isNull as isNull4, ne as ne3, or as or2 } from "drizzle-orm";
-import { z as z8 } from "zod";
+import { z as z9 } from "zod";
 
 // shared/documents.ts
 var onlyDigits = (v) => (v ?? "").replace(/\D/g, "");
@@ -5718,7 +5894,7 @@ function isValidCnpj(raw) {
 var isValidCpfCnpj = (raw) => isValidCpf(raw) || isValidCnpj(raw);
 
 // server/lib/subscriptions.ts
-import { z as z7 } from "zod";
+import { z as z8 } from "zod";
 import { eq as eq13 } from "drizzle-orm";
 var saoPauloDate = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d);
 var toUtc = (date3) => {
@@ -5726,7 +5902,7 @@ var toUtc = (date3) => {
   return Date.UTC(y, m - 1, d);
 };
 var isValidDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(toUtc(v)).toISOString().slice(0, 10) === v;
-var dateSchema = (message) => z7.string({ required_error: message, invalid_type_error: message }).refine(isValidDate, message);
+var dateSchema = (message) => z8.string({ required_error: message, invalid_type_error: message }).refine(isValidDate, message);
 function addMonths(date3, months) {
   const [y, m, d] = date3.split("-").map(Number);
   const target = new Date(Date.UTC(y, m - 1 + months, 1));
@@ -5866,10 +6042,10 @@ async function downgradeBlocker(companyId, plan) {
   }
   return null;
 }
-var activationSchema = z8.object({
-  plan: z8.enum(PLAN_KEYS, { message: "Escolha um plano." }),
-  document: z8.string({ required_error: "Informe o CPF ou CNPJ.", invalid_type_error: "Informe o CPF ou CNPJ." }).transform(onlyDigits).refine(isValidCpfCnpj, "CPF ou CNPJ inv\xE1lido."),
-  phone: z8.string().nullable().optional().transform((v) => onlyDigits(v ?? "")).refine((v) => v === "" || v.length === 10 || v.length === 11, "Celular inv\xE1lido. Use DDD + n\xFAmero.")
+var activationSchema = z9.object({
+  plan: z9.enum(PLAN_KEYS, { message: "Escolha um plano." }),
+  document: z9.string({ required_error: "Informe o CPF ou CNPJ.", invalid_type_error: "Informe o CPF ou CNPJ." }).transform(onlyDigits).refine(isValidCpfCnpj, "CPF ou CNPJ inv\xE1lido."),
+  phone: z9.string().nullable().optional().transform((v) => onlyDigits(v ?? "")).refine((v) => v === "" || v.length === 10 || v.length === 11, "Celular inv\xE1lido. Use DDD + n\xFAmero.")
 });
 async function activateAsaasBilling(companyId, input, userId) {
   const [company] = await db.select().from(companies).where(eq14(companies.id, companyId));
@@ -5965,7 +6141,7 @@ var escapeHtml2 = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt
 
 // server/routes/platform-crm.ts
 import { Router as Router9 } from "express";
-import { z as z9 } from "zod";
+import { z as z10 } from "zod";
 import { and as and11, asc, desc as desc4, eq as eq15, ilike as ilike2, or as or3, sql as sql7 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 var router9 = Router9();
@@ -6004,12 +6180,12 @@ router9.get("/overview", async (_req, res) => {
 var PAGE = 50;
 router9.get("/leads", async (req, res) => {
   try {
-    const q = z9.object({
-      companyId: z9.coerce.number().int().positive().optional(),
-      ownerUserId: z9.coerce.number().int().positive().optional(),
-      status: z9.enum(["open", "won", "lost"]).optional(),
-      q: z9.string().trim().max(80).optional(),
-      page: z9.coerce.number().int().min(1).max(1e3).default(1)
+    const q = z10.object({
+      companyId: z10.coerce.number().int().positive().optional(),
+      ownerUserId: z10.coerce.number().int().positive().optional(),
+      status: z10.enum(["open", "won", "lost"]).optional(),
+      q: z10.string().trim().max(80).optional(),
+      page: z10.coerce.number().int().min(1).max(1e3).default(1)
     }).parse(req.query);
     const conds = [];
     if (q.companyId) conds.push(eq15(crmLeads.companyId, q.companyId));
@@ -6064,7 +6240,7 @@ router9.get("/leads", async (req, res) => {
       }))
     });
   } catch (error) {
-    if (error instanceof z9.ZodError) return res.status(400).json({ message: "Filtro inv\xE1lido." });
+    if (error instanceof z10.ZodError) return res.status(400).json({ message: "Filtro inv\xE1lido." });
     console.error("platform crm leads:", error);
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel carregar os leads." });
   }
@@ -6177,10 +6353,10 @@ router10.get("/companies", async (_req, res) => {
     res.status(500).json({ message: "Erro ao carregar empresas." });
   }
 });
-var createSchema2 = z10.object({
+var createSchema2 = z11.object({
   name: companyNameSchema,
   cnpj: cnpjSchema.optional(),
-  adminEmail: z10.string().trim().email("Informe um e-mail v\xE1lido.").optional().or(z10.literal(""))
+  adminEmail: z11.string().trim().email("Informe um e-mail v\xE1lido.").optional().or(z11.literal(""))
 });
 router10.post("/companies", async (req, res) => {
   const parsed = createSchema2.safeParse(req.body);
@@ -6196,15 +6372,15 @@ router10.post("/companies", async (req, res) => {
     res.status(500).json({ message: "Erro ao criar empresa." });
   }
 });
-var updateSchema2 = z10.object({
+var updateSchema2 = z11.object({
   name: companyNameSchema.optional(),
   cnpj: cnpjSchema.optional(),
-  status: z10.enum(["active", "suspended"]).optional(),
+  status: z11.enum(["active", "suspended"]).optional(),
   // Last day of access (inclusive); null removes the expiry
   accessValidUntil: dateSchema("Data de validade inv\xE1lida.").nullable().optional(),
-  aiEnabled: z10.boolean().optional(),
-  plan: z10.enum(SUBSCRIPTION_PLANS, { message: "Plano inv\xE1lido." }).nullable().optional(),
-  monthlyPrice: z10.number({ invalid_type_error: "Valor mensal inv\xE1lido." }).min(0, "Valor mensal inv\xE1lido.").max(9999999999e-2, "Valor mensal inv\xE1lido.").nullable().optional(),
+  aiEnabled: z11.boolean().optional(),
+  plan: z11.enum(SUBSCRIPTION_PLANS, { message: "Plano inv\xE1lido." }).nullable().optional(),
+  monthlyPrice: z11.number({ invalid_type_error: "Valor mensal inv\xE1lido." }).min(0, "Valor mensal inv\xE1lido.").max(9999999999e-2, "Valor mensal inv\xE1lido.").nullable().optional(),
   subscriptionStartedAt: dateSchema("Data de in\xEDcio inv\xE1lida.").nullable().optional()
 }).refine((v) => Object.keys(v).length > 0, "Nada para alterar.");
 var eventFor = {
@@ -6281,7 +6457,7 @@ router10.get("/companies/:id", async (req, res) => {
     res.status(500).json({ message: "Erro ao carregar empresa." });
   }
 });
-var emailSchema2 = z10.object({ email: z10.string().trim().email("Informe um e-mail v\xE1lido.") });
+var emailSchema2 = z11.object({ email: z11.string().trim().email("Informe um e-mail v\xE1lido.") });
 router10.post("/companies/:id/admins", async (req, res) => {
   const id2 = parseId(req.params.id);
   if (!id2) return res.status(400).json({ message: "Empresa inv\xE1lida." });
@@ -6342,9 +6518,9 @@ router10.get("/unlinked-accounts", async (req, res) => {
     res.status(500).json({ message: "Erro ao carregar contas." });
   }
 });
-var linkSchema = z10.object({
-  companyId: z10.number().int().positive("Escolha a cl\xEDnica."),
-  role: z10.enum(["admin", "psychologist", "receptionist"], { message: "Escolha o papel." })
+var linkSchema = z11.object({
+  companyId: z11.number().int().positive("Escolha a cl\xEDnica."),
+  role: z11.enum(["admin", "psychologist", "receptionist"], { message: "Escolha o papel." })
 });
 router10.post("/unlinked-accounts/:id/link", async (req, res) => {
   const id2 = parseId(req.params.id);
@@ -6569,14 +6745,14 @@ router10.get("/companies/:id/subscription", async (req, res) => {
     res.status(500).json({ message: "Erro ao carregar a assinatura." });
   }
 });
-var paymentSchema = z10.object({
-  amount: z10.number({ required_error: "Informe o valor.", invalid_type_error: "Informe o valor." }).positive("O valor deve ser maior que zero.").max(9999999999e-2, "Valor muito alto."),
+var paymentSchema = z11.object({
+  amount: z11.number({ required_error: "Informe o valor.", invalid_type_error: "Informe o valor." }).positive("O valor deve ser maior que zero.").max(9999999999e-2, "Valor muito alto."),
   paidAt: dateSchema("Data do pagamento inv\xE1lida."),
-  referenceMonth: z10.string({ required_error: "Informe o m\xEAs de refer\xEAncia.", invalid_type_error: "M\xEAs de refer\xEAncia inv\xE1lido." }).regex(/^\d{4}-(0[1-9]|1[0-2])$/, "M\xEAs de refer\xEAncia inv\xE1lido."),
-  monthsCovered: z10.number({ invalid_type_error: "Quantidade de meses inv\xE1lida." }).int("Quantidade de meses inv\xE1lida.").min(1, "Quantidade de meses inv\xE1lida.").max(36, "No m\xE1ximo 36 meses por pagamento.").default(1),
-  method: z10.enum(SUBSCRIPTION_PAYMENT_METHODS, { message: "Forma de pagamento inv\xE1lida." }),
-  notes: z10.string({ invalid_type_error: "Observa\xE7\xE3o inv\xE1lida." }).trim().max(500, "Observa\xE7\xE3o muito longa (m\xE1x. 500 caracteres).").nullable().optional(),
-  extendValidity: z10.boolean({ invalid_type_error: "Op\xE7\xE3o de validade inv\xE1lida." }).default(true)
+  referenceMonth: z11.string({ required_error: "Informe o m\xEAs de refer\xEAncia.", invalid_type_error: "M\xEAs de refer\xEAncia inv\xE1lido." }).regex(/^\d{4}-(0[1-9]|1[0-2])$/, "M\xEAs de refer\xEAncia inv\xE1lido."),
+  monthsCovered: z11.number({ invalid_type_error: "Quantidade de meses inv\xE1lida." }).int("Quantidade de meses inv\xE1lida.").min(1, "Quantidade de meses inv\xE1lida.").max(36, "No m\xE1ximo 36 meses por pagamento.").default(1),
+  method: z11.enum(SUBSCRIPTION_PAYMENT_METHODS, { message: "Forma de pagamento inv\xE1lida." }),
+  notes: z11.string({ invalid_type_error: "Observa\xE7\xE3o inv\xE1lida." }).trim().max(500, "Observa\xE7\xE3o muito longa (m\xE1x. 500 caracteres).").nullable().optional(),
+  extendValidity: z11.boolean({ invalid_type_error: "Op\xE7\xE3o de validade inv\xE1lida." }).default(true)
 });
 router10.post("/companies/:id/payments", async (req, res) => {
   const id2 = parseId(req.params.id);
@@ -6747,7 +6923,7 @@ import { Router as Router11 } from "express";
 import multer4 from "multer";
 import { inArray as inArray3 } from "drizzle-orm";
 import { toFile } from "groq-sdk";
-import { z as z11 } from "zod";
+import { z as z12 } from "zod";
 
 // server/agent/context.ts
 import { eq as eq17 } from "drizzle-orm";
@@ -10367,9 +10543,9 @@ router11.post("/conversation/new", async (req, res) => {
     aiError(res, error, "POST /api/agent/conversation/new:");
   }
 });
-var messageSchema = z11.object({
-  text: z11.string().trim().min(1, "Escreva uma mensagem.").max(2e3, "Mensagem muito longa (m\xE1ximo de 2000 caracteres)."),
-  viaAudio: z11.boolean().optional()
+var messageSchema = z12.object({
+  text: z12.string().trim().min(1, "Escreva uma mensagem.").max(2e3, "Mensagem muito longa (m\xE1ximo de 2000 caracteres)."),
+  viaAudio: z12.boolean().optional()
 });
 router11.post("/messages", async (req, res) => {
   if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "O assistente n\xE3o est\xE1 configurado." });
@@ -10442,7 +10618,7 @@ var agent_default = router11;
 
 // server/routes/whatsapp.ts
 import { Router as Router12 } from "express";
-import { z as z12 } from "zod";
+import { z as z13 } from "zod";
 import { and as and18, eq as eq25, ne as ne6 } from "drizzle-orm";
 var router12 = Router12();
 router12.use(requireAuth, requireCompany);
@@ -10608,9 +10784,9 @@ router12.get("/auto-settings", async (req, res) => {
     approvedTemplate: !!process.env.TWILIO_REMINDER_CONTENT_SID
   });
 });
-var autoSettingsSchema = z12.object({
-  enabled: z12.boolean(),
-  leadHours: z12.number().refine((h2) => LEAD_HOURS.includes(h2), "Anteced\xEAncia inv\xE1lida.")
+var autoSettingsSchema = z13.object({
+  enabled: z13.boolean(),
+  leadHours: z13.number().refine((h2) => LEAD_HOURS.includes(h2), "Anteced\xEAncia inv\xE1lida.")
 });
 router12.put("/auto-settings", requireAdmin, async (req, res) => {
   const parsed = autoSettingsSchema.safeParse(req.body);
@@ -10630,7 +10806,7 @@ router12.get("/templates/:key", async (req, res) => {
   const body = await templateBody(req.companyId, key);
   res.json({ key, body: body ?? DEFAULT_MESSAGES[key], isDefault: body === null, defaultBody: DEFAULT_MESSAGES[key] });
 });
-var templateSchema = z12.object({ body: z12.string().max(MESSAGE_MAX_LENGTH, `Use no m\xE1ximo ${MESSAGE_MAX_LENGTH} caracteres.`) });
+var templateSchema = z13.object({ body: z13.string().max(MESSAGE_MAX_LENGTH, `Use no m\xE1ximo ${MESSAGE_MAX_LENGTH} caracteres.`) });
 router12.put("/templates/:key", requireAdmin, async (req, res) => {
   const key = req.params.key;
   if (!isKey(key)) return res.status(404).json({ message: "Modelo n\xE3o encontrado." });
@@ -10698,7 +10874,7 @@ var twilio_default = router13;
 
 // server/routes/health-receipts.ts
 import { Router as Router14 } from "express";
-import { z as z13 } from "zod";
+import { z as z14 } from "zod";
 import { and as and19, asc as asc5, eq as eq26, gte as gte7, lte as lte6 } from "drizzle-orm";
 var router14 = Router14();
 router14.use(requireAuth, requireCompany);
@@ -10724,7 +10900,7 @@ function parties(p, sessionDate) {
   const payer = guardianPays ? { name: p.legalGuardianName.trim(), cpf: digits2(p.legalGuardianCpf) || null, isGuardian: true } : { ...beneficiary, isGuardian: false };
   return { payer, beneficiary, minor: age !== null && age < 18 };
 }
-var monthSchema = z13.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+var monthSchema = z14.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 function monthRange(month) {
   const [y, m] = month.split("-").map(Number);
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -10813,9 +10989,9 @@ router14.get("/", async (req, res) => {
     res.status(500).json({ message: "Erro ao carregar os recibos" });
   }
 });
-var markSchema = z13.object({
-  appointmentId: z13.number().int().positive(),
-  amount: z13.number().positive().max(1e5)
+var markSchema = z14.object({
+  appointmentId: z14.number().int().positive(),
+  amount: z14.number().positive().max(1e5)
 });
 async function reachableSession(req, appointmentId) {
   const own = await ownPsychologistId2(req);
@@ -10870,26 +11046,26 @@ var health_receipts_default = router14;
 
 // server/routes/appointment-packages.ts
 import { Router as Router15 } from "express";
-import { z as z14 } from "zod";
+import { z as z15 } from "zod";
 import { and as and20, asc as asc6, eq as eq27, inArray as inArray4 } from "drizzle-orm";
 var router15 = Router15();
 router15.use(requireAuth, requireCompany);
 var STAFF3 = ["admin", "receptionist"];
-var itemSchema = z14.object({
-  date: z14.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inv\xE1lida."),
-  startTime: z14.string().min(4),
-  endTime: z14.string().min(4)
+var itemSchema = z15.object({
+  date: z15.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inv\xE1lida."),
+  startTime: z15.string().min(4),
+  endTime: z15.string().min(4)
 });
-var packageSchema = z14.object({
-  patientName: z14.string().trim().min(1, "Informe o nome do paciente.").max(200),
-  psychologistId: z14.coerce.number().int().min(0),
-  roomId: z14.coerce.number().int().min(0),
-  sessionType: z14.string().trim().max(80).nullish(),
-  status: z14.enum(["scheduled", "confirmed"]).default("scheduled"),
-  notes: z14.string().trim().max(500).nullish(),
-  label: z14.string().trim().min(1).max(60),
-  totalPrice: z14.coerce.number().min(0).max(1e6).nullish(),
-  items: z14.array(itemSchema).min(1, "Escolha pelo menos uma data.").max(MAX_PACKAGE_SESSIONS, `No m\xE1ximo ${MAX_PACKAGE_SESSIONS} sess\xF5es por pacote.`)
+var packageSchema = z15.object({
+  patientName: z15.string().trim().min(1, "Informe o nome do paciente.").max(200),
+  psychologistId: z15.coerce.number().int().min(0),
+  roomId: z15.coerce.number().int().min(0),
+  sessionType: z15.string().trim().max(80).nullish(),
+  status: z15.enum(["scheduled", "confirmed"]).default("scheduled"),
+  notes: z15.string().trim().max(500).nullish(),
+  label: z15.string().trim().min(1).max(60),
+  totalPrice: z15.coerce.number().min(0).max(1e6).nullish(),
+  items: z15.array(itemSchema).min(1, "Escolha pelo menos uma data.").max(MAX_PACKAGE_SESSIONS, `No m\xE1ximo ${MAX_PACKAGE_SESSIONS} sess\xF5es por pacote.`)
 });
 var brDate2 = (iso2) => iso2.split("-").reverse().join("/");
 var tooLateMessage = (last) => `As datas do pacote podem ir at\xE9 ${MAX_PACKAGE_MONTHS_AHEAD} meses depois do m\xEAs do pacote (at\xE9 ${brDate2(last)}).`;
@@ -11034,9 +11210,9 @@ router15.get("/:id", async (req, res) => {
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel carregar o pacote." });
   }
 });
-var addSessionSchema = z14.object({
-  date: z14.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inv\xE1lida."),
-  startTime: z14.string().min(4, "Informe o hor\xE1rio.")
+var addSessionSchema = z15.object({
+  date: z15.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inv\xE1lida."),
+  startTime: z15.string().min(4, "Informe o hor\xE1rio.")
 });
 router15.post("/:id/sessions", async (req, res) => {
   try {
@@ -11202,7 +11378,7 @@ var appointment_durations_default = router16;
 
 // server/routes/crm.ts
 import { Router as Router17 } from "express";
-import { z as z15 } from "zod";
+import { z as z16 } from "zod";
 import { and as and22, asc as asc8, desc as desc7, eq as eq30, ilike as ilike3, isNotNull, isNull as isNull8, ne as ne7, or as or5, sql as sql12 } from "drizzle-orm";
 
 // shared/crm.ts
@@ -11577,7 +11753,7 @@ var h = (label, fn) => async (req, res) => {
     if (error instanceof CrmError || error instanceof PatientCreateError) {
       return res.status(error.status).json({ message: error.message, field: error.field });
     }
-    if (error instanceof z15.ZodError) {
+    if (error instanceof z16.ZodError) {
       const issue = error.issues[0];
       return res.status(400).json({ message: issue.message, field: issue.path.join(".") || void 0 });
     }
@@ -11591,9 +11767,9 @@ var id = (v) => {
   if (!Number.isInteger(n) || n <= 0) throw notFound();
   return n;
 };
-var name = (label) => z15.string({ required_error: `Informe ${label}.` }).trim().min(1, `Informe ${label}.`).max(LIMITS.name, `Use at\xE9 ${LIMITS.name} caracteres.`);
-var tone = z15.enum(CRM_TONES, { errorMap: () => ({ message: "Cor inv\xE1lida." }) });
-var idList = z15.array(z15.number().int().positive()).max(200);
+var name = (label) => z16.string({ required_error: `Informe ${label}.` }).trim().min(1, `Informe ${label}.`).max(LIMITS.name, `Use at\xE9 ${LIMITS.name} caracteres.`);
+var tone = z16.enum(CRM_TONES, { errorMap: () => ({ message: "Cor inv\xE1lida." }) });
+var idList = z16.array(z16.number().int().positive()).max(200);
 router17.get(
   "/settings",
   h("settings", async (req, res) => {
@@ -11614,7 +11790,7 @@ router17.post(
   "/pipelines",
   h("pipeline create", async (req, res) => {
     const scope = writeScope(req);
-    const body = z15.object({ name: name("o nome do funil") }).parse(req.body);
+    const body = z16.object({ name: name("o nome do funil") }).parse(req.body);
     const [{ n }] = await db.select({ n: sql12`count(*)::int` }).from(crmPipelines).where(and22(ownedBy(crmPipelines, scope), isNull8(crmPipelines.archivedAt)));
     if (n >= LIMITS.pipelines) throw new CrmError(`Voc\xEA j\xE1 tem ${LIMITS.pipelines} funis ativos. Arquive um antes.`, 400, "name");
     const pipeline = await db.transaction(async (tx) => {
@@ -11633,10 +11809,10 @@ router17.patch(
     const scope = writeScope(req);
     const pipeline = await ownPipeline(scope, id(req.params.id));
     if (!pipeline) throw notFound();
-    const body = z15.object({
+    const body = z16.object({
       name: name("o nome do funil").optional(),
-      isDefault: z15.literal(true).optional(),
-      cardFields: z15.array(z15.string().refine((f) => CARD_FIELDS.includes(f) || /^field:\d+$/.test(f), "Campo do cart\xE3o inv\xE1lido.")).max(20).optional()
+      isDefault: z16.literal(true).optional(),
+      cardFields: z16.array(z16.string().refine((f) => CARD_FIELDS.includes(f) || /^field:\d+$/.test(f), "Campo do cart\xE3o inv\xE1lido.")).max(20).optional()
     }).parse(req.body);
     if (body.isDefault) {
       if (pipeline.archivedAt) throw new CrmError("Restaure o funil antes de torn\xE1-lo o principal.");
@@ -11650,7 +11826,7 @@ router17.patch(
   "/pipelines-order",
   h("pipeline reorder", async (req, res) => {
     const scope = writeScope(req);
-    const { ids } = z15.object({ ids: idList }).parse(req.body);
+    const { ids } = z16.object({ ids: idList }).parse(req.body);
     await reorder(
       ids,
       async (pid, position) => db.update(crmPipelines).set({ position }).where(and22(eq30(crmPipelines.id, pid), ownedBy(crmPipelines, scope)))
@@ -11658,17 +11834,17 @@ router17.patch(
     res.json({ ok: true });
   })
 );
-var stageBody = z15.object({
+var stageBody = z16.object({
   name: name("o nome da raia"),
   tone: tone.default("info"),
-  kind: z15.enum(STAGE_KINDS).default("open"),
-  staleDays: z15.number().int().min(1, "Use de 1 a 365 dias.").max(365, "Use de 1 a 365 dias.").nullable().default(null)
+  kind: z16.enum(STAGE_KINDS).default("open"),
+  staleDays: z16.number().int().min(1, "Use de 1 a 365 dias.").max(365, "Use de 1 a 365 dias.").nullable().default(null)
 });
 router17.post(
   "/stages",
   h("stage create", async (req, res) => {
     const scope = writeScope(req);
-    const body = stageBody.extend({ pipelineId: z15.number().int().positive() }).parse(req.body);
+    const body = stageBody.extend({ pipelineId: z16.number().int().positive() }).parse(req.body);
     const pipeline = await ownPipeline(scope, body.pipelineId);
     if (!pipeline) throw notFound();
     const [{ n, maxPos }] = await db.select({ n: sql12`count(*)::int`, maxPos: sql12`coalesce(max(${crmStages.position}), -1)::int` }).from(crmStages).where(and22(eq30(crmStages.pipelineId, pipeline.id), isNull8(crmStages.archivedAt)));
@@ -11697,7 +11873,7 @@ router17.patch(
   "/stages-order",
   h("stage reorder", async (req, res) => {
     const scope = writeScope(req);
-    const { pipelineId, ids } = z15.object({ pipelineId: z15.number().int().positive(), ids: idList }).parse(req.body);
+    const { pipelineId, ids } = z16.object({ pipelineId: z16.number().int().positive(), ids: idList }).parse(req.body);
     if (!await ownPipeline(scope, pipelineId)) throw notFound();
     await reorder(
       ids,
@@ -11717,7 +11893,7 @@ router17.post(
     const stage = await ownStage(scope, id(req.params.id));
     if (!stage) throw notFound();
     if (stage.kind === "open") await assertAnotherOpenStage(stage.pipelineId, stage.id);
-    const { moveToStageId } = z15.object({ moveToStageId: z15.number().int().positive().nullable().optional() }).parse(req.body ?? {});
+    const { moveToStageId } = z16.object({ moveToStageId: z16.number().int().positive().nullable().optional() }).parse(req.body ?? {});
     const leads = await db.select({ id: crmLeads.id }).from(crmLeads).where(eq30(crmLeads.stageId, stage.id));
     if (leads.length > 0) {
       if (!moveToStageId) throw new CrmError("Escolha para qual raia v\xE3o os leads desta.", 400, "moveToStageId");
@@ -11759,7 +11935,7 @@ router17.post(
   "/tags",
   h("tag create", async (req, res) => {
     const scope = writeScope(req);
-    const body = z15.object({ name: name("o nome da tag"), tone: tone.default("info") }).parse(req.body);
+    const body = z16.object({ name: name("o nome da tag"), tone: tone.default("info") }).parse(req.body);
     await assertUnder(crmTags, scope, LIMITS.tags, "tags ativas", "name");
     await assertUniqueName(
       db.select({ id: crmTags.id }).from(crmTags).where(and22(ownedBy(crmTags, scope), isNull8(crmTags.archivedAt), sql12`lower(${crmTags.name}) = lower(${body.name})`)),
@@ -11773,7 +11949,7 @@ router17.patch(
   "/tags/:id",
   h("tag update", async (req, res) => {
     const scope = writeScope(req);
-    const body = z15.object({ name: name("o nome da tag").optional(), tone: tone.optional() }).parse(req.body);
+    const body = z16.object({ name: name("o nome da tag").optional(), tone: tone.optional() }).parse(req.body);
     const done = await db.update(crmTags).set(body).where(and22(eq30(crmTags.id, id(req.params.id)), ownedBy(crmTags, scope))).returning({ id: crmTags.id });
     if (done.length === 0) throw notFound();
     res.json({ ok: true });
@@ -11783,7 +11959,7 @@ router17.post(
   "/options",
   h("option create", async (req, res) => {
     const scope = writeScope(req);
-    const body = z15.object({ type: z15.enum(OPTION_TYPES), label: name("o nome") }).parse(req.body);
+    const body = z16.object({ type: z16.enum(OPTION_TYPES), label: name("o nome") }).parse(req.body);
     const [{ n, maxPos }] = await db.select({ n: sql12`count(*) filter (where ${crmOptions.archivedAt} is null)::int`, maxPos: sql12`coalesce(max(${crmOptions.position}), -1)::int` }).from(crmOptions).where(and22(ownedBy(crmOptions, scope), eq30(crmOptions.type, body.type)));
     if (n >= LIMITS.options) throw new CrmError(`Limite de ${LIMITS.options} itens nesta lista.`, 400, "label");
     await assertUniqueName(
@@ -11799,7 +11975,7 @@ router17.patch(
   "/options/:id",
   h("option update", async (req, res) => {
     const scope = writeScope(req);
-    const body = z15.object({ label: name("o nome") }).parse(req.body);
+    const body = z16.object({ label: name("o nome") }).parse(req.body);
     const done = await db.update(crmOptions).set(body).where(and22(eq30(crmOptions.id, id(req.params.id)), ownedBy(crmOptions, scope))).returning({ id: crmOptions.id });
     if (done.length === 0) throw notFound();
     res.json({ ok: true });
@@ -11809,18 +11985,18 @@ router17.patch(
   "/options-order",
   h("option reorder", async (req, res) => {
     const scope = writeScope(req);
-    const { ids } = z15.object({ ids: idList }).parse(req.body);
+    const { ids } = z16.object({ ids: idList }).parse(req.body);
     await reorder(ids, async (oid, position) => db.update(crmOptions).set({ position }).where(and22(eq30(crmOptions.id, oid), ownedBy(crmOptions, scope))));
     res.json({ ok: true });
   })
 );
-var fieldBody = z15.object({
+var fieldBody = z16.object({
   label: name("o nome do campo"),
-  type: z15.enum(FIELD_TYPES),
-  options: z15.array(z15.string().trim().min(1).max(LIMITS.name)).max(LIMITS.fieldOptions).default([]),
-  required: z15.boolean().default(false),
-  showOnCard: z15.boolean().default(false),
-  pipelineId: z15.number().int().positive().nullable().default(null)
+  type: z16.enum(FIELD_TYPES),
+  options: z16.array(z16.string().trim().min(1).max(LIMITS.name)).max(LIMITS.fieldOptions).default([]),
+  required: z16.boolean().default(false),
+  showOnCard: z16.boolean().default(false),
+  pipelineId: z16.number().int().positive().nullable().default(null)
 }).refine((f) => !["select", "multiselect"].includes(f.type) || f.options.length > 0, { message: "Informe ao menos uma op\xE7\xE3o da lista.", path: ["options"] });
 router17.post(
   "/fields",
@@ -11840,12 +12016,12 @@ router17.patch(
     const scope = writeScope(req);
     const [field] = await db.select().from(crmCustomFields).where(and22(eq30(crmCustomFields.id, id(req.params.id)), ownedBy(crmCustomFields, scope)));
     if (!field) throw notFound();
-    const body = z15.object({
+    const body = z16.object({
       label: name("o nome do campo").optional(),
-      options: z15.array(z15.string().trim().min(1).max(LIMITS.name)).max(LIMITS.fieldOptions).optional(),
-      required: z15.boolean().optional(),
-      showOnCard: z15.boolean().optional(),
-      pipelineId: z15.number().int().positive().nullable().optional()
+      options: z16.array(z16.string().trim().min(1).max(LIMITS.name)).max(LIMITS.fieldOptions).optional(),
+      required: z16.boolean().optional(),
+      showOnCard: z16.boolean().optional(),
+      pipelineId: z16.number().int().positive().nullable().optional()
     }).parse(req.body);
     if (body.pipelineId && !await ownPipeline(scope, body.pipelineId)) throw new CrmError("Funil inv\xE1lido.", 400, "pipelineId");
     if (body.options && ["select", "multiselect"].includes(field.type) && body.options.length === 0) {
@@ -11859,7 +12035,7 @@ router17.patch(
   "/fields-order",
   h("field reorder", async (req, res) => {
     const scope = writeScope(req);
-    const { ids } = z15.object({ ids: idList }).parse(req.body);
+    const { ids } = z16.object({ ids: idList }).parse(req.body);
     await reorder(
       ids,
       async (fid, position) => db.update(crmCustomFields).set({ position }).where(and22(eq30(crmCustomFields.id, fid), ownedBy(crmCustomFields, scope)))
@@ -11914,14 +12090,14 @@ router17.get(
   "/leads",
   h("leads", async (req, res) => {
     const scope = await readScope(req);
-    const q = z15.object({
-      pipelineId: z15.coerce.number().int().positive().optional(),
-      q: z15.string().trim().max(80).optional(),
-      tagIds: z15.string().regex(/^\d+(,\d+)*$/).optional(),
-      sourceId: z15.coerce.number().int().positive().optional(),
-      status: z15.enum(STAGE_KINDS).optional(),
-      overdue: z15.enum(["1"]).optional(),
-      archived: z15.enum(["1"]).optional()
+    const q = z16.object({
+      pipelineId: z16.coerce.number().int().positive().optional(),
+      q: z16.string().trim().max(80).optional(),
+      tagIds: z16.string().regex(/^\d+(,\d+)*$/).optional(),
+      sourceId: z16.coerce.number().int().positive().optional(),
+      status: z16.enum(STAGE_KINDS).optional(),
+      overdue: z16.enum(["1"]).optional(),
+      archived: z16.enum(["1"]).optional()
     }).parse(req.query);
     const conds = [ownedBy(crmLeads, scope), q.archived ? isNotNull(crmLeads.archivedAt) : isNull8(crmLeads.archivedAt)];
     if (q.pipelineId) conds.push(eq30(crmLeads.pipelineId, q.pipelineId));
@@ -11978,28 +12154,28 @@ async function leadDetail(lead) {
     patientName: patient[0]?.fullName ?? null
   };
 }
-var optionalText = (max) => z15.string().trim().max(max, `Use at\xE9 ${max} caracteres.`).nullable().optional().transform((v) => v ? v : null);
+var optionalText = (max) => z16.string().trim().max(max, `Use at\xE9 ${max} caracteres.`).nullable().optional().transform((v) => v ? v : null);
 var leadFields = {
   name: name("o nome"),
   phone: optionalText(30),
-  email: z15.string().trim().max(120).nullable().optional().transform((v) => v ? v.toLowerCase() : null).refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "E-mail inv\xE1lido."),
-  sourceId: z15.number().int().positive().nullable().optional(),
+  email: z16.string().trim().max(120).nullable().optional().transform((v) => v ? v.toLowerCase() : null).refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "E-mail inv\xE1lido."),
+  sourceId: z16.number().int().positive().nullable().optional(),
   interest: optionalText(500),
-  modality: z15.enum(MODALITIES).nullable().optional(),
-  estimatedValue: z15.number().min(0, "Valor inv\xE1lido.").max(1e7, "Valor inv\xE1lido.").nullable().optional(),
+  modality: z16.enum(MODALITIES).nullable().optional(),
+  estimatedValue: z16.number().min(0, "Valor inv\xE1lido.").max(1e7, "Valor inv\xE1lido.").nullable().optional(),
   tagIds: idList.optional(),
-  customValues: z15.record(z15.unknown()).optional()
+  customValues: z16.record(z16.unknown()).optional()
 };
 router17.post(
   "/leads",
   h("lead create", async (req, res) => {
     const scope = writeScope(req);
     await ensureCrmDefaults(scope.companyId, scope.ownerId);
-    const body = z15.object({
+    const body = z16.object({
       ...leadFields,
-      pipelineId: z15.number().int().positive().optional(),
-      stageId: z15.number().int().positive().optional(),
-      task: z15.object({ title: name("o follow-up"), dueAt: z15.coerce.date() }).optional(),
+      pipelineId: z16.number().int().positive().optional(),
+      stageId: z16.number().int().positive().optional(),
+      task: z16.object({ title: name("o follow-up"), dueAt: z16.coerce.date() }).optional(),
       note: optionalText(LIMITS.text)
     }).parse(req.body);
     let pipelineId = body.pipelineId;
@@ -12069,7 +12245,7 @@ router17.patch(
     const lead = await loadLead(req, id(req.params.id), "write");
     if (!lead) throw notFound();
     if (lead.anonymizedAt) throw new CrmError("Os dados deste lead foram exclu\xEDdos.");
-    const body = z15.object(leadFields).partial().parse(req.body);
+    const body = z16.object(leadFields).partial().parse(req.body);
     if (body.sourceId && !await ownOption(scope, body.sourceId, "source")) throw new CrmError("Origem inv\xE1lida.", 400, "sourceId");
     const set = { updatedAt: /* @__PURE__ */ new Date() };
     const changed = [];
@@ -12113,10 +12289,10 @@ router17.post(
     const scope = writeScope(req);
     const lead = await loadLead(req, id(req.params.id), "write");
     if (!lead) throw notFound();
-    const body = z15.object({
-      stageId: z15.number().int().positive(),
-      beforeId: z15.number().int().positive().nullable().optional(),
-      lostReasonId: z15.number().int().positive().nullable().optional(),
+    const body = z16.object({
+      stageId: z16.number().int().positive(),
+      beforeId: z16.number().int().positive().nullable().optional(),
+      lostReasonId: z16.number().int().positive().nullable().optional(),
       lostNote: optionalText(500)
     }).parse(req.body);
     const target = await ownStage(scope, body.stageId);
@@ -12164,7 +12340,7 @@ router17.post(
     const scope = writeScope(req);
     const lead = await loadLead(req, id(req.params.id), "write");
     if (!lead) throw notFound();
-    const body = z15.object({ type: z15.enum(CONTACT_EVENTS), text: z15.string().trim().max(LIMITS.text, `Use at\xE9 ${LIMITS.text} caracteres.`).default("") }).refine((b) => b.type !== "note" || b.text.length > 0, { message: "Escreva a anota\xE7\xE3o.", path: ["text"] }).parse(req.body);
+    const body = z16.object({ type: z16.enum(CONTACT_EVENTS), text: z16.string().trim().max(LIMITS.text, `Use at\xE9 ${LIMITS.text} caracteres.`).default("") }).refine((b) => b.type !== "note" || b.text.length > 0, { message: "Escreva a anota\xE7\xE3o.", path: ["text"] }).parse(req.body);
     await logEvent(scope.companyId, lead.id, scope.userId, body.type, body.text ? { text: body.text } : {});
     await db.update(crmLeads).set({ updatedAt: /* @__PURE__ */ new Date() }).where(eq30(crmLeads.id, lead.id));
     res.status(201).json({ ok: true });
@@ -12176,7 +12352,7 @@ router17.post(
     const scope = writeScope(req);
     const lead = await loadLead(req, id(req.params.id), "write");
     if (!lead) throw notFound();
-    const body = z15.object({ title: name("o follow-up"), dueAt: z15.coerce.date({ errorMap: () => ({ message: "Data inv\xE1lida." }) }) }).parse(req.body);
+    const body = z16.object({ title: name("o follow-up"), dueAt: z16.coerce.date({ errorMap: () => ({ message: "Data inv\xE1lida." }) }) }).parse(req.body);
     const [task] = await db.insert(crmTasks).values({ companyId: scope.companyId, ownerUserId: scope.ownerId, leadId: lead.id, title: body.title, dueAt: body.dueAt }).returning();
     await refreshNextAction(lead.id);
     res.status(201).json(taskDto(task));
@@ -12188,7 +12364,7 @@ router17.patch(
     const scope = writeScope(req);
     const [task] = await db.select().from(crmTasks).where(and22(eq30(crmTasks.id, id(req.params.id)), ownedBy(crmTasks, scope)));
     if (!task) throw notFound();
-    const body = z15.object({ done: z15.boolean().optional(), title: name("o follow-up").optional(), dueAt: z15.coerce.date().optional() }).parse(req.body);
+    const body = z16.object({ done: z16.boolean().optional(), title: name("o follow-up").optional(), dueAt: z16.coerce.date().optional() }).parse(req.body);
     const set = {};
     if (body.title) set.title = body.title;
     if (body.dueAt) set.dueAt = body.dueAt;
@@ -12266,13 +12442,13 @@ router17.post(
     if (!lead) throw notFound();
     if (lead.anonymizedAt) throw new CrmError("Os dados deste lead foram exclu\xEDdos.");
     if (lead.patientId) throw new CrmError("Este lead j\xE1 virou paciente.");
-    const body = z15.object({
-      existingPatientId: z15.number().int().positive().optional(),
+    const body = z16.object({
+      existingPatientId: z16.number().int().positive().optional(),
       fullName: name("o nome completo").optional(),
-      phone: z15.string().trim().min(8, "Informe o telefone com DDD.").max(30).optional(),
+      phone: z16.string().trim().min(8, "Informe o telefone com DDD.").max(30).optional(),
       email: leadFields.email,
-      cpf: z15.string().trim().max(14).nullable().optional().transform((v) => v ? v.replace(/\D/g, "") : null),
-      psychologistId: z15.number().int().positive().nullable().optional()
+      cpf: z16.string().trim().max(14).nullable().optional().transform((v) => v ? v.replace(/\D/g, "") : null),
+      psychologistId: z16.number().int().positive().nullable().optional()
     }).parse(req.body);
     let patientId;
     let patientName;
@@ -12687,7 +12863,7 @@ var asaas_status_default = router19;
 // server/routes/signup.ts
 import { Router as Router20 } from "express";
 import { and as and25, eq as eq34, sql as sql13 } from "drizzle-orm";
-import { z as z16 } from "zod";
+import { z as z17 } from "zod";
 var router20 = Router20();
 var attempts = /* @__PURE__ */ new Map();
 var WINDOW_MS = 60 * 60 * 1e3;
@@ -12700,20 +12876,20 @@ function tooManyAttempts(req) {
   attempts.set(ip, recent);
   return recent.length > MAX_PER_WINDOW;
 }
-var clinicSchema = z16.object({
-  plan: z16.enum(PLAN_KEYS, { message: "Escolha um plano." }),
+var clinicSchema = z17.object({
+  plan: z17.enum(PLAN_KEYS, { message: "Escolha um plano." }),
   clinicName: companyNameSchema,
-  document: z16.string({ required_error: "Informe o CPF ou CNPJ." }).transform(onlyDigits).refine(isValidCpfCnpj, "CPF ou CNPJ inv\xE1lido."),
-  phone: z16.string().optional().transform((v) => onlyDigits(v)).refine((v) => v === "" || v.length === 10 || v.length === 11, "Celular inv\xE1lido. Use DDD + n\xFAmero."),
-  attends: z16.boolean().default(true),
-  acceptTerms: z16.literal(true, { errorMap: () => ({ message: "Aceite os Termos de Uso e a Pol\xEDtica de Privacidade." }) }),
-  website: z16.string().optional()
+  document: z17.string({ required_error: "Informe o CPF ou CNPJ." }).transform(onlyDigits).refine(isValidCpfCnpj, "CPF ou CNPJ inv\xE1lido."),
+  phone: z17.string().optional().transform((v) => onlyDigits(v)).refine((v) => v === "" || v.length === 10 || v.length === 11, "Celular inv\xE1lido. Use DDD + n\xFAmero."),
+  attends: z17.boolean().default(true),
+  acceptTerms: z17.literal(true, { errorMap: () => ({ message: "Aceite os Termos de Uso e a Pol\xEDtica de Privacidade." }) }),
+  website: z17.string().optional()
   // honeypot: people never fill it
 });
-var accountSchema = z16.object({
-  fullName: z16.string().trim().min(3, "Informe seu nome completo.").max(120),
-  email: z16.string().trim().email("Informe um e-mail v\xE1lido.").transform(normalizeEmail),
-  password: z16.string().min(8, "A senha deve ter pelo menos 8 caracteres.").max(200)
+var accountSchema = z17.object({
+  fullName: z17.string().trim().min(3, "Informe seu nome completo.").max(120),
+  email: z17.string().trim().email("Informe um e-mail v\xE1lido.").transform(normalizeEmail),
+  password: z17.string().min(8, "A senha deve ter pelo menos 8 caracteres.").max(200)
 });
 var fieldError = (error) => ({ message: error.issues[0].message, field: error.issues[0].path[0] });
 async function freeUsername(email) {
@@ -12820,7 +12996,7 @@ var signup_default = router20;
 // server/routes/billing.ts
 import { Router as Router21 } from "express";
 import { eq as eq35 } from "drizzle-orm";
-import { z as z17 } from "zod";
+import { z as z18 } from "zod";
 var router21 = Router21();
 function requireClinicAdmin(req, res, next) {
   if (!req.isAuthenticated() || !req.companyId) return res.status(401).json({ message: "N\xE3o autenticado" });
@@ -12914,7 +13090,7 @@ router21.post("/billing/activate", async (req, res) => {
 });
 var asaasMessage = (error) => error instanceof AsaasError ? `O Asaas recusou a altera\xE7\xE3o: ${error.message}` : "N\xE3o foi poss\xEDvel falar com o Asaas agora. Tente de novo em instantes.";
 router21.post("/billing/plan", async (req, res) => {
-  const parsed = z17.object({ plan: z17.enum(PLAN_KEYS, { message: "Plano inv\xE1lido." }) }).safeParse(req.body ?? {});
+  const parsed = z18.object({ plan: z18.enum(PLAN_KEYS, { message: "Plano inv\xE1lido." }) }).safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0].message });
   const { plan } = parsed.data;
   try {
@@ -12969,7 +13145,7 @@ router21.post("/billing/cancel", async (req, res) => {
   }
 });
 router21.post("/billing/reactivate", async (req, res) => {
-  const parsed = z17.object({ plan: z17.enum(PLAN_KEYS).optional() }).safeParse(req.body ?? {});
+  const parsed = z18.object({ plan: z18.enum(PLAN_KEYS).optional() }).safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ message: "Plano inv\xE1lido." });
   try {
     const company = await loadCompany(req.companyId);
@@ -12997,7 +13173,7 @@ var billing_default = router21;
 
 // server/routes/appointment-schedule.ts
 import { Router as Router22 } from "express";
-import { z as z18 } from "zod";
+import { z as z19 } from "zod";
 import { desc as desc9, eq as eq37 } from "drizzle-orm";
 
 // server/lib/reschedule-notice.ts
@@ -13043,15 +13219,15 @@ async function sendRescheduleNotice(companyId, appt) {
 // server/routes/appointment-schedule.ts
 var router22 = Router22();
 router22.use(requireAuth, requireCompany);
-var scheduleSchema = z18.object({
-  date: z18.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inv\xE1lida."),
-  startTime: z18.string().min(4, "Hor\xE1rio de in\xEDcio inv\xE1lido."),
-  endTime: z18.string().min(4, "Hor\xE1rio de t\xE9rmino inv\xE1lido."),
-  roomId: z18.coerce.number().int().min(0, "Selecione uma sala.")
+var scheduleSchema = z19.object({
+  date: z19.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inv\xE1lida."),
+  startTime: z19.string().min(4, "Hor\xE1rio de in\xEDcio inv\xE1lido."),
+  endTime: z19.string().min(4, "Hor\xE1rio de t\xE9rmino inv\xE1lido."),
+  roomId: z19.coerce.number().int().min(0, "Selecione uma sala.")
 });
 var rescheduleSchema = scheduleSchema.extend({
-  requestedBy: z18.enum(["patient", "psychologist"], { errorMap: () => ({ message: "Informe quem pediu a remarca\xE7\xE3o." }) }),
-  reason: z18.string().trim().max(300, "Motivo muito longo (at\xE9 300 caracteres).").nullish()
+  requestedBy: z19.enum(["patient", "psychologist"], { errorMap: () => ({ message: "Informe quem pediu a remarca\xE7\xE3o." }) }),
+  reason: z19.string().trim().max(300, "Motivo muito longo (at\xE9 300 caracteres).").nullish()
 });
 var firstIssue = (error) => {
   const issue = error.issues[0];
@@ -13147,7 +13323,7 @@ var appointment_schedule_default = router22;
 // server/routes/care-templates.ts
 import { Router as Router23 } from "express";
 import { eq as eq38, or as or7, isNull as isNull9, and as and26, count as count2 } from "drizzle-orm";
-import { z as z19 } from "zod";
+import { z as z20 } from "zod";
 var router23 = Router23();
 var checkAuth2 = (req, res, next) => {
   if (!req.isAuthenticated()) return res.status(401).json({ message: "N\xE3o autenticado" });
@@ -13189,7 +13365,7 @@ router23.post("/", async (req, res) => {
     const allQuestions = await db.select().from(careTemplateQuestions).where(eq38(careTemplateQuestions.templateId, template.id)).orderBy(careTemplateQuestions.orderIndex);
     res.status(201).json({ ...template, questions: allQuestions });
   } catch (e) {
-    if (e instanceof z19.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z20.ZodError) return res.status(400).json({ message: e.errors[0].message });
     console.error(e);
     res.status(500).json({ message: "Erro ao criar template" });
   }
@@ -13216,15 +13392,15 @@ router23.patch("/:id", async (req, res) => {
     const id2 = parseInt(req.params.id);
     const [template] = await db.select().from(careTemplates).where(and26(eq38(careTemplates.id, id2), ownTemplate(req)));
     if (!template) return res.status(404).json({ message: "Template n\xE3o encontrado" });
-    const editableSchema = z19.object({
-      title: z19.string().min(1).max(100).optional(),
-      description: z19.string().max(500).optional()
+    const editableSchema = z20.object({
+      title: z20.string().min(1).max(100).optional(),
+      description: z20.string().max(500).optional()
     });
     const updateData = editableSchema.parse(req.body);
     const [updated] = await db.update(careTemplates).set({ ...updateData, updatedAt: /* @__PURE__ */ new Date() }).where(eq38(careTemplates.id, id2)).returning();
     res.json(updated);
   } catch (e) {
-    if (e instanceof z19.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z20.ZodError) return res.status(400).json({ message: e.errors[0].message });
     console.error(e);
     res.status(500).json({ message: "Erro ao atualizar template" });
   }
@@ -13252,8 +13428,8 @@ router23.put("/:id/questions", async (req, res) => {
     const templateId = parseInt(req.params.id);
     const [template] = await db.select().from(careTemplates).where(and26(eq38(careTemplates.id, templateId), ownTemplate(req)));
     if (!template) return res.status(404).json({ message: "Template n\xE3o encontrado" });
-    const questionsSchema = z19.array(
-      insertCareTemplateQuestionSchema.omit({ templateId: true }).extend({ orderIndex: z19.number().int() })
+    const questionsSchema = z20.array(
+      insertCareTemplateQuestionSchema.omit({ templateId: true }).extend({ orderIndex: z20.number().int() })
     );
     const questions = questionsSchema.parse(req.body);
     await db.delete(careTemplateQuestions).where(eq38(careTemplateQuestions.templateId, templateId));
@@ -13269,7 +13445,7 @@ router23.put("/:id/questions", async (req, res) => {
     const saved = await db.select().from(careTemplateQuestions).where(eq38(careTemplateQuestions.templateId, templateId)).orderBy(careTemplateQuestions.orderIndex);
     res.json(saved);
   } catch (e) {
-    if (e instanceof z19.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z20.ZodError) return res.status(400).json({ message: e.errors[0].message });
     console.error(e);
     res.status(500).json({ message: "Erro ao salvar perguntas do template" });
   }
@@ -13283,7 +13459,7 @@ router23.post("/:id/questions", async (req, res) => {
     const [q] = await db.insert(careTemplateQuestions).values(data).returning();
     res.status(201).json(q);
   } catch (e) {
-    if (e instanceof z19.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z20.ZodError) return res.status(400).json({ message: e.errors[0].message });
     console.error(e);
     res.status(500).json({ message: "Erro ao adicionar pergunta" });
   }
@@ -13300,7 +13476,7 @@ router23.patch("/:id/questions/:qId", async (req, res) => {
     if (!updated) return res.status(404).json({ message: "Pergunta n\xE3o encontrada" });
     res.json(updated);
   } catch (e) {
-    if (e instanceof z19.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z20.ZodError) return res.status(400).json({ message: e.errors[0].message });
     console.error(e);
     res.status(500).json({ message: "Erro ao atualizar pergunta" });
   }
@@ -13430,7 +13606,7 @@ async function sendCareFormEmail(params) {
 }
 
 // server/routes/care-dispatch.ts
-import { z as z20 } from "zod";
+import { z as z21 } from "zod";
 var router24 = Router24();
 var checkAuth3 = (req, res, next) => {
   if (!req.isAuthenticated()) return res.status(401).json({ message: "N\xE3o autenticado" });
@@ -13495,13 +13671,13 @@ router24.post("/patients/:patientId/dispatch", async (req, res) => {
     if (!template) return res.status(404).json({ message: "Template n\xE3o encontrado" });
     const templateQuestions = await db.select().from(careTemplateQuestions).where(eq39(careTemplateQuestions.templateId, template.id)).orderBy(careTemplateQuestions.orderIndex);
     const psychName = psychUser.fullName || psychUser.username;
-    const overrideSchema = z20.array(
-      z20.object({
-        questionText: z20.string().min(1),
-        questionType: z20.string(),
-        options: z20.array(z20.string()).nullable().optional(),
-        isRequired: z20.boolean(),
-        orderIndex: z20.number().int()
+    const overrideSchema = z21.array(
+      z21.object({
+        questionText: z21.string().min(1),
+        questionType: z21.string(),
+        options: z21.array(z21.string()).nullable().optional(),
+        isRequired: z21.boolean(),
+        orderIndex: z21.number().int()
       })
     );
     let renderedQuestions;
@@ -13635,7 +13811,7 @@ var care_dispatch_default = router24;
 // server/routes/care-public.ts
 import { Router as Router25 } from "express";
 import { and as and28, eq as eq40 } from "drizzle-orm";
-import { z as z21 } from "zod";
+import { z as z22 } from "zod";
 var router25 = Router25();
 router25.get("/respond/:token", async (req, res) => {
   try {
@@ -13686,13 +13862,13 @@ router25.get("/respond/:token", async (req, res) => {
     res.status(500).json({ message: "Erro ao buscar formul\xE1rio" });
   }
 });
-var answerSchema = z21.object({
-  answers: z21.array(
-    z21.object({
-      dispatch_question_id: z21.number().int().positive(),
-      answer_text: z21.string().optional().nullable(),
-      answer_choice: z21.string().optional().nullable(),
-      answer_scale: z21.number().int().min(1).max(10).optional().nullable()
+var answerSchema = z22.object({
+  answers: z22.array(
+    z22.object({
+      dispatch_question_id: z22.number().int().positive(),
+      answer_text: z22.string().optional().nullable(),
+      answer_choice: z22.string().optional().nullable(),
+      answer_scale: z22.number().int().min(1).max(10).optional().nullable()
     })
   )
 });
@@ -13754,7 +13930,7 @@ router25.post("/respond/:token", async (req, res) => {
     await db.update(careDispatches).set({ status: "answered", answeredAt: /* @__PURE__ */ new Date() }).where(eq40(careDispatches.id, dispatch.id));
     return res.json({ success: true, message: "Respostas enviadas com sucesso!" });
   } catch (e) {
-    if (e instanceof z21.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z22.ZodError) return res.status(400).json({ message: e.errors[0].message });
     console.error("care respond POST error:", e);
     res.status(500).json({ message: "Erro ao salvar respostas" });
   }
@@ -13764,7 +13940,7 @@ var care_public_default = router25;
 // server/routes/commissions.ts
 import { Router as Router26 } from "express";
 import { eq as eq41, and as and29, gte as gte9, lte as lte8 } from "drizzle-orm";
-import { z as z22 } from "zod";
+import { z as z23 } from "zod";
 var router26 = Router26();
 function adminOnly(req, res, next) {
   if (!req.user || req.user.role !== "admin") {
@@ -13897,10 +14073,10 @@ router26.get("/:id/items", async (req, res) => {
 });
 router26.post("/generate", async (req, res) => {
   try {
-    const schema = z22.object({
-      psychologistId: z22.number(),
-      periodStart: z22.string(),
-      periodEnd: z22.string()
+    const schema = z23.object({
+      psychologistId: z23.number(),
+      periodStart: z23.string(),
+      periodEnd: z23.string()
     });
     const { psychologistId, periodStart, periodEnd } = schema.parse(req.body);
     if (!await storage.getPsychologist(req.companyId, psychologistId)) {
@@ -13944,16 +14120,16 @@ router26.post("/generate", async (req, res) => {
     );
     res.status(201).json(commission);
   } catch (e) {
-    if (e instanceof z22.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z23.ZodError) return res.status(400).json({ message: e.errors[0].message });
     res.status(500).json({ message: "Erro ao gerar comissionamento" });
   }
 });
 router26.patch("/:id/pay", async (req, res) => {
   try {
-    const schema = z22.object({
-      paymentDate: z22.string(),
-      paymentMethod: z22.string().min(1, "Informe o m\xE9todo de pagamento"),
-      paymentNotes: z22.string().optional()
+    const schema = z23.object({
+      paymentDate: z23.string(),
+      paymentMethod: z23.string().min(1, "Informe o m\xE9todo de pagamento"),
+      paymentNotes: z23.string().optional()
     });
     const data = schema.parse(req.body);
     const c = await storage.getCommission(req.companyId, parseInt(req.params.id));
@@ -13962,7 +14138,7 @@ router26.patch("/:id/pay", async (req, res) => {
     const updated = await storage.updateCommission(req.companyId, c.id, { ...data, status: "paid" });
     res.json(updated);
   } catch (e) {
-    if (e instanceof z22.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z23.ZodError) return res.status(400).json({ message: e.errors[0].message });
     res.status(500).json({ message: "Erro ao registrar pagamento" });
   }
 });
@@ -14001,12 +14177,12 @@ commissionConfigsRouter.get("/", async (req, res) => {
 });
 commissionConfigsRouter.post("/", async (req, res) => {
   try {
-    const schema = z22.object({
-      psychologistId: z22.number(),
-      payoutType: z22.enum(["percentual", "fixed"]),
-      payoutValue: z22.union([z22.string().transform(parseFloat), z22.number()]),
-      validFrom: z22.string(),
-      validUntil: z22.string().nullable().optional()
+    const schema = z23.object({
+      psychologistId: z23.number(),
+      payoutType: z23.enum(["percentual", "fixed"]),
+      payoutValue: z23.union([z23.string().transform(parseFloat), z23.number()]),
+      validFrom: z23.string(),
+      validUntil: z23.string().nullable().optional()
     });
     const data = schema.parse(req.body);
     if (!await storage.getPsychologist(req.companyId, data.psychologistId)) {
@@ -14018,17 +14194,17 @@ commissionConfigsRouter.post("/", async (req, res) => {
     });
     res.status(201).json(config);
   } catch (e) {
-    if (e instanceof z22.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z23.ZodError) return res.status(400).json({ message: e.errors[0].message });
     res.status(500).json({ message: "Erro ao criar configura\xE7\xE3o" });
   }
 });
 commissionConfigsRouter.put("/:id", async (req, res) => {
   try {
-    const schema = z22.object({
-      payoutType: z22.enum(["percentual", "fixed"]).optional(),
-      payoutValue: z22.union([z22.string().transform(parseFloat), z22.number()]).optional(),
-      validFrom: z22.string().optional(),
-      validUntil: z22.string().nullable().optional()
+    const schema = z23.object({
+      payoutType: z23.enum(["percentual", "fixed"]).optional(),
+      payoutValue: z23.union([z23.string().transform(parseFloat), z23.number()]).optional(),
+      validFrom: z23.string().optional(),
+      validUntil: z23.string().nullable().optional()
     });
     const parsed = schema.parse(req.body);
     const updateData = {
@@ -14041,7 +14217,7 @@ commissionConfigsRouter.put("/:id", async (req, res) => {
     if (!updated) return res.status(404).json({ message: "Configura\xE7\xE3o n\xE3o encontrada" });
     res.json(updated);
   } catch (e) {
-    if (e instanceof z22.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z23.ZodError) return res.status(400).json({ message: e.errors[0].message });
     res.status(500).json({ message: "Erro ao atualizar configura\xE7\xE3o" });
   }
 });
@@ -16147,6 +16323,7 @@ async function runStartupMigrations() {
     await migrateCompanies();
     await migrateAgent();
     await migrateCrm();
+    await migrateClinicalAi();
     await pool.query(`
       CREATE TABLE IF NOT EXISTS calendar_events (
         id serial PRIMARY KEY,
@@ -16476,6 +16653,14 @@ async function migrateAgent() {
       created_at timestamp NOT NULL DEFAULT now(),
       resolved_at timestamp
     )
+  `);
+}
+async function migrateClinicalAi() {
+  await pool.query(`
+    ALTER TABLE clinical_sessions
+      ADD COLUMN IF NOT EXISTS ai_draft boolean DEFAULT false,
+      ADD COLUMN IF NOT EXISTS meeting_id integer,
+      ADD COLUMN IF NOT EXISTS transcript_id integer
   `);
 }
 async function migrateCrm() {

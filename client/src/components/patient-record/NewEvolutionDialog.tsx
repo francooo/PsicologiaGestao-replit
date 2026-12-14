@@ -10,7 +10,9 @@ import { CharCountTextarea, IconField, InfoBanner, ModalHeader } from "@/compone
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { ApiError, errorMessage } from "@/lib/api-error";
 import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
+import { AiDraftPanel, type EvolutionDraft } from "./AiDraftPanel";
 
 // Same values/labels as the app (mobile/src/app/(app)/pacientes/[id]/evolucao.tsx)
 const statusOptions = [
@@ -77,6 +79,21 @@ export function NewEvolutionDialog({
   const [form, setForm] = useState(initial);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [serverError, setServerError] = useState<string | null>(null);
+  // AI draft: the last one applied (banner + aiDraft flag) and one waiting for "replace?" confirmation
+  const [draft, setDraft] = useState<EvolutionDraft | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<EvolutionDraft | null>(null);
+
+  const applyDraft = (d: EvolutionDraft) => {
+    setForm((f) => ({ ...f, notes: d.evolutionNotes, observations: d.clinicalObservations, nextSteps: d.nextSteps }));
+    setErrors({});
+    setDraft(d);
+    setPendingDraft(null);
+  };
+  const onDraft = (d: EvolutionDraft) => {
+    const filled = form.notes.trim() || form.observations.trim() || form.nextSteps.trim();
+    if (filled && !draft) setPendingDraft(d);
+    else applyDraft(d);
+  };
 
   const { data: psychologists, isLoading: loadingPsychs } = useQuery<{ id: number; userId: number }[]>({
     queryKey: ["/api/psychologists"],
@@ -97,6 +114,8 @@ export function NewEvolutionDialog({
       setForm(initial());
       setErrors({});
       setServerError(null);
+      setDraft(null);
+      setPendingDraft(null);
     }
   };
 
@@ -122,6 +141,7 @@ export function NewEvolutionDialog({
         evolutionNotes: form.notes.trim(),
         clinicalObservations: form.observations.trim() || null,
         nextSteps: form.nextSteps.trim() || null,
+        aiDraft: !!draft,
       });
       return res.json();
     },
@@ -172,6 +192,27 @@ export function NewEvolutionDialog({
           {noPsychologist && (
             <InfoBanner variant="warning" title="Paciente sem psicóloga vinculada">
               Vincule uma psicóloga ao paciente antes de registrar evoluções.
+            </InfoBanner>
+          )}
+
+          <AiDraftPanel patientId={patientId} onDraft={onDraft} />
+          {pendingDraft && (
+            <InfoBanner variant="warning" title="Substituir o que você já escreveu?">
+              <p>O rascunho vai trocar o texto dos campos Evolução, Observações e Próximos passos.</p>
+              <div className="mt-2 flex gap-2">
+                <button type="button" className={cn(cpButton.primary, "h-8 px-3 text-[13px]")} onClick={() => applyDraft(pendingDraft)}>Substituir</button>
+                <button type="button" className={cn(cpButton.subtle, "h-8 px-3 text-[13px]")} onClick={() => setPendingDraft(null)}>Manter o meu texto</button>
+              </div>
+            </InfoBanner>
+          )}
+          {draft && (
+            <InfoBanner variant="info" title="Rascunho gerado por IA: revise antes de salvar">
+              <p>Confira cada frase e ajuste o que precisar. A evolução é sua.{draft.usedPrevious ? " A última evolução foi usada como contexto." : ""}</p>
+              {draft.missing.length > 0 && (
+                <ul className="mt-1.5 list-disc pl-5">
+                  {draft.missing.slice(0, 6).map((m, i) => <li key={i}>{m}</li>)}
+                </ul>
+              )}
             </InfoBanner>
           )}
 

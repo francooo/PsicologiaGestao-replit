@@ -15,7 +15,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Plus, Search, Archive, Monitor, Users, Calendar, Loader2 } from "lucide-react";
+import { Plus, Search, Archive, Monitor, Users, Calendar, Loader2, Sparkles } from "lucide-react";
 import { type ClinicalSession } from "@shared/schema";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -160,6 +160,11 @@ export default function EvolutionsTab({ patientId, onNewEvolution }: EvolutionsT
                                                 )}
                                                 {session.sessionType === "online" ? "Online" : "Presencial"}
                                             </Badge>
+                                            {session.aiDraft && (
+                                                <span className="hidden items-center gap-1 text-[11px] text-muted-foreground sm:inline-flex" title="A psicóloga partiu de um rascunho gerado por IA e revisou o texto">
+                                                    <Sparkles className="h-3 w-3" /> rascunho de IA
+                                                </span>
+                                            )}
                                         </div>
                                         <Button
                                             variant="ghost"

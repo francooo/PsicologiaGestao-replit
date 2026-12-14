@@ -107,6 +107,11 @@ export const clinicalSessions = pgTable("clinical_sessions", {
     clinicalObservations: text("clinical_observations"),
     nextSteps: text("next_steps"),
 
+    // IA no atendimento: the psychologist started from an AI draft; links to the online session / transcript
+    aiDraft: boolean("ai_draft").default(false),
+    meetingId: integer("meeting_id"),
+    transcriptId: integer("transcript_id"),
+
     // Version control
     version: integer("version").default(1),
     isActive: boolean("is_active").default(true),
@@ -131,6 +136,7 @@ export const insertClinicalSessionSchema = createInsertSchema(clinicalSessions).
     evolutionNotes: true,
     clinicalObservations: true,
     nextSteps: true,
+    aiDraft: true,
 });
 
 // Patient Documents (Documentos)
