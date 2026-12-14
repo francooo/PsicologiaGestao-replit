@@ -67,6 +67,9 @@ export const PLANS: Record<PlanKey, PlanInfo> = {
     maxProfessionals: null,
     features: [...TEAM_FEATURES, "ai"],
     highlights: [
+      "Transcrição e resumo das sessões online, com consentimento do paciente",
+      "Rascunho da evolução por IA a partir das suas anotações",
+      "Acompanhamento do paciente entre as sessões",
       "Assistente de IA por texto e voz",
       "Resumo de documentos com IA",
       "Leitura de notas fiscais com IA",
