@@ -38,7 +38,7 @@ export function CompanySection({ className }: { className?: string }) {
         <Building2 className="h-5 w-5 text-cp-muted" />
         Dados da empresa
       </h2>
-      <p className="mb-5 text-sm text-cp-muted">Nome e logo aparecem no menu e nas páginas que os pacientes abrem (agendamento e formulários).</p>
+      <p className="mb-5 text-sm text-cp-muted">Nome e logo aparecem no menu e nas páginas que os pacientes abrem (cadastro, agendamento, termos e formulários). Use um logo horizontal ou quadrado, com fundo transparente ou branco.</p>
       {isLoading || !company ? (
         <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-cp-action" /></div>
       ) : (

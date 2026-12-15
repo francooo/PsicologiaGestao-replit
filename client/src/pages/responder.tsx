@@ -194,7 +194,7 @@ export default function ResponderPage() {
 
   if (isLoading || !data) {
     return (
-      <PublicShell>
+      <PublicShell loading>
         <div className="flex justify-center py-16">
           <Loader2 className="h-8 w-8 animate-spin text-cp-action" />
         </div>

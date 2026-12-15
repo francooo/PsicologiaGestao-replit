@@ -9,6 +9,7 @@ import { InfoBanner, ModalHeader } from "@/components/cp/fields";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { ApiError, errorMessage } from "@/lib/api-error";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/use-auth";
 import { whatsappLink } from "@shared/whatsapp-message";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +29,8 @@ const day = (d: string | null) => (d ? format(new Date(d), "dd/MM/yyyy", { local
 /** "Link de cadastro": the psychologist's reusable link for patients to register themselves. */
 export function IntakeLinkDialog({ open, onOpenChange, isAdmin }: { open: boolean; onOpenChange: (o: boolean) => void; isAdmin: boolean }) {
   const { toast } = useToast();
+  const { user } = useAuth();
+  const noLogo = isAdmin && !user?.activeCompany?.logoUrl;
   const [psychologistId, setPsychologistId] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
   const [confirmNew, setConfirmNew] = useState(false);
@@ -104,6 +107,12 @@ export function IntakeLinkDialog({ open, onOpenChange, isAdmin }: { open: boolea
               ))}
             </select>
           </label>
+        )}
+
+        {noLogo && (
+          <InfoBanner variant="info">
+            Adicione o logo da clínica em Configurações → Dados da empresa para ele aparecer no topo do link. Sem logo, o paciente vê o nome da clínica.
+          </InfoBanner>
         )}
 
         {isLoading && (

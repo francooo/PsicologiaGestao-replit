@@ -92,6 +92,15 @@ export default function PatientIntakePage() {
   const info = useQuery<PageInfo, ApiError>({ queryKey: [url], queryFn: () => call<PageInfo>("GET", url), retry: false, enabled: !!token });
   const minor = useMemo(() => isMinorIntake(form.birthDate), [form.birthDate]);
 
+  const clinicName = info.data?.clinicName;
+  useEffect(() => {
+    const previous = document.title;
+    document.title = clinicName && clinicName !== "ConsultaPsi" ? `Cadastro de paciente · ${clinicName}` : "Cadastro de paciente";
+    return () => {
+      document.title = previous;
+    };
+  }, [clinicName]);
+
   const send = useMutation({
     mutationFn: (payload: Record<string, unknown>) => call<{ ok: boolean; firstName: string }>("POST", url, payload),
     onSuccess: (r) => setDone(r.firstName || form.fullName.split(" ")[0]),
@@ -130,6 +139,7 @@ export default function PatientIntakePage() {
 
   const shell = (children: React.ReactNode) => (
     <PublicShell
+      loading={info.isLoading}
       clinicName={info.data?.clinicName}
       clinicLogoUrl={info.data?.clinicLogoUrl}
       psychologistName={info.data?.psychologistName}

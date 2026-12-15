@@ -92,7 +92,7 @@ export default function ConsentPage() {
   });
 
   const shell = (children: React.ReactNode) => (
-    <PublicShell clinicName={data?.clinicName} clinicLogoUrl={data?.clinicLogoUrl} psychologistName={data?.psychologistName} professionalTitle={data?.professionalTitle}>
+    <PublicShell loading={isLoading} clinicName={data?.clinicName} clinicLogoUrl={data?.clinicLogoUrl} psychologistName={data?.psychologistName} professionalTitle={data?.professionalTitle}>
       {children}
     </PublicShell>
   );
