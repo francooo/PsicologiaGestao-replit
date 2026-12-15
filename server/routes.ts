@@ -46,6 +46,8 @@ import consentsRouter from "./routes/consents";
 import consentPublicRouter from "./routes/consent-public";
 import transcriptsRouter from "./routes/transcripts";
 import followupsRouter from "./routes/followups";
+import patientIntakeRouter from "./routes/patient-intake";
+import patientIntakePublicRouter from "./routes/patient-intake-public";
 import commissionsRouter, { commissionConfigsRouter } from "./routes/commissions";
 import { analyzeInvoiceImage, analyzeInvoicePdf, type PsychologistProfileForInvoice, AIServiceError, AIQuotaError, UnsupportedFormatError } from "./services/ai";
 
@@ -89,6 +91,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     { path: /^\/api\/platform\// }, // platform admin, guarded by requirePlatformAdmin (may have no company)
     { path: /^\/api\/care\/respond\// }, // patient form link (scoped by its token)
     { path: /^\/api\/consent\/[a-f0-9]{64}(\/revoke)?$/ }, // transcription consent link (scoped by its token)
+    { path: /^\/api\/intake\/[a-f0-9]{64}$/ }, // patient self-registration link (scoped by its token)
     { method: "GET", path: /^\/api\/google-calendar\/auth\/callback$/ }, // OAuth redirect
     { path: /^\/api\/cron\/whatsapp-reminders$/ }, // scheduler, guarded by CRON_SECRET
     { method: "POST", path: /^\/api\/twilio\/status$/ }, // Twilio callback, guarded by its signature
@@ -1776,6 +1779,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // IA no atendimento: transcription consent (psychologist side + public link) and session transcripts
   app.use("/api/patients", consentsRouter);
   app.use("/api/patients", followupsRouter);
+  // Autocadastro do paciente por link: the psychologist's link + the public form
+  app.use("/api/patient-intake", patientIntakeRouter);
+  app.use("/api/intake", patientIntakePublicRouter);
   app.use("/api/consent", consentPublicRouter);
   app.use("/api/transcripts", transcriptsRouter);
 

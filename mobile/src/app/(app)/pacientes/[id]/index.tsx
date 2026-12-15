@@ -26,6 +26,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { ageFrom, patientStatusBadge } from '@/utils/patient';
 import { professionalTitleLabel } from '@/utils/professional-title';
 import { colors } from '@/theme/tokens';
+import { IntakeReviewBanner } from '@/components/patient/IntakeReviewBanner';
 
 type Tab = 'details' | 'anamnesis' | 'sessions' | 'documents' | 'cuidados' | 'assessments' | 'followup';
 const TAB_KEY = 'prontuario_active_tab';
@@ -121,6 +122,8 @@ export default function PatientRecordScreen() {
             )}
           </View>
         </Card>
+
+        <IntakeReviewBanner patientId={patientId} source={p.source} createdAt={p.createdAt} />
 
         {isAdmin && (
           <Button

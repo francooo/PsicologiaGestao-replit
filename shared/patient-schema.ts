@@ -31,6 +31,14 @@ export const patients = pgTable("patients", {
     // psychologist_id: psícólogo responsável pela carteira do paciente
     psychologistId: integer("psychologist_id").references(() => psychologists.id),
     createdBy: integer("created_by").references(() => users.id),
+    // Autocadastro por link: where the record came from and the proof of the patient's own submission
+    source: text("source").notNull().default("staff"), // staff | intake_link | crm
+    intakeLinkId: integer("intake_link_id"),
+    intakeReviewedAt: timestamp("intake_reviewed_at"),
+    intakeReviewedBy: integer("intake_reviewed_by"),
+    privacyAcceptedAt: timestamp("privacy_accepted_at"),
+    intakeIp: text("intake_ip"),
+    intakeUserAgent: text("intake_user_agent"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (t) => [unique("patients_company_cpf").on(t.companyId, t.cpf)]);
@@ -592,3 +600,24 @@ export const patientFollowups = pgTable("patient_followups", {
 }, (t) => [unique("patient_followups_pair").on(t.patientId, t.psychologistId)]);
 
 export type PatientFollowup = typeof patientFollowups.$inferSelect;
+
+// Autocadastro do paciente por link: one active link per psychologist (psychologists.id).
+// Only the SHA-256 of the token is used to find the link; token_enc (encrypted) lets its owner copy it again.
+export const patientIntakeLinks = pgTable("patient_intake_links", {
+    id: serial("id").primaryKey(),
+    companyId: integer("company_id").notNull().references(() => companies.id),
+    psychologistId: integer("psychologist_id").notNull().references(() => psychologists.id),
+    createdBy: integer("created_by").notNull().references(() => users.id),
+    tokenHash: text("token_hash").notNull().unique(),
+    tokenEnc: text("token_enc"),
+    status: text("status").notNull().default("active"), // active | revoked
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    revokedAt: timestamp("revoked_at"),
+    revokedBy: integer("revoked_by"),
+    usesCount: integer("uses_count").notNull().default(0),
+    lastUsedAt: timestamp("last_used_at"),
+    duplicateCount: integer("duplicate_count").notNull().default(0),
+    lastDuplicateAt: timestamp("last_duplicate_at"),
+});
+
+export type PatientIntakeLink = typeof patientIntakeLinks.$inferSelect;

@@ -9,6 +9,9 @@ export interface PatientDetail {
   birthDate: string | null;
   gender: string | null;
   maritalStatus: string | null;
+  /** staff | intake_link (autocadastro) | crm */
+  source?: string | null;
+  intakeReviewedAt?: string | null;
   profession: string | null;
   address: string | null;
   phone: string;

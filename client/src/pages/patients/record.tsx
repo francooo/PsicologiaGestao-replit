@@ -46,6 +46,7 @@ import AssessmentsTab from "@/components/patient-record/AssessmentsTab";
 import CuidadosTab from "@/components/patient-record/CuidadosTab";
 import { NewEvolutionDialog } from "@/components/patient-record/NewEvolutionDialog";
 import { ConsentCard } from "@/components/patient-record/ConsentCard";
+import { IntakeReviewBanner } from "@/components/patient-record/IntakeReviewBanner";
 import FollowupTab from "@/components/patient-record/FollowupTab";
 
 const TAB_KEY = "prontuario_active_tab";
@@ -288,6 +289,8 @@ export default function PatientRecord() {
                         onNewDocument={handleNewDocument}
                         onNewAssessment={handleNewAssessment}
                     />
+
+                    {patient && <IntakeReviewBanner patient={patient} />}
 
                     <Tabs value={activeTab} onValueChange={(v) => handleTabChange(v as TabValue)} className="w-full">
                         <TabsList className="w-full justify-start flex-nowrap overflow-x-auto mb-6 h-auto gap-1 rounded-2xl border border-cp-divider bg-white p-1.5 shadow-[0_10px_40px_-22px_rgba(36,54,71,0.2)]">

@@ -28,6 +28,7 @@ import AdminComissoes from "@/pages/admin/comissoes";
 import AdminEmpresas from "@/pages/admin/empresas";
 import ResponderPage from "@/pages/responder";
 import ConsentPage from "@/pages/consent";
+import PatientIntakePage from "@/pages/patient-intake";
 import SelectCompanyPage from "@/pages/select-company";
 import SignupPage from "@/pages/signup";
 import { PrivacyPage, TermsPage } from "@/pages/legal";
@@ -75,6 +76,7 @@ function Router() {
       <Route path="/quick-booking" component={QuickBooking} />
       <Route path="/responder/:token" component={ResponderPage} />
       <Route path="/consentimento/:token" component={ConsentPage} />
+      <Route path="/cadastro/:token" component={PatientIntakePage} />
       <Route path="/privacidade" component={PrivacyPage} />
       <Route path="/termos" component={TermsPage} />
       <Route component={NotFound} />

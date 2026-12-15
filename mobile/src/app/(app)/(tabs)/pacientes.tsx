@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Switch, View } from 'react-native';
 import { router } from 'expo-router';
-import { ChevronRight, Plus, Search, Users } from 'lucide-react-native';
+import { ChevronRight, Link2, Plus, Search, Users } from 'lucide-react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { Avatar } from '@/components/ui/Avatar';
@@ -18,6 +18,7 @@ import { colors } from '@/theme/tokens';
 export default function PatientsScreen() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
+  const canShareLink = isAdmin || user?.role === 'psychologist';
   const [search, setSearch] = useState('');
   const [showInactive, setShowInactive] = useState(false);
   const { data = [], isLoading, error, refetch, isRefetching } = usePatients(showInactive ? { active: false } : undefined);
@@ -67,6 +68,14 @@ export default function PatientsScreen() {
             icon={<Plus size={18} color={colors.onPrimary} />}
             onPress={() => router.push('/pacientes/novo')}
           />
+          {canShareLink && (
+            <Button
+              title="Link de cadastro"
+              variant="outline"
+              icon={<Link2 size={18} color={colors.ink} />}
+              onPress={() => router.push('/pacientes/link-cadastro')}
+            />
+          )}
         </View>
       }
       ListEmptyComponent={
@@ -96,8 +105,13 @@ export default function PatientsScreen() {
                   .filter(Boolean)
                   .join(' · ')}
               </AppText>
+              {p.source === 'intake_link' && (
+                <AppText variant="caption" tone="muted">
+                  Cadastrado pelo paciente
+                </AppText>
+              )}
             </View>
-            <Badge label={s.label} tone={s.tone} />
+            {p.source === 'intake_link' && !p.intakeReviewedAt ? <Badge label="Conferir" tone="warning" /> : <Badge label={s.label} tone={s.tone} />}
             <ChevronRight size={18} color={colors.textSubtle} />
           </Card>
         );

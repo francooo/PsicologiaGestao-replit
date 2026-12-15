@@ -42,6 +42,7 @@ export async function runStartupMigrations() {
     await migrateAgent();
     await migrateCrm();
     await migrateClinicalAi();
+    await migratePatientIntake();
     // Appointment → Google Calendar event (schema's calendarEvents; may predate these migrations)
     await pool.query(`
       CREATE TABLE IF NOT EXISTS calendar_events (
@@ -412,6 +413,38 @@ async function migrateAgent() {
  * IA no atendimento (clinical_sessions columns; later phases add their tables here).
  * Additive and idempotent, runs on each cold start.
  */
+/** Autocadastro do paciente por link: links per psychologist + where each patient came from. */
+async function migratePatientIntake() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS patient_intake_links (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id),
+      psychologist_id integer NOT NULL REFERENCES psychologists(id),
+      created_by integer NOT NULL REFERENCES users(id),
+      token_hash text NOT NULL UNIQUE,
+      token_enc text,
+      status text NOT NULL DEFAULT 'active',
+      created_at timestamp NOT NULL DEFAULT now(),
+      revoked_at timestamp,
+      revoked_by integer,
+      uses_count integer NOT NULL DEFAULT 0,
+      last_used_at timestamp,
+      duplicate_count integer NOT NULL DEFAULT 0,
+      last_duplicate_at timestamp
+    );
+    CREATE INDEX IF NOT EXISTS patient_intake_links_psych_idx ON patient_intake_links (psychologist_id, status);
+    ALTER TABLE patients
+      ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'staff',
+      ADD COLUMN IF NOT EXISTS intake_link_id integer,
+      ADD COLUMN IF NOT EXISTS intake_reviewed_at timestamp,
+      ADD COLUMN IF NOT EXISTS intake_reviewed_by integer,
+      ADD COLUMN IF NOT EXISTS privacy_accepted_at timestamp,
+      ADD COLUMN IF NOT EXISTS intake_ip text,
+      ADD COLUMN IF NOT EXISTS intake_user_agent text;
+    CREATE INDEX IF NOT EXISTS patients_intake_link_idx ON patients (intake_link_id, created_at);
+  `);
+}
+
 async function migrateClinicalAi() {
   await pool.query(`
     ALTER TABLE clinical_sessions

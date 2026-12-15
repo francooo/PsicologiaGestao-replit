@@ -36,7 +36,8 @@ import {
     FormLabel,
     FormMessage,
 } from "@/components/ui/form";
-import { Loader2, Plus, Search, FileText, UserPlus } from "lucide-react";
+import { Loader2, Plus, Search, FileText, UserPlus, Link2 } from "lucide-react";
+import { IntakeLinkDialog } from "@/components/patients/IntakeLinkDialog";
 import { PageHeader, cpButton } from "@/components/cp/PageHeader";
 import { IconField, ModalHeader } from "@/components/cp/fields";
 import { StatusBadge } from "@/components/cp/StatusBadge";
@@ -56,6 +57,9 @@ export default function PatientsList() {
     const { toast } = useToast();
     const { user } = useAuth();
     const isAdmin = user?.role === "admin";
+    const canShareLink = user?.role === "admin" || user?.role === "psychologist";
+    const [linkOpen, setLinkOpen] = useState(false);
+    const [toReview, setToReview] = useState(false);
 
     // Fetch patients
     const { data: patients, isLoading } = useQuery<PatientWithPsychologist[]>({
@@ -63,10 +67,14 @@ export default function PatientsList() {
     });
 
     // Filter patients
+    // registered by the patient through the link and not yet checked by the staff
+    const pendingReview = (p: Patient) => p.source === "intake_link" && !p.intakeReviewedAt;
+    const reviewCount = patients?.filter(pendingReview).length ?? 0;
     const filteredPatients = patients?.filter(patient =>
+        (!toReview || pendingReview(patient)) && (
         patient.fullName.toLowerCase().includes(searchTerm.toLowerCase()) ||
         (patient.cpf && patient.cpf.includes(searchTerm)) ||
-        (patient.email && patient.email.toLowerCase().includes(searchTerm.toLowerCase()))
+        (patient.email && patient.email.toLowerCase().includes(searchTerm.toLowerCase())))
     );
 
     // Form setup
@@ -134,6 +142,12 @@ export default function PatientsList() {
                         subtitle="Gerencie seus pacientes e prontuários."
                         phrase
                         actions={
+                        <div className="flex flex-wrap gap-2">
+                        {canShareLink && (
+                            <button type="button" className={cpButton.secondary} onClick={() => setLinkOpen(true)} data-testid="button-intake-link">
+                                <Link2 className="h-4 w-4" /> Link de cadastro
+                            </button>
+                        )}
                         <Dialog open={isOpen} onOpenChange={setIsOpen}>
                             <DialogTrigger asChild>
                                 <button type="button" className={cpButton.primary} data-testid="button-new-patient">
@@ -234,12 +248,13 @@ export default function PatientsList() {
                                 </Form>
                             </DialogContent>
                         </Dialog>
+                        </div>
                         }
                     />
 
                     <div className="rounded-2xl border border-cp-divider bg-white p-4 shadow-[0_10px_40px_-20px_rgba(36,54,71,0.18)] sm:p-6">
-                        <div className="mb-5">
-                            <IconField icon={Search} className="max-w-md">
+                        <div className="mb-5 flex flex-wrap items-center gap-3">
+                            <IconField icon={Search} className="max-w-md flex-1">
                                 <Input
                                     className="bg-white"
                                     placeholder="Buscar por nome, CPF ou email..."
@@ -247,6 +262,19 @@ export default function PatientsList() {
                                     onChange={(e) => setSearchTerm(e.target.value)}
                                 />
                             </IconField>
+                            {(reviewCount > 0 || toReview) && (
+                                <button
+                                    type="button"
+                                    onClick={() => setToReview((v) => !v)}
+                                    className={cn(
+                                        "h-10 rounded-xl border px-3 text-sm font-medium transition-colors",
+                                        toReview ? "border-cp-action bg-cp-action-soft text-cp-action" : "border-cp-divider text-cp-ink hover:bg-cp-hover",
+                                    )}
+                                    data-testid="filter-to-review"
+                                >
+                                    A conferir ({reviewCount})
+                                </button>
+                            )}
                         </div>
 
                         {isLoading ? (
@@ -286,7 +314,15 @@ export default function PatientsList() {
                                                     onClick={() => setLocation(`/patients/${patient.id}/record`)}
                                                     data-testid={`row-patient-${patient.id}`}
                                                 >
-                                                    <TableCell className="py-4 font-semibold text-cp-ink" data-testid={`text-patient-name-${patient.id}`}>{patient.fullName}</TableCell>
+                                                    <TableCell className="py-4 font-semibold text-cp-ink" data-testid={`text-patient-name-${patient.id}`}>
+                                                        {patient.fullName}
+                                                        {patient.source === "intake_link" && (
+                                                            <span className="mt-1 flex flex-wrap gap-1 text-xs font-medium">
+                                                                <span className="rounded-full bg-cp-lavender-soft px-2 py-0.5 text-cp-ink">Cadastrado pelo paciente</span>
+                                                                {!patient.intakeReviewedAt && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-800">Conferir</span>}
+                                                            </span>
+                                                        )}
+                                                    </TableCell>
                                                     {isAdmin && (
                                                         <TableCell className="text-cp-ink" data-testid={`text-psychologist-name-${patient.id}`}>
                                                             {patient.psychologistName ?? "—"}
@@ -326,6 +362,7 @@ export default function PatientsList() {
                         )}
                     </div>
                 </main>
+                <IntakeLinkDialog open={linkOpen} onOpenChange={setLinkOpen} isAdmin={isAdmin} />
             </div>
         </div>
     );
