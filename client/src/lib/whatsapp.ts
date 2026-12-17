@@ -53,6 +53,33 @@ export const AUTO_STATUS_TEXT: Record<string, string> = {
   skipped: "Não enviado automaticamente",
 };
 
+/**
+ * What the reminder list shows for one appointment: the automatic reminder's progress reported by
+ * Twilio (read > delivered > sent > failed), else the manual one, else nothing yet ("Lembrar").
+ */
+export type ReminderStateKey = "read" | "delivered" | "sent" | "failed" | "manual" | "none";
+export function reminderState(item: Pick<ReminderItem, "autoStatus" | "reminderSentAt">): { key: ReminderStateKey; label: string } {
+  switch (item.autoStatus) {
+    case "read":
+      return { key: "read", label: "Lido" };
+    case "delivered":
+      return { key: "delivered", label: "Entregue" };
+    case "sent":
+    case "sending":
+      return { key: "sent", label: "Enviado" };
+    case "failed":
+    case "undelivered":
+      if (!item.reminderSentAt) return { key: "failed", label: "Não entregue" };
+  }
+  return item.reminderSentAt ? { key: "manual", label: "Enviado por você" } : { key: "none", label: "Lembrar" };
+}
+
+/** "Lido pelo paciente · 16/12 21:14" (autoAt = when Twilio last reported a change) */
+export const autoStatusLine = (item: Pick<ReminderItem, "autoStatus" | "autoAt">) =>
+  item.autoStatus
+    ? `${AUTO_STATUS_TEXT[item.autoStatus] ?? item.autoStatus}${item.autoAt ? ` · ${format(new Date(item.autoAt), "dd/MM HH:mm")}` : ""}`
+    : null;
+
 /** "2026-11-04" -> "quarta-feira, 04/11" */
 export const reminderDay = (date: string) => format(new Date(`${date}T12:00:00`), "EEEE, dd/MM", { locale: ptBR });
 

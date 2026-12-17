@@ -10,7 +10,7 @@ import { Screen } from '@/components/ui/Screen';
 import { ErrorState, LoadingState } from '@/components/ui/States';
 import { TextField } from '@/components/ui/TextField';
 import { WhatsAppEditor, WhatsAppPreview } from '@/components/whatsapp/WhatsAppMessage';
-import { PHONE_ISSUE_TEXT, useAppointmentReminder, useMarkReminderSent, type ReminderItem } from '@/api/whatsapp';
+import { PHONE_ISSUE_TEXT, autoSent, autoStatusLine, useAppointmentReminder, useMarkReminderSent, type ReminderItem } from '@/api/whatsapp';
 import { formatDate } from '@/utils/format';
 import { MESSAGE_MAX_LENGTH, toWhatsAppNumber, whatsappLink } from '@/utils/whatsapp';
 import { toast } from '@/utils/toast';
@@ -79,6 +79,17 @@ function Reminder({ item }: { item: ReminderItem }) {
           </View>
         )}
       </Card>
+
+      {item.autoStatus && item.autoStatus !== 'skipped' && (
+        <Card style={{ gap: 4, borderWidth: 1, borderColor: autoSent(item) ? colors.success : colors.warning }}>
+          <AppText weight="semibold">Lembrete automático: {autoStatusLine(item)}</AppText>
+          <AppText variant="caption" tone="muted">
+            {autoSent(item)
+              ? 'O paciente já recebeu o lembrete pelo WhatsApp da clínica. Não é preciso enviar de novo.'
+              : `${item.autoError ? `${item.autoError}. ` : ''}Envie manualmente pelo botão abaixo.`}
+          </AppText>
+        </Card>
+      )}
 
       <Card style={{ gap: 14 }}>
         <TextField

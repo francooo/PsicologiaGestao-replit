@@ -14,7 +14,7 @@ import { SectionHeader } from '@/components/ui/SectionHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
 import { useAuth } from '@/auth/AuthProvider';
 import { useAppointments, usePatients, useRoomBookings, useRooms } from '@/api/queries';
-import { useReminders } from '@/api/whatsapp';
+import { autoSent, useReminders } from '@/api/whatsapp';
 import { firstName, formatDateLong, formatTime, toDateKey } from '@/utils/format';
 import { appointmentStatusInfo } from '@/utils/status';
 import { colors, radius } from '@/theme/tokens';
@@ -150,7 +150,7 @@ export default function DashboardScreen() {
           {reminders.data && (
             <ReminderSummary
               total={reminders.data.items.length}
-              sent={reminders.data.items.filter((r) => r.reminderSentAt).length}
+              sent={reminders.data.items.filter((r) => r.reminderSentAt || autoSent(r)).length}
               onPress={() => router.push('/consultas/lembretes')}
             />
           )}

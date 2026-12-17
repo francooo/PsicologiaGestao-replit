@@ -12,7 +12,7 @@ import { WhatsAppPreview, WhatsAppTextarea } from "@/components/whatsapp/WhatsAp
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { errorMessage } from "@/lib/api-error";
-import { PHONE_ISSUE_TEXT, REMINDERS_KEY, reminderDay, reminderKey, sentLabel, type ReminderItem } from "@/lib/whatsapp";
+import { PHONE_ISSUE_TEXT, REMINDERS_KEY, autoSent, autoStatusLine, reminderDay, reminderKey, sentLabel, type ReminderItem } from "@/lib/whatsapp";
 
 const labelCls = "mb-1.5 block text-[13px] font-medium text-cp-ink";
 
@@ -136,6 +136,13 @@ function ReminderContent({
                 </button>
               )}
             </div>
+          )}
+          {data.autoStatus && data.autoStatus !== "skipped" && (
+            <InfoBanner variant={autoSent(data) ? "success" : "warning"} title={`Lembrete automático: ${autoStatusLine(data)}`}>
+              {autoSent(data)
+                ? "O paciente já recebeu o lembrete pelo WhatsApp da clínica. Não é preciso enviar de novo."
+                : `${data.autoError ? `${data.autoError}. ` : ""}Envie manualmente pelo botão abaixo.`}
+            </InfoBanner>
           )}
           {sent && <InfoBanner variant="success" title={sent}>Você pode enviar de novo, se quiser.</InfoBanner>}
 

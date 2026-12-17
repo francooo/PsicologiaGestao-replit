@@ -1,10 +1,19 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { addDays, format } from "date-fns";
-import { BellRing, CheckCircle2, ChevronLeft, ChevronRight, Loader2, PhoneOff } from "lucide-react";
+import { AlertTriangle, BellRing, Check, CheckCheck, CheckCircle2, ChevronLeft, ChevronRight, Loader2, PhoneOff } from "lucide-react";
 import { WhatsAppIcon } from "@/components/cp/WhatsAppIcon";
 import { ReminderDialog } from "@/components/whatsapp/ReminderDialog";
-import { AUTO_STATUS_TEXT, REMINDERS_KEY, autoSent, reminderDay, sentLabel, type RemindersResponse } from "@/lib/whatsapp";
+import { REMINDERS_KEY, autoSent, autoStatusLine, reminderDay, reminderState, sentLabel, type ReminderStateKey, type RemindersResponse } from "@/lib/whatsapp";
+
+// The badge of each state: WhatsApp-like ticks (blue double tick = read)
+const BADGE: Record<Exclude<ReminderStateKey, "none">, { cls: string; Icon: typeof Check }> = {
+  read: { cls: "bg-sky-50 text-sky-700", Icon: CheckCheck },
+  delivered: { cls: "bg-cp-sage-soft text-cp-sage-ink", Icon: CheckCheck },
+  sent: { cls: "bg-cp-sage-soft text-cp-sage-ink", Icon: Check },
+  manual: { cls: "bg-cp-sage-soft text-cp-sage-ink", Icon: CheckCircle2 },
+  failed: { cls: "bg-amber-50 text-amber-800", Icon: AlertTriangle },
+};
 import { cn } from "@/lib/utils";
 
 async function getJson<T>(url: string): Promise<T> {
@@ -28,6 +37,7 @@ export function RemindersCard({ showPsychologist, className }: { showPsychologis
 
   const items = data?.items ?? [];
   const sentCount = items.filter((i) => i.reminderSentAt || autoSent(i)).length;
+  const readCount = items.filter((i) => i.autoStatus === "read").length;
   const title = !data || data.date === data.tomorrow ? "Lembretes de amanhã" : `Lembretes de ${format(new Date(`${data.date}T12:00:00`), "dd/MM")}`;
 
   return (
@@ -42,7 +52,11 @@ export function RemindersCard({ showPsychologist, className }: { showPsychologis
             {data && (
               <p className="truncate text-[13px] capitalize text-cp-muted">
                 {reminderDay(data.date)}
-                {items.length > 0 && <span className="normal-case"> · {sentCount} de {items.length} enviados</span>}
+                {items.length > 0 && (
+                  <span className="normal-case">
+                    {" "}· {sentCount} de {items.length} enviados{readCount > 0 ? ` · ${readCount} ${readCount === 1 ? "lido" : "lidos"}` : ""}
+                  </span>
+                )}
               </p>
             )}
           </div>
@@ -79,6 +93,8 @@ export function RemindersCard({ showPsychologist, className }: { showPsychologis
         <ul className="max-h-[360px] overflow-y-auto">
           {items.map((item, i) => {
             const sent = sentLabel(item);
+            const state = reminderState(item);
+            const badge = state.key === "none" ? null : BADGE[state.key];
             return (
               <li key={item.appointmentId} className={cn("flex items-center gap-3 px-6 py-3", i > 0 && "border-t border-cp-divider")}>
                 <span className="w-12 shrink-0 text-[15px] font-medium text-cp-ink">{item.startTime}</span>
@@ -97,20 +113,21 @@ export function RemindersCard({ showPsychologist, className }: { showPsychologis
                       title={item.autoError ?? undefined}
                     >
                       <BellRing className="h-3.5 w-3.5 shrink-0" />
-                      {AUTO_STATUS_TEXT[item.autoStatus] ?? item.autoStatus}
+                      {autoStatusLine(item)}
                       {item.autoError && !autoSent(item) ? ` · ${item.autoError}` : ""}
                     </p>
                   )}
                 </div>
-                {sent || autoSent(item) ? (
+                {badge ? (
                   <button
                     type="button"
                     onClick={() => setOpenId(item.appointmentId)}
-                    title={sent ?? (item.autoStatus ? AUTO_STATUS_TEXT[item.autoStatus] : undefined)}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-cp-sage-soft px-3 py-1.5 text-xs font-medium text-cp-sage-ink hover:opacity-90"
+                    title={sent ?? autoStatusLine(item) ?? undefined}
+                    className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium hover:opacity-90", badge.cls)}
+                    data-testid={`badge-reminder-${item.appointmentId}`}
                   >
-                    <CheckCircle2 className="h-4 w-4" />
-                    Enviado
+                    <badge.Icon className="h-4 w-4" />
+                    {state.label}
                   </button>
                 ) : (
                   <button

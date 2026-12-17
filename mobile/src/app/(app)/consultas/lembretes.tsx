@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { addDays } from 'date-fns';
-import { CheckCircle2, ChevronLeft, ChevronRight, MessageCircle, PhoneOff } from 'lucide-react-native';
+import { AlertTriangle, BellRing, Check, CheckCheck, CheckCircle2, ChevronLeft, ChevronRight, MessageCircle, PhoneOff } from 'lucide-react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { Badge } from '@/components/ui/Badge';
@@ -10,10 +10,19 @@ import { Card } from '@/components/ui/Card';
 import { IconButton } from '@/components/ui/IconButton';
 import { Screen } from '@/components/ui/Screen';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
-import { useReminders, type ReminderItem } from '@/api/whatsapp';
+import { autoSent, autoStatusLine, reminderState, useReminders, type ReminderItem, type ReminderStateKey } from '@/api/whatsapp';
 import { useAuth } from '@/auth/AuthProvider';
 import { formatDate, fromDateKey, toDateKey } from '@/utils/format';
 import { colors } from '@/theme/tokens';
+
+// WhatsApp-like ticks: blue double tick = read
+const BADGE: Record<Exclude<ReminderStateKey, 'none'>, { color: string; bg: string; Icon: typeof Check }> = {
+  read: { color: colors.info, bg: colors.infoSoft, Icon: CheckCheck },
+  delivered: { color: colors.success, bg: colors.successSoft, Icon: CheckCheck },
+  sent: { color: colors.success, bg: colors.successSoft, Icon: Check },
+  manual: { color: colors.success, bg: colors.successSoft, Icon: CheckCircle2 },
+  failed: { color: colors.warning, bg: colors.warningSoft, Icon: AlertTriangle },
+};
 
 const shift = (date: string, days: number) => toDateKey(addDays(fromDateKey(date), days));
 
@@ -25,7 +34,8 @@ export default function RemindersScreen() {
   const { data, isLoading, error, refetch, isRefetching } = useReminders(date);
 
   const items = data?.items ?? [];
-  const sentCount = items.filter((i) => i.reminderSentAt).length;
+  const sentCount = items.filter((i) => i.reminderSentAt || autoSent(i)).length;
+  const readCount = items.filter((i) => i.autoStatus === 'read').length;
   const title = !data || data.date === data.tomorrow ? 'Lembretes de amanhã' : `Lembretes de ${formatDate(data.date, 'dd/MM')}`;
 
   return (
@@ -54,7 +64,7 @@ export default function RemindersScreen() {
         ) : (
           <>
             <AppText tone="muted" center>
-              {sentCount} de {items.length} lembretes enviados
+              {sentCount} de {items.length} lembretes enviados{readCount > 0 ? ` · ${readCount} ${readCount === 1 ? 'lido' : 'lidos'}` : ''}
             </AppText>
             <Card padded={false}>
               {items.map((item, i) => (
@@ -72,6 +82,9 @@ function Row({ item, first, showPsychologist }: { item: ReminderItem; first: boo
   const detail = [showPsychologist ? item.psychologistName : null, item.phoneDisplay ?? 'Sem telefone']
     .filter(Boolean)
     .join(' · ');
+  const state = reminderState(item);
+  const badge = state.key === 'none' ? null : BADGE[state.key];
+  const line = autoStatusLine(item);
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/consultas/lembrete', params: { id: item.appointmentId } })}
@@ -91,12 +104,20 @@ function Row({ item, first, showPsychologist }: { item: ReminderItem; first: boo
             {detail}
           </AppText>
         </View>
+        {line && (
+          <View style={styles.detail}>
+            <BellRing size={12} color={autoSent(item) ? colors.success : colors.warning} />
+            <AppText variant="caption" numberOfLines={1} style={{ flex: 1, color: autoSent(item) ? colors.success : colors.warning }}>
+              {line}
+            </AppText>
+          </View>
+        )}
       </View>
-      {item.reminderSentAt ? (
-        <View style={styles.sent}>
-          <CheckCircle2 size={16} color={colors.success} />
-          <AppText variant="caption" tone="success">
-            Enviado
+      {badge ? (
+        <View style={[styles.sent, { backgroundColor: badge.bg }]}>
+          <badge.Icon size={15} color={badge.color} />
+          <AppText variant="caption" weight="medium" style={{ color: badge.color }}>
+            {state.label}
           </AppText>
         </View>
       ) : (
@@ -112,5 +133,5 @@ const styles = StyleSheet.create({
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.divider },
   time: { width: 48 },
   detail: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  sent: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  sent: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
 });
