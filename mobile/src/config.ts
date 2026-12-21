@@ -1,4 +1,4 @@
-const DEFAULT_API_URL = 'https://gestaoparaclinicas.vercel.app';
+const DEFAULT_API_URL = 'https://www.useconsultapsi.com.br';
 
 /** Backend (same Vercel deployment as the web app). */
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL || DEFAULT_API_URL).replace(/\/+$/, '');

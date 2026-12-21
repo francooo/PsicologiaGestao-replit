@@ -1,4 +1,4 @@
-export const API_URL = String(import.meta.env.VITE_API_URL || "https://gestaoparaclinicas.vercel.app").replace(/\/+$/, "");
+export const API_URL = String(import.meta.env.VITE_API_URL || "https://www.useconsultapsi.com.br").replace(/\/+$/, "");
 
 const TOKEN_KEY = "painel_token";
 

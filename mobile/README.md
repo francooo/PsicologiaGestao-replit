@@ -10,7 +10,7 @@ App mobile do ConsultaPsi feito com **Expo**. Usa a **mesma API do Vercel** e o 
    ```bash
    cd mobile
    npm install
-   cp .env.example .env      # já aponta para https://gestaoparaclinicas.vercel.app
+   cp .env.example .env      # já aponta para https://www.useconsultapsi.com.br
    npx expo start
    ```
 

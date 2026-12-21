@@ -8,7 +8,7 @@ assinantes, pagamentos, vencimentos e gerar relatórios em PDF. Conversa com a A
 
 | Variável | Padrão | Uso |
 |---|---|---|
-| `VITE_API_URL` | `https://gestaoparaclinicas.vercel.app` | Endereço da API do ConsultaPsi (sem barra no fim) |
+| `VITE_API_URL` | `https://www.useconsultapsi.com.br` | Endereço da API do ConsultaPsi (sem barra no fim) |
 
 ## Rodar localmente
 
