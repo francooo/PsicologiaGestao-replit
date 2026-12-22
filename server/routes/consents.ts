@@ -10,6 +10,7 @@ import { requireAi } from "../middleware/auth-guards";
 import { generateResponseToken } from "../lib/care-token";
 import { publicClinic } from "../lib/companies";
 import { sendAppEmail, getAppUrl } from "../services/email";
+import { brandEmailHtml, em, strong } from "../lib/email-layout";
 import {
   CONSENT_LINK_DAYS,
   activeConsent,
@@ -123,11 +124,23 @@ router.post("/:id/consent", ...guard, async (req: any, res) => {
         to: patient.email,
         subject: `Termo de consentimento: transcrição das sessões (${clinic.name})`,
         fromName: clinic.name,
-        html:
-          `<p>${escapeHtml(greeting)}</p>` +
-          `<p>${escapeHtml(psychologistName)} enviou o termo de consentimento para a transcrição das sessões online${minor ? ` de ${escapeHtml(firstName)}` : ""}. A autorização é opcional e pode ser revogada a qualquer momento.</p>` +
-          `<p><a href="${link}">Ler e responder o termo</a></p>` +
-          `<p style="color:#667">O link vale por ${CONSENT_LINK_DAYS} dias.</p>`,
+        kind: "consent_request",
+        companyId: req.companyId!,
+        html: brandEmailHtml({
+          appUrl: getAppUrl(),
+          title: `Termo de consentimento: transcrição das sessões (${escapeHtml(clinic.name)})`,
+          preheader: `${escapeHtml(psychologistName)} enviou o termo de consentimento para a transcrição das sessões online.`,
+          label: "CONSENTIMENTO",
+          eyebrow: escapeHtml(clinic.name).toUpperCase(),
+          headline: `Termo de consentimento para a ${em("transcrição")} das sessões.`,
+          paragraphs: [
+            strong(escapeHtml(greeting)),
+            `${strong(escapeHtml(psychologistName))} enviou o termo de consentimento para a transcrição das sessões online${minor ? ` de ${strong(escapeHtml(firstName))}` : ""}. Leia com calma antes de responder.`,
+          ],
+          cta: { label: "Ler e responder o termo", href: link },
+          note: `${strong("A autorização é opcional")} e pode ser revogada a qualquer momento. O link vale por ${CONSENT_LINK_DAYS} dias.`,
+          footer: `Enviado por ${escapeHtml(psychologistName)} · ${escapeHtml(clinic.name)}. Você recebeu este e-mail porque este endereço está cadastrado no atendimento.`,
+        }),
       });
     }
 

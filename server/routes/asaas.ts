@@ -7,7 +7,8 @@ import { methodFromBillingType, type AsaasPayment, type AsaasSubscription } from
 import { recordSubscriptionEvent, recordSubscriptionPayment, saoPauloDate } from "../lib/subscriptions";
 import { sendAppEmail, getAppUrl } from "../services/email";
 import { isPlatformAdmin } from "../lib/companies";
-import { billingEmailHtml as emailHtml, escapeHtml, syncPendingAsaasSubscriptions } from "../lib/billing";
+import { escapeHtml, syncPendingAsaasSubscriptions } from "../lib/billing";
+import { brandEmailHtml, em, strong } from "../lib/email-layout";
 import { hasCronSecret } from "./twilio";
 import { sendRenewalReminders } from "../lib/renewal-reminders";
 
@@ -87,23 +88,40 @@ async function handlePaid(companyId: number, payment: AsaasPayment) {
 async function handleOverdue(company: { id: number; name: string }, payment: AsaasPayment) {
   await db.update(companies).set({ billingStatus: "overdue" }).where(eq(companies.id, company.id));
   await recordSubscriptionEvent(company.id, "payment_overdue", { asaasPaymentId: payment.id, dueDate: payment.dueDate, value: payment.value }, null);
-  const html = emailHtml(
-    "Mensalidade do ConsultaPsi em aberto",
-    [
-      `A mensalidade de ${brl(Number(payment.value))} da clínica <b>${escapeHtml(company.name)}</b> venceu em ${brDate(payment.dueDate)}.`,
-      "O sistema continua funcionando por mais 5 dias. Depois disso o acesso fica bloqueado até o pagamento (os dados ficam guardados).",
+  const html = brandEmailHtml({
+    appUrl: getAppUrl(),
+    title: "Mensalidade do ConsultaPsi em aberto",
+    preheader: `A mensalidade da clínica ${escapeHtml(company.name)} venceu em ${brDate(payment.dueDate)}.`,
+    label: "ASSINATURA",
+    eyebrow: "MENSALIDADE EM ABERTO",
+    headline: `Sua mensalidade está em ${em("aberto")}.`,
+    paragraphs: [
+      `A mensalidade de ${strong(brl(Number(payment.value)))} da clínica ${strong(escapeHtml(company.name))} venceu em ${brDate(payment.dueDate)}. Você pode pagar por Pix, boleto ou cartão.`,
     ],
-    { label: "Pagar agora (Pix, boleto ou cartão)", href: payment.invoiceUrl },
-  );
+    cta: { label: "Pagar agora", href: payment.invoiceUrl },
+    note: `${strong("O sistema continua funcionando por mais 5 dias.")} Depois disso o acesso fica bloqueado até o pagamento (os dados ficam guardados).`,
+    footer: "Você recebe este aviso por ser administrador(a) da clínica. Se já pagou, desconsidere.",
+  });
   for (const to of await clinicAdminEmails(company.id)) {
-    await sendAppEmail({ to, subject: "Mensalidade do ConsultaPsi em aberto", html });
+    await sendAppEmail({ to, subject: "Mensalidade do ConsultaPsi em aberto", html, kind: "payment_overdue", companyId: company.id });
   }
   return "marked overdue";
 }
 
-async function notifyPlatform(subject: string, lines: string[]) {
-  const html = emailHtml(escapeHtml(subject), lines, { label: "Abrir o sistema", href: getAppUrl() });
-  for (const to of platformEmails()) await sendAppEmail({ to, subject, html });
+async function notifyPlatform(subject: string, lines: string[], companyId: number) {
+  const html = brandEmailHtml({
+    appUrl: getAppUrl(),
+    title: escapeHtml(subject),
+    preheader: escapeHtml(subject),
+    label: "AVISO INTERNO",
+    eyebrow: "COBRANÇA NO ASAAS",
+    headline: `Aviso de ${em("cobrança")}.`,
+    paragraphs: lines,
+    cta: { label: "Abrir o sistema", href: getAppUrl() },
+    linkFallback: false,
+    footer: "Aviso interno para o dono da plataforma ConsultaPsi.",
+  });
+  for (const to of platformEmails()) await sendAppEmail({ to, subject, html, kind: "owner_asaas_notice", companyId });
 }
 
 async function handleEvent(body: WebhookBody): Promise<{ companyId: number | null; result: string }> {
@@ -123,9 +141,9 @@ async function handleEvent(body: WebhookBody): Promise<{ companyId: number | nul
     case "PAYMENT_CHARGEBACK_DISPUTE":
       await recordSubscriptionEvent(company.id, "payment_refunded", { event, asaasPaymentId: payment?.id, value: payment?.value }, null);
       await notifyPlatform(`Asaas: ${event} — ${company.name}`, [
-        `Evento <b>${event}</b> na mensalidade da clínica <b>${escapeHtml(company.name)}</b> (cobrança ${payment?.id ?? "?"}, ${payment ? brl(Number(payment.value)) : ""}).`,
+        `Evento ${strong(escapeHtml(event))} na mensalidade da clínica ${strong(escapeHtml(company.name))} (cobrança ${payment?.id ?? "?"}, ${payment ? brl(Number(payment.value)) : ""}).`,
         "O acesso da clínica não foi alterado. Confira no painel do Asaas e ajuste a validade no painel do dono, se for o caso.",
-      ]);
+      ], company.id);
       return { companyId: company.id, result: "owner notified" };
     case "SUBSCRIPTION_DELETED":
     case "SUBSCRIPTION_INACTIVATED":

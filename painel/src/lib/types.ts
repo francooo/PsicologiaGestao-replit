@@ -134,3 +134,30 @@ export interface PlatformAdmin {
     accessExpired: boolean;
   }[];
 }
+
+export type EmailKind =
+  | "password_reset"
+  | "admin_invite"
+  | "welcome_trial"
+  | "welcome_signup"
+  | "renewal_reminder"
+  | "payment_overdue"
+  | "care_form"
+  | "consent_request"
+  | "owner_new_clinic"
+  | "owner_asaas_notice"
+  | "other";
+
+export type EmailLogRow = {
+  id: number;
+  kind: EmailKind | string;
+  /** Masked by the API (and***@gmail.com) */
+  recipient: string;
+  provider: "gmail" | "resend" | string;
+  status: "sent" | "failed";
+  error: string | null;
+  createdAt: string;
+  company: { id: number; name: string } | null;
+};
+
+export type EmailHistory = { days: number; totals: { sent: number; failed: number }; rows: EmailLogRow[] };

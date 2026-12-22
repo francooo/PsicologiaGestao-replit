@@ -11,7 +11,8 @@ import { companyNameSchema, resolveCompanyContext, todaySaoPaulo, uniqueSlug, up
 import { normalizeEmail } from "../lib/access-invites";
 import { recordLogin } from "../lib/last-access";
 import { recordSubscriptionEvent } from "../lib/subscriptions";
-import { TRIAL_DAYS, billingEmailHtml, ensureAsaasSubscription, escapeHtml, plusDays } from "../lib/billing";
+import { TRIAL_DAYS, ensureAsaasSubscription, escapeHtml, plusDays } from "../lib/billing";
+import { brandEmailHtml, em, strong } from "../lib/email-layout";
 import { getAppUrl, sendAppEmail } from "../services/email";
 
 // Mounted at /api — self-service sign-up from the sales page (/assinar?plano=...). Public: a visitor
@@ -89,18 +90,25 @@ async function hasSelfServiceClinic(userId: number) {
 const loginAs = (req: Request, user: User) =>
   new Promise<void>((resolve, reject) => req.login(user, (err) => (err ? reject(err) : resolve())));
 
-async function sendWelcomeEmail(to: string, name: string, clinicName: string, planName: string, trialEndsAt: string) {
+async function sendWelcomeEmail(to: string, companyId: number, name: string, clinicName: string, planName: string, trialEndsAt: string) {
   const day = trialEndsAt.split("-").reverse().join("/");
-  const html = billingEmailHtml(
-    "Boas-vindas ao ConsultaPsi",
-    [
-      `Olá, ${escapeHtml(name.split(" ")[0])}! A clínica <b>${escapeHtml(clinicName)}</b> já está pronta no plano <b>${planName}</b>.`,
-      `Seu teste grátis vai até <b>${day}</b>. Nesse dia vence a primeira mensalidade: o link de pagamento (Pix, boleto ou cartão) chega por e-mail e também fica em Configurações → Assinatura.`,
+  const clinic = escapeHtml(clinicName);
+  const html = brandEmailHtml({
+    appUrl: getAppUrl(),
+    title: "Sua clínica no ConsultaPsi está pronta",
+    preheader: `A clínica ${clinic} está pronta no plano ${planName}.`,
+    label: "BOAS-VINDAS",
+    eyebrow: `PLANO ${planName.toUpperCase()}`,
+    headline: `Sua clínica está ${em("pronta")}.`,
+    paragraphs: [
+      `Olá, ${escapeHtml(name.split(" ")[0])}! A clínica ${strong(clinic)} já está pronta no plano ${strong(planName)}.`,
       "Comece cadastrando seus pacientes e horários na agenda. Qualquer dúvida, é só responder este e-mail.",
     ],
-    { label: "Abrir o ConsultaPsi", href: getAppUrl() },
-  );
-  await sendAppEmail({ to, subject: "Sua clínica no ConsultaPsi está pronta", html });
+    cta: { label: "Abrir o ConsultaPsi", href: getAppUrl() },
+    note: `${strong(`Teste grátis até ${day}`)}. Nesse dia vence a primeira mensalidade: o link de pagamento (Pix, boleto ou cartão) chega por e-mail e também fica em ${strong("Configurações → Assinatura")}.`,
+    footer: "Você recebeu este e-mail porque criou uma clínica no ConsultaPsi.",
+  });
+  await sendAppEmail({ to, subject: "Sua clínica no ConsultaPsi está pronta", html, kind: "welcome_signup", companyId });
 }
 
 // POST /api/signup — creates (account +) clinic on a free trial of the chosen plan
@@ -179,7 +187,7 @@ router.post("/signup", async (req, res, next) => {
 
     // Asaas and the welcome e-mail must not undo the sign-up: failures are logged and retried
     const asaas = await ensureAsaasSubscription(company.id);
-    await sendWelcomeEmail(user.email, user.fullName, company.name, PLANS[plan].name, trialEndsAt).catch((error) =>
+    await sendWelcomeEmail(user.email, company.id, user.fullName, company.name, PLANS[plan].name, trialEndsAt).catch((error) =>
       console.error("signup welcome e-mail:", error),
     );
 

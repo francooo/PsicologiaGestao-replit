@@ -95,6 +95,38 @@ export const aiUsageDaily = pgTable(
   (t) => [primaryKey({ columns: [t.companyId, t.day] })]
 );
 
+// Every e-mail the system tried to send (painel → E-mails). Only the kind and the result:
+// no body, and the recipient is stored masked (and***@gmail.com).
+export const EMAIL_KINDS = [
+  "password_reset",
+  "admin_invite",
+  "welcome_trial",
+  "welcome_signup",
+  "renewal_reminder",
+  "payment_overdue",
+  "care_form",
+  "consent_request",
+  "owner_new_clinic",
+  "owner_asaas_notice",
+  "other",
+] as const;
+export type EmailKind = (typeof EMAIL_KINDS)[number];
+
+export const emailLog = pgTable(
+  "email_log",
+  {
+    id: serial("id").primaryKey(),
+    kind: text("kind").notNull(),
+    companyId: integer("company_id").references(() => companies.id, { onDelete: "set null" }),
+    recipient: text("recipient").notNull(),
+    provider: text("provider").notNull(), // gmail | resend
+    status: text("status").notNull(), // sent | failed
+    error: text("error"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("email_log_created_idx").on(t.createdAt)]
+);
+
 export type Company = typeof companies.$inferSelect;
 
 export const SUBSCRIPTION_PLANS = ["solo", "intermediario", "expert"] as const;

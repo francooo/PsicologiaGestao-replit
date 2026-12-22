@@ -210,6 +210,7 @@ router.post("/patients/:patientId/dispatch", async (req, res) => {
     const responseUrl = `${getAppUrl()}/responder/${responseToken}`;
 
     const emailSent = await sendCareFormEmail({
+      companyId: req.companyId,
       psychologistUserId: user.id,
       patientName: patient.fullName,
       patientEmail: patient.email!,

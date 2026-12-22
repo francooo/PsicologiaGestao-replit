@@ -4,7 +4,8 @@ import { companies, companyMemberships, subscriptionEvents, users } from "@share
 import { PLANS, isPlanKey } from "@shared/plans";
 import { isAsaasConfigured, listCustomerPayments } from "../services/asaas";
 import { getAppUrl, sendAppEmail } from "../services/email";
-import { billingEmailHtml, escapeHtml, plusDays } from "./billing";
+import { escapeHtml, plusDays } from "./billing";
+import { brandEmailHtml, em, strong } from "./email-layout";
 import { isPlatformAdmin, PAYMENT_GRACE_DAYS, todaySaoPaulo } from "./companies";
 import { daysBetween, recordSubscriptionEvent } from "./subscriptions";
 
@@ -82,33 +83,45 @@ export function renewalReminderEmail(p: {
     : `${p.trialing ? "Seu teste grátis" : "Sua assinatura"} do ConsultaPsi vence ${when} (${brDate(p.validUntil)})`;
   const firstName = p.adminName.trim().split(/\s+/)[0] || "";
   const appUrl = getAppUrl();
+  const clinic = escapeHtml(p.clinicName);
   const lines = [
-    `Olá${firstName ? `, ${escapeHtml(firstName)}` : ""}!`,
-    `${what} da clínica <b>${escapeHtml(p.clinicName)}</b> no ConsultaPsi vence <b>${when}</b>, em ${brDate(p.validUntil)}.`,
+    `Olá${firstName ? `, ${escapeHtml(firstName)}` : ""}! ${what} da clínica ${strong(clinic)} no ConsultaPsi vence ${strong(when)}, em ${brDate(p.validUntil)}.`,
   ];
   let cta: { label: string; href: string };
+  let note: string;
   if (p.selfService) {
     lines.push(
-      `${p.price != null ? `A mensalidade de ${brl(p.price)}` : "A mensalidade"} pode ser paga por Pix, boleto ou cartão. Assim que o pagamento é confirmado, o acesso renova sozinho por mais um mês.`,
-      `Se o pagamento atrasar, o sistema continua funcionando por mais ${PAYMENT_GRACE_DAYS} dias; depois disso o acesso fica bloqueado até o pagamento (os dados ficam guardados).`,
+      `${p.price != null ? `A mensalidade de ${strong(brl(p.price))}` : "A mensalidade"} pode ser paga por Pix, boleto ou cartão. Assim que o pagamento é confirmado, o acesso renova sozinho por mais um mês.`,
     );
+    note = `${strong("Se o pagamento atrasar,")} o sistema continua funcionando por mais ${PAYMENT_GRACE_DAYS} dias; depois disso o acesso fica bloqueado até o pagamento (os dados ficam guardados).`;
     cta = { label: "Pagar agora", href: p.payUrl ?? `${appUrl}/profile` };
   } else if (p.trialing) {
     // Own clinic created on the welcome screen: no plan yet
     lines.push(
-      "Para continuar usando o sistema sem interrupção, escolha seu plano em <b>Perfil → Assinatura</b> e ative o pagamento automático: a primeira mensalidade vence no último dia do teste e pode ser paga por Pix, boleto ou cartão.",
-      "Se o teste terminar sem um plano, o acesso fica bloqueado até a escolha (os dados ficam guardados).",
+      `Para continuar usando o sistema sem interrupção, escolha seu plano em ${strong("Perfil → Assinatura")} e ative o pagamento automático: a primeira mensalidade vence no último dia do teste e pode ser paga por Pix, boleto ou cartão.`,
     );
+    note = `${strong("Se o teste terminar sem um plano,")} o acesso fica bloqueado até a escolha (os dados ficam guardados).`;
     cta = { label: "Escolher meu plano", href: `${appUrl}/profile` };
   } else {
     lines.push(
       "Para continuar usando o sistema sem interrupção, renove a mensalidade com a gente antes do vencimento. Depois dessa data o acesso fica bloqueado até a renovação (os dados ficam guardados).",
-      "Se preferir, ative o pagamento automático em <b>Perfil → Assinatura</b>: a mensalidade chega por e-mail para pagar por Pix, boleto ou cartão, e o acesso renova sozinho.",
     );
+    note = `${strong("Prefere não se preocupar com isso?")} Ative o pagamento automático em ${strong("Perfil → Assinatura")}: a mensalidade chega por e-mail para pagar por Pix, boleto ou cartão, e o acesso renova sozinho.`;
     cta = { label: "Ativar pagamento automático", href: `${appUrl}/profile` };
   }
-  lines.push(`<span style="font-size:13px;color:#6B7178">Você recebe este aviso por ser administrador(a) da clínica. Se já pagou, desconsidere.</span>`);
-  return { subject, html: billingEmailHtml(escapeHtml(subject), lines, cta) };
+  const html = brandEmailHtml({
+    appUrl,
+    title: escapeHtml(subject),
+    preheader: `${what} da clínica ${clinic} vence ${when}, em ${brDate(p.validUntil)}.`,
+    label: p.trialing ? "TESTE GRÁTIS" : "ASSINATURA",
+    eyebrow: p.trialing ? "FIM DO TESTE GRÁTIS" : "VENCIMENTO DA ASSINATURA",
+    headline: p.trialing ? `Seu teste grátis termina ${em(when)}.` : `Sua assinatura vence ${em(when)}.`,
+    paragraphs: lines,
+    cta,
+    note,
+    footer: "Você recebe este aviso por ser administrador(a) da clínica. Se já pagou, desconsidere.",
+  });
+  return { subject, html };
 }
 
 async function alreadySent(companyId: number) {
@@ -188,7 +201,7 @@ export async function sendRenewalReminders(opts: Options = {}) {
         price,
         payUrl,
       });
-      if (await sendAppEmail({ to: a.email, subject, html })) sent++;
+      if (await sendAppEmail({ to: a.email, subject, html, kind: "renewal_reminder", companyId: c.id })) sent++;
     }
     if (sent && !preview) {
       await recordSubscriptionEvent(c.id, "renewal_reminder_sent", { kind, validUntil: c.accessValidUntil, recipients: sent }, null);

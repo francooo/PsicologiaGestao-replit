@@ -698,6 +698,7 @@ var init_crm_schema = __esm({
 var schema_exports = {};
 __export(schema_exports, {
   DEFAULT_COMPANY_SLUG: () => DEFAULT_COMPANY_SLUG,
+  EMAIL_KINDS: () => EMAIL_KINDS,
   SUBSCRIPTION_PAYMENT_METHODS: () => SUBSCRIPTION_PAYMENT_METHODS,
   SUBSCRIPTION_PLANS: () => SUBSCRIPTION_PLANS,
   accessInvites: () => accessInvites,
@@ -741,6 +742,7 @@ __export(schema_exports, {
   crmStages: () => crmStages,
   crmTags: () => crmTags,
   crmTasks: () => crmTasks,
+  emailLog: () => emailLog,
   googleTokens: () => googleTokens,
   googleTokensRelations: () => googleTokensRelations,
   healthReceipts: () => healthReceipts,
@@ -818,7 +820,7 @@ import { pgTable as pgTable3, text as text3, serial as serial3, integer as integ
 import { createInsertSchema as createInsertSchema2 } from "drizzle-zod";
 import { z } from "zod";
 import { relations as relations2 } from "drizzle-orm";
-var users, insertUserSchema, companies, aiUsageDaily, SUBSCRIPTION_PLANS, SUBSCRIPTION_PAYMENT_METHODS, subscriptionPayments, subscriptionEvents, asaasWebhookEvents, DEFAULT_COMPANY_SLUG, companyMemberships, psychologists, insertPsychologistSchema, specializationAreas, insertSpecializationAreaSchema, psychologistSpecializations, psychologistSpecializationsRelations, rooms, insertRoomSchema, appointments, appointmentPackages, appointmentReschedules, insertAppointmentSchema, transactions, insertTransactionSchema, roomBookings, insertRoomBookingSchema, permissions, rolePermissions, insertPermissionSchema, insertRolePermissionSchema, usersRelations, psychologistsRelations, roomsRelations, appointmentsRelations, transactionsRelations, roomBookingsRelations, permissionsRelations, rolePermissionsRelations, googleTokens, insertGoogleTokenSchema, googleTokensRelations, calendarEvents, roomBookingEvents, insertCalendarEventSchema, messageTemplates, appointmentReminders, whatsappMessages, healthReceipts, calendarEventsRelations, passwordResetTokens, insertPasswordResetTokenSchema, passwordResetTokensRelations, accessInvites, invoices, insertInvoiceSchema, invoicesRelations, meetings, insertMeetingSchema, meetingsRelations, commissionPayoutConfigs, insertCommissionPayoutConfigSchema, commissions, commissionItems, agentConversations, agentMessages, agentActions;
+var users, insertUserSchema, companies, aiUsageDaily, EMAIL_KINDS, emailLog, SUBSCRIPTION_PLANS, SUBSCRIPTION_PAYMENT_METHODS, subscriptionPayments, subscriptionEvents, asaasWebhookEvents, DEFAULT_COMPANY_SLUG, companyMemberships, psychologists, insertPsychologistSchema, specializationAreas, insertSpecializationAreaSchema, psychologistSpecializations, psychologistSpecializationsRelations, rooms, insertRoomSchema, appointments, appointmentPackages, appointmentReschedules, insertAppointmentSchema, transactions, insertTransactionSchema, roomBookings, insertRoomBookingSchema, permissions, rolePermissions, insertPermissionSchema, insertRolePermissionSchema, usersRelations, psychologistsRelations, roomsRelations, appointmentsRelations, transactionsRelations, roomBookingsRelations, permissionsRelations, rolePermissionsRelations, googleTokens, insertGoogleTokenSchema, googleTokensRelations, calendarEvents, roomBookingEvents, insertCalendarEventSchema, messageTemplates, appointmentReminders, whatsappMessages, healthReceipts, calendarEventsRelations, passwordResetTokens, insertPasswordResetTokenSchema, passwordResetTokensRelations, accessInvites, invoices, insertInvoiceSchema, invoicesRelations, meetings, insertMeetingSchema, meetingsRelations, commissionPayoutConfigs, insertCommissionPayoutConfigSchema, commissions, commissionItems, agentConversations, agentMessages, agentActions;
 var init_schema = __esm({
   "shared/schema.ts"() {
     "use strict";
@@ -914,6 +916,35 @@ var init_schema = __esm({
         count: integer3("count").notNull().default(0)
       },
       (t) => [primaryKey3({ columns: [t.companyId, t.day] })]
+    );
+    EMAIL_KINDS = [
+      "password_reset",
+      "admin_invite",
+      "welcome_trial",
+      "welcome_signup",
+      "renewal_reminder",
+      "payment_overdue",
+      "care_form",
+      "consent_request",
+      "owner_new_clinic",
+      "owner_asaas_notice",
+      "other"
+    ];
+    emailLog = pgTable3(
+      "email_log",
+      {
+        id: serial3("id").primaryKey(),
+        kind: text3("kind").notNull(),
+        companyId: integer3("company_id").references(() => companies.id, { onDelete: "set null" }),
+        recipient: text3("recipient").notNull(),
+        provider: text3("provider").notNull(),
+        // gmail | resend
+        status: text3("status").notNull(),
+        // sent | failed
+        error: text3("error"),
+        createdAt: timestamp3("created_at").notNull().defaultNow()
+      },
+      (t) => [index2("email_log_created_idx").on(t.createdAt)]
     );
     SUBSCRIPTION_PLANS = ["solo", "intermediario", "expert"];
     SUBSCRIPTION_PAYMENT_METHODS = ["pix", "cartao", "boleto", "transferencia", "dinheiro", "outro"];
@@ -2393,197 +2424,41 @@ var init_plans = __esm({
   }
 });
 
-// server/services/email.ts
-import { Resend } from "resend";
-import nodemailer from "nodemailer";
-async function sendAppEmail(params) {
-  if (smtpConfigured()) {
-    try {
-      await smtpTransport().sendMail({
-        from: { name: params.fromName || "ConsultaPsi", address: process.env.SMTP_USER },
-        to: params.to,
-        subject: params.subject,
-        html: params.html,
-        replyTo: params.replyTo,
-        bcc: params.bcc
-      });
-      return true;
-    } catch (error) {
-      console.error("sendAppEmail: SMTP refused the e-mail:", error);
-      return false;
-    }
-  }
-  const from = params.fromName ? `${params.fromName} <${EMAIL_FROM.match(/<(.+)>/)?.[1] ?? EMAIL_FROM}>` : EMAIL_FROM;
-  try {
-    const { error } = await resend.emails.send({
-      from,
-      to: [params.to],
-      subject: params.subject,
-      html: params.html,
-      replyTo: params.replyTo,
-      bcc: params.bcc ? [params.bcc] : void 0
-    });
-    if (error) {
-      console.error("sendAppEmail: Resend refused the e-mail:", error);
-      return false;
-    }
-    return true;
-  } catch (error) {
-    console.error("sendAppEmail error:", error);
-    return false;
-  }
-}
-var resend, EMAIL_FROM, smtpConfigured, smtp, smtpTransport, getAppUrl, sendPasswordResetEmail;
-var init_email = __esm({
-  "server/services/email.ts"() {
-    "use strict";
-    if (!process.env.RESEND_API_KEY) {
-      console.warn("RESEND_API_KEY not set. Password recovery emails will not be sent.");
-    }
-    resend = new Resend(process.env.RESEND_API_KEY);
-    EMAIL_FROM = process.env.EMAIL_FROM || "ConsultaPsi <onboarding@resend.dev>";
-    smtpConfigured = () => !!(process.env.SMTP_USER && process.env.SMTP_PASS);
-    smtp = null;
-    smtpTransport = () => smtp ??= nodemailer.createTransport({
-      host: process.env.SMTP_HOST || "smtp.gmail.com",
-      port: 465,
-      secure: true,
-      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
-    });
-    getAppUrl = () => {
-      if (process.env.APP_URL || process.env.BASE_URL) {
-        return (process.env.APP_URL || process.env.BASE_URL).replace(/\/+$/, "");
-      }
-      if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
-        return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
-      }
-      if (process.env.REPLIT_DEV_DOMAIN) {
-        return `https://${process.env.REPLIT_DEV_DOMAIN}`;
-      }
-      return "http://localhost:5000";
-    };
-    sendPasswordResetEmail = async (user, resetToken) => {
-      const appUrl = getAppUrl();
-      const resetLink = `${appUrl}/reset-password?token=${resetToken}`;
-      if (process.env.NODE_ENV !== "production") {
-        console.log("\u{1F4E7} DESENVOLVIMENTO: Email de recupera\xE7\xE3o seria enviado para:", user.email);
-        console.log("\u{1F517} Link de recupera\xE7\xE3o:", resetLink);
-        console.log("\u26A0\uFE0F  Link v\xE1lido por 1 hora. Use este link para testar a recupera\xE7\xE3o de senha.");
-      }
-      try {
-        if (!user.email || !user.email.includes("@")) {
-          throw new Error("Email do usu\xE1rio inv\xE1lido");
-        }
-        console.log("\u{1F4E7} Enviando email para:", user.email);
-        const subject = "Recupera\xE7\xE3o de Senha - ConsultaPsi";
-        const html = `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-          <div style="text-align: center; margin-bottom: 30px;">
-            <h1 style="color: #0097FB; margin: 0; font-size: 28px;">ConsultaPsi</h1>
-          </div>
-          
-          <div style="background-color: #f8f9fa; padding: 30px; border-radius: 8px; border-left: 4px solid #0097FB;">
-            <h2 style="color: #0097FB; margin-top: 0;">Recupera\xE7\xE3o de Senha</h2>
-            <p style="font-size: 16px; line-height: 1.6; color: #333;">Ol\xE1 <strong>${user.fullName}</strong>,</p>
-            <p style="font-size: 16px; line-height: 1.6; color: #333;">
-              Recebemos uma solicita\xE7\xE3o para redefinir sua senha. Se voc\xEA n\xE3o fez esta solicita\xE7\xE3o, 
-              por favor ignore este email e sua senha permanecer\xE1 inalterada.
-            </p>
-            
-            <div style="text-align: center; margin: 30px 0;">
-              <a href="${resetLink}" 
-                 style="background-color: #0097FB; color: white; padding: 14px 28px; 
-                        text-decoration: none; border-radius: 6px; display: inline-block;
-                        font-weight: bold; font-size: 16px;">
-                \u{1F510} Redefinir Senha
-              </a>
-            </div>
-            
-            <div style="background-color: #fff3cd; padding: 15px; border-radius: 6px; margin: 20px 0;">
-              <p style="margin: 0; font-size: 14px; color: #856404;">
-                \u23F0 <strong>Este link \xE9 v\xE1lido por apenas 1 hora</strong> por motivos de seguran\xE7a.
-              </p>
-            </div>
-            
-            <p style="font-size: 14px; line-height: 1.6; color: #666;">
-              Se o bot\xE3o n\xE3o funcionar, voc\xEA pode copiar e colar o link abaixo no seu navegador:
-            </p>
-            <p style="word-break: break-all; font-size: 12px; color: #666; background-color: #f1f1f1; padding: 10px; border-radius: 4px;">
-              ${resetLink}
-            </p>
-          </div>
-          
-          <div style="margin-top: 30px; text-align: center; border-top: 1px solid #eee; padding-top: 20px;">
-            <p style="color: #999; font-size: 12px; margin: 0;">
-              Este \xE9 um email autom\xE1tico. Por favor, n\xE3o responda a este email.
-            </p>
-            <p style="color: #999; font-size: 12px; margin: 5px 0 0 0;">
-              \xA9 ${(/* @__PURE__ */ new Date()).getFullYear()} ConsultaPsi - Sistema de Gest\xE3o em Psicologia
-            </p>
-          </div>
-        </div>
-      `;
-        if (smtpConfigured()) {
-          if (!await sendAppEmail({ to: user.email, subject, html })) throw new Error("Falha no envio do email via SMTP");
-          console.log("\u2705 Email de recupera\xE7\xE3o enviado via SMTP");
-          return { id: "smtp", email: user.email };
-        }
-        const { data, error } = await resend.emails.send({ from: EMAIL_FROM, to: [user.email], subject, html });
-        if (error) {
-          console.error("\u274C Erro detalhado do Resend:", error);
-          const err = error;
-          if (err.statusCode === 403 && err.message && err.message.includes("You can only send testing emails to your own email address")) {
-            console.log("\u26A0\uFE0F  RESEND LIMITATION: Este \xE9 um API key de teste que s\xF3 pode enviar emails para: andrewsfranco93@gmail.com");
-            console.log("\u{1F517} Para enviar para outros emails, verifique um dom\xEDnio em resend.com/domains");
-            console.log("\u{1F4DD} Link de recupera\xE7\xE3o (para teste manual):", resetLink);
-            console.log("\u2705 Token gerado com sucesso. Use o link acima para testar o reset de senha.");
-            return { id: "resend-limitation", email: user.email, testLink: resetLink };
-          }
-          console.error("\u274C Tipo do erro:", typeof error);
-          console.error("\u274C Conte\xFAdo do erro:", JSON.stringify(error, null, 2));
-          throw new Error(`Falha no envio do email via Resend: ${error.message || JSON.stringify(error)}`);
-        }
-        console.log("\u2705 Email de recupera\xE7\xE3o enviado com sucesso via Resend!");
-        console.log("\u{1F4E8} Detalhes do envio:", {
-          to: user.email,
-          messageId: data?.id,
-          from: EMAIL_FROM,
-          timestamp: (/* @__PURE__ */ new Date()).toISOString()
-        });
-        return data;
-      } catch (error) {
-        console.error("\u274C Erro cr\xEDtico no envio de email:", error);
-        console.error("\u274C Stack trace:", error instanceof Error ? error.stack : "No stack trace");
-        console.error("\u274C Tipo do erro:", typeof error);
-        if (error instanceof Error) {
-          console.error("\u274C Mensagem do erro:", error.message);
-        }
-        throw error;
-      }
-    };
-  }
-});
-
-// server/lib/admin-invite-email.ts
-import { eq as eq3 } from "drizzle-orm";
-function adminInviteEmailHtml(p) {
-  const clinic = escapeHtml(p.clinicName);
-  const email = escapeHtml(p.email);
-  const by = p.invitedBy ? escapeHtml(p.invitedBy) : null;
-  const accessUrl = `${p.appUrl}/auth`;
-  const preheader = by ? `${by} deu a voc\xEA acesso de administrador(a) da cl\xEDnica ${clinic}.` : `Voc\xEA recebeu acesso de administrador(a) da cl\xEDnica ${clinic}.`;
-  const intro = by ? `<strong ${B}>${by}</strong> deu a voc\xEA` : "Voc\xEA recebeu";
-  const howTo = p.hasAccount ? `Entre com a sua conta de sempre (<strong ${B}>${email}</strong>). Se voc\xEA participa de mais de uma cl\xEDnica, escolha <strong ${B}>${clinic}</strong> em \u201CTrocar\u201D, no menu.` : `Na tela de entrada, use <strong ${B}>Continuar com Google</strong> com a conta <strong ${B}>${email}</strong>, ou toque em <strong ${B}>Criar conta</strong> usando esse mesmo e-mail. No primeiro acesso voc\xEA j\xE1 entra como administrador(a) da cl\xEDnica.`;
-  const cell = "padding:14px 0;";
-  const items = [
-    "Agenda, consultas, reuni\xF5es e reservas de salas",
-    "Pacientes, psic\xF3logas e salas da cl\xEDnica",
-    "Financeiro, notas fiscais e repasses",
-    "Permiss\xF5es da equipe e dados da cl\xEDnica"
-  ].map((t, i, all) => {
-    const border = `border-top:1px solid #e6e2d8;${i === all.length - 1 ? "border-bottom:1px solid #e6e2d8;" : ""}`;
-    return `<tr><td width="38" style="${border}${cell}font-family:Georgia,serif;font-size:15px;color:#a99bc8;">0${i + 1}</td><td style="${border}${cell}font-family:Helvetica,Arial,sans-serif;font-size:15px;line-height:21px;color:#1f3344;">${t}</td></tr>`;
-  }).join("\n        ");
+// server/lib/email-layout.ts
+function brandEmailHtml(e) {
+  const paragraphs = e.paragraphs.map((p, i) => `<p style="margin:${i === 0 ? 24 : 16}px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:16px;line-height:27px;color:#4a5560;">${p}</p>`).join("\n      ");
+  const list = e.list ? `
+    <tr><td class="px" style="padding:36px 48px 0;">
+      <p style="margin:0 0 12px;font-family:Georgia,'Times New Roman',serif;font-size:18px;color:#1f3344;">${e.list.heading}</p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+        ${listRows(e.list.items)}
+      </table>
+    </td></tr>
+` : "";
+  const cta = e.cta ? `
+    <tr><td class="px" style="padding:36px 48px 0;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="#1f3344" style="border-radius:6px;">
+        <!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" href="${e.cta.href}" style="height:56px;v-text-anchor:middle;width:456px;" arcsize="11%" stroke="f" fillcolor="#1f3344"><w:anchorlock/><center style="color:#ffffff;font-family:Helvetica,Arial,sans-serif;font-size:16px;font-weight:bold;">${e.cta.label}</center></v:roundrect><![endif]-->
+        <!--[if !mso]><!--><a href="${e.cta.href}" target="_blank" style="display:block;padding:18px 0;font-family:Helvetica,Arial,sans-serif;font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:6px;">${e.cta.label}</a><!--<![endif]-->
+      </td></tr></table>
+    </td></tr>
+` : "";
+  const note2 = e.note ? `
+    <tr><td class="px" style="padding:28px 48px 0;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+        <td width="4" style="width:4px;background:#8fa88f;border-radius:2px;font-size:0;line-height:0;">&nbsp;</td>
+        <td style="padding-left:16px;font-family:Helvetica,Arial,sans-serif;font-size:14px;line-height:23px;color:#3d4752;">${e.note}</td>
+      </tr></table>
+    </td></tr>
+` : "";
+  const fallback = e.cta && e.linkFallback !== false ? `
+    <tr><td class="px" style="padding:24px 48px 40px;font-family:Helvetica,Arial,sans-serif;font-size:13px;line-height:21px;color:#6b747c;">
+      Se o bot\xE3o n\xE3o funcionar, copie e cole no navegador:<br>
+      <a href="${e.cta.href}" target="_blank" style="color:#2a7fa6;word-break:break-all;">${e.cta.href}</a>
+    </td></tr>
+` : `
+    <tr><td style="padding:0 0 40px;font-size:0;line-height:0;">&nbsp;</td></tr>
+`;
   return `<!DOCTYPE html>
 <html lang="pt-BR" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
@@ -2593,7 +2468,7 @@ function adminInviteEmailHtml(p) {
 <meta name="x-apple-disable-message-reformatting">
 <meta name="color-scheme" content="light">
 <meta name="supported-color-schemes" content="light">
-<title>Seu acesso ao ConsultaPsi est\xE1 pronto</title>
+<title>${e.title}</title>
 <!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->
 <style>
   body{margin:0;padding:0;width:100%!important;background:#faf8f3;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%}
@@ -2609,7 +2484,7 @@ function adminInviteEmailHtml(p) {
 </style>
 </head>
 <body style="margin:0;padding:0;background:#faf8f3;">
-<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#faf8f3;">${preheader}</div>
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#faf8f3;">${e.preheader}</div>
 
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#faf8f3;">
 <tr><td align="center" class="outer" style="padding:40px 24px 32px;">
@@ -2618,50 +2493,24 @@ function adminInviteEmailHtml(p) {
 
     <tr><td class="px" style="padding:32px 48px 0;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-        <td align="left" valign="middle"><img src="${p.appUrl}/email/consultapsi-logo.png" width="134" height="30" alt="ConsultaPsi" style="width:134px;height:30px;"></td>
-        <td align="right" valign="middle" style="font-family:Helvetica,Arial,sans-serif;font-size:11px;letter-spacing:2px;font-weight:bold;color:#6b747c;">NOTIFICA\xC7\xC3O</td>
+        <td align="left" valign="middle"><img src="${e.appUrl}/email/consultapsi-logo.png" width="134" height="30" alt="ConsultaPsi" style="width:134px;height:30px;"></td>
+        <td align="right" valign="middle" style="font-family:Helvetica,Arial,sans-serif;font-size:11px;letter-spacing:2px;font-weight:bold;color:#6b747c;">${e.label ?? "NOTIFICA\xC7\xC3O"}</td>
       </tr></table>
     </td></tr>
 
     <tr><td class="px" style="padding:44px 48px 0;">
-      <p style="margin:0;font-family:Helvetica,Arial,sans-serif;font-size:12px;letter-spacing:2px;font-weight:bold;color:#5d7a62;">ACESSO DE ADMINISTRA\xC7\xC3O</p>
-      <h1 class="h1" style="margin:14px 0 0;font-family:Georgia,'Times New Roman',serif;font-size:36px;line-height:43px;font-weight:normal;color:#1f3344;">Seu acesso ao ConsultaPsi est\xE1 <em style="color:#2a7fa6;">pronto</em>.</h1>
+      <p style="margin:0;font-family:Helvetica,Arial,sans-serif;font-size:12px;letter-spacing:2px;font-weight:bold;color:#5d7a62;">${e.eyebrow}</p>
+      <h1 class="h1" style="margin:14px 0 0;font-family:Georgia,'Times New Roman',serif;font-size:36px;line-height:43px;font-weight:normal;color:#1f3344;">${e.headline}</h1>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;"><tr><td width="48" height="2" style="width:48px;height:2px;background:#a99bc8;font-size:0;line-height:0;">&nbsp;</td></tr></table>
-      <p style="margin:24px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:16px;line-height:27px;color:#4a5560;">${intro} acesso de <strong ${B}>administrador(a)</strong> da cl\xEDnica <strong ${B}>${clinic}</strong> no ConsultaPsi. A partir de agora voc\xEA j\xE1 pode acessar o sistema.</p>
+      ${paragraphs}
     </td></tr>
-
-    <tr><td class="px" style="padding:36px 48px 0;">
-      <p style="margin:0 0 12px;font-family:Georgia,'Times New Roman',serif;font-size:18px;color:#1f3344;">O que voc\xEA pode fazer</p>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-        ${items}
-      </table>
-    </td></tr>
-
-    <tr><td class="px" style="padding:36px 48px 0;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="#1f3344" style="border-radius:6px;">
-        <!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" href="${accessUrl}" style="height:56px;v-text-anchor:middle;width:456px;" arcsize="11%" stroke="f" fillcolor="#1f3344"><w:anchorlock/><center style="color:#ffffff;font-family:Helvetica,Arial,sans-serif;font-size:16px;font-weight:bold;">Acessar o ConsultaPsi</center></v:roundrect><![endif]-->
-        <!--[if !mso]><!--><a href="${accessUrl}" target="_blank" style="display:block;padding:18px 0;font-family:Helvetica,Arial,sans-serif;font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:6px;">Acessar o ConsultaPsi</a><!--<![endif]-->
-      </td></tr></table>
-    </td></tr>
-
-    <tr><td class="px" style="padding:28px 48px 0;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-        <td width="4" style="width:4px;background:#8fa88f;border-radius:2px;font-size:0;line-height:0;">&nbsp;</td>
-        <td style="padding-left:16px;font-family:Helvetica,Arial,sans-serif;font-size:14px;line-height:23px;color:#3d4752;"><strong ${B}>Como entrar:</strong> ${howTo}</td>
-      </tr></table>
-    </td></tr>
-
-    <tr><td class="px" style="padding:24px 48px 40px;font-family:Helvetica,Arial,sans-serif;font-size:13px;line-height:21px;color:#6b747c;">
-      Se o bot\xE3o n\xE3o funcionar, copie e cole no navegador:<br>
-      <a href="${accessUrl}" target="_blank" style="color:#2a7fa6;word-break:break-all;">${accessUrl}</a>
-    </td></tr>
-
+${list}${cta}${note2}${fallback}
   </table>
 
   <table role="presentation" class="container" width="552" cellpadding="0" cellspacing="0" border="0" style="width:552px;max-width:552px;">
     <tr><td align="center" class="px" style="padding:24px 24px 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;line-height:20px;color:#6b747c;">
-      Voc\xEA recebeu este e-mail porque foi definido(a) como administrador(a) de uma cl\xEDnica no ConsultaPsi. Se n\xE3o esperava por isso, pode ignorar esta mensagem.<br>
-      <a href="${p.appUrl}/privacidade" style="color:#6b747c;">Pol\xEDtica de Privacidade</a> \xB7 <a href="${p.appUrl}/termos" style="color:#6b747c;">Termos de Uso</a>
+      ${e.footer}<br>
+      <a href="${e.appUrl}/privacidade" style="color:#6b747c;">Pol\xEDtica de Privacidade</a> \xB7 <a href="${e.appUrl}/termos" style="color:#6b747c;">Termos de Uso</a>
     </td></tr>
   </table>
 
@@ -2669,6 +2518,186 @@ function adminInviteEmailHtml(p) {
 </table>
 </body>
 </html>`;
+}
+var escapeHtml, B, strong, em, listRows;
+var init_email_layout = __esm({
+  "server/lib/email-layout.ts"() {
+    "use strict";
+    escapeHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    B = 'style="color:#1f3344;"';
+    strong = (html) => `<strong ${B}>${html}</strong>`;
+    em = (html) => `<em style="color:#2a7fa6;">${html}</em>`;
+    listRows = (items) => {
+      const cell = "padding:14px 0;";
+      return items.map((t, i, all) => {
+        const border = `border-top:1px solid #e6e2d8;${i === all.length - 1 ? "border-bottom:1px solid #e6e2d8;" : ""}`;
+        const n = String(i + 1).padStart(2, "0");
+        return `<tr><td width="38" style="${border}${cell}font-family:Georgia,serif;font-size:15px;color:#a99bc8;">${n}</td><td style="${border}${cell}font-family:Helvetica,Arial,sans-serif;font-size:15px;line-height:21px;color:#1f3344;">${t}</td></tr>`;
+      }).join("\n        ");
+    };
+  }
+});
+
+// server/services/email.ts
+import { Resend } from "resend";
+import nodemailer from "nodemailer";
+function maskEmail(to) {
+  return to.split(",").map((a) => a.trim()).filter(Boolean).map((a) => {
+    const at = a.lastIndexOf("@");
+    if (at < 1) return "***";
+    return `${a.slice(0, Math.min(3, at))}***${a.slice(at)}`;
+  }).join(", ");
+}
+async function recordEmail(row) {
+  try {
+    await db.insert(emailLog).values({
+      kind: row.kind,
+      companyId: row.companyId ?? null,
+      recipient: maskEmail(row.to),
+      provider: row.provider,
+      status: row.ok ? "sent" : "failed",
+      error: row.ok ? null : errorText(row.error ?? "Falha sem detalhe")
+    });
+  } catch (error) {
+    console.error("email history: could not record the send:", error);
+  }
+}
+async function sendAppEmail(params) {
+  const kind = params.kind ?? "other";
+  if (smtpConfigured()) {
+    try {
+      await smtpTransport().sendMail({
+        from: { name: params.fromName || "ConsultaPsi", address: process.env.SMTP_USER },
+        to: params.to,
+        subject: params.subject,
+        html: params.html,
+        replyTo: params.replyTo,
+        bcc: params.bcc
+      });
+      await recordEmail({ kind, companyId: params.companyId, to: params.to, provider: "gmail", ok: true });
+      return true;
+    } catch (error) {
+      console.error("sendAppEmail: SMTP refused the e-mail:", errorText(error));
+      await recordEmail({ kind, companyId: params.companyId, to: params.to, provider: "gmail", ok: false, error });
+      return false;
+    }
+  }
+  const from = params.fromName ? `${params.fromName} <${EMAIL_FROM.match(/<(.+)>/)?.[1] ?? EMAIL_FROM}>` : EMAIL_FROM;
+  try {
+    const { error } = await resend.emails.send({
+      from,
+      to: [params.to],
+      subject: params.subject,
+      html: params.html,
+      replyTo: params.replyTo,
+      bcc: params.bcc ? [params.bcc] : void 0
+    });
+    if (error) {
+      console.error("sendAppEmail: Resend refused the e-mail:", errorText(error));
+      await recordEmail({ kind, companyId: params.companyId, to: params.to, provider: "resend", ok: false, error });
+      return false;
+    }
+    await recordEmail({ kind, companyId: params.companyId, to: params.to, provider: "resend", ok: true });
+    return true;
+  } catch (error) {
+    console.error("sendAppEmail error:", errorText(error));
+    await recordEmail({ kind, companyId: params.companyId, to: params.to, provider: "resend", ok: false, error });
+    return false;
+  }
+}
+var resend, EMAIL_FROM, smtpConfigured, smtp, smtpTransport, errorText, getAppUrl, sendPasswordResetEmail;
+var init_email = __esm({
+  "server/services/email.ts"() {
+    "use strict";
+    init_schema();
+    init_db();
+    init_email_layout();
+    if (!process.env.RESEND_API_KEY) {
+      console.warn("RESEND_API_KEY not set. Password recovery emails will not be sent.");
+    }
+    resend = new Resend(process.env.RESEND_API_KEY);
+    EMAIL_FROM = process.env.EMAIL_FROM || "ConsultaPsi <onboarding@resend.dev>";
+    smtpConfigured = () => !!(process.env.SMTP_USER && process.env.SMTP_PASS);
+    smtp = null;
+    smtpTransport = () => smtp ??= nodemailer.createTransport({
+      host: process.env.SMTP_HOST || "smtp.gmail.com",
+      port: 465,
+      secure: true,
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
+    });
+    errorText = (error) => {
+      const raw = error instanceof Error ? error.message : typeof error === "object" && error ? String(error.message ?? JSON.stringify(error)) : String(error);
+      return raw.replace(/[^\s<>"'@,;:]+@[^\s<>"',;:]+/g, (a) => maskEmail(a)).slice(0, 300);
+    };
+    getAppUrl = () => {
+      if (process.env.APP_URL || process.env.BASE_URL) {
+        return (process.env.APP_URL || process.env.BASE_URL).replace(/\/+$/, "");
+      }
+      if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+        return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+      }
+      if (process.env.REPLIT_DEV_DOMAIN) {
+        return `https://${process.env.REPLIT_DEV_DOMAIN}`;
+      }
+      return "http://localhost:5000";
+    };
+    sendPasswordResetEmail = async (user, resetToken) => {
+      if (!user.email || !user.email.includes("@")) throw new Error("Email do usu\xE1rio inv\xE1lido");
+      const appUrl = getAppUrl();
+      const resetLink = `${appUrl}/reset-password?token=${resetToken}`;
+      const firstName = escapeHtml(user.fullName.trim().split(/\s+/)[0] || "");
+      const html = brandEmailHtml({
+        appUrl,
+        title: "Recupera\xE7\xE3o de senha",
+        preheader: "Use o link para criar uma nova senha no ConsultaPsi. Ele vale por 1 hora.",
+        label: "SEGURAN\xC7A",
+        eyebrow: "RECUPERA\xC7\xC3O DE SENHA",
+        headline: `Vamos criar uma ${em("nova senha")}.`,
+        paragraphs: [
+          `Ol\xE1${firstName ? `, ${strong(firstName)}` : ""}! Recebemos um pedido para redefinir a senha da sua conta no ConsultaPsi.`,
+          "Toque no bot\xE3o abaixo e escolha uma nova senha."
+        ],
+        cta: { label: "Redefinir minha senha", href: resetLink },
+        note: `${strong("O link vale por 1 hora")} e s\xF3 pode ser usado uma vez. Se voc\xEA n\xE3o pediu a troca, ignore este e-mail: sua senha continua a mesma.`,
+        footer: "Voc\xEA recebeu este e-mail porque algu\xE9m pediu a recupera\xE7\xE3o de senha desta conta no ConsultaPsi."
+      });
+      const sent = await sendAppEmail({ to: user.email, subject: "Recupera\xE7\xE3o de senha - ConsultaPsi", html, kind: "password_reset" });
+      if (!sent) throw new Error("Falha no envio do e-mail de recupera\xE7\xE3o");
+      console.log(`Recupera\xE7\xE3o de senha: e-mail enviado (usu\xE1rio ${user.id})`);
+    };
+  }
+});
+
+// server/lib/admin-invite-email.ts
+import { eq as eq3 } from "drizzle-orm";
+function adminInviteEmailHtml(p) {
+  const clinic = escapeHtml(p.clinicName);
+  const email = escapeHtml(p.email);
+  const by = p.invitedBy ? escapeHtml(p.invitedBy) : null;
+  const accessUrl = `${p.appUrl}/auth`;
+  const preheader = by ? `${by} deu a voc\xEA acesso de administrador(a) da cl\xEDnica ${clinic}.` : `Voc\xEA recebeu acesso de administrador(a) da cl\xEDnica ${clinic}.`;
+  const intro = by ? `<strong ${B}>${by}</strong> deu a voc\xEA` : "Voc\xEA recebeu";
+  const howTo = p.hasAccount ? `Entre com a sua conta de sempre (<strong ${B}>${email}</strong>). Se voc\xEA participa de mais de uma cl\xEDnica, escolha <strong ${B}>${clinic}</strong> em \u201CTrocar\u201D, no menu.` : `Na tela de entrada, use <strong ${B}>Continuar com Google</strong> com a conta <strong ${B}>${email}</strong>, ou toque em <strong ${B}>Criar conta</strong> usando esse mesmo e-mail. No primeiro acesso voc\xEA j\xE1 entra como administrador(a) da cl\xEDnica.`;
+  return brandEmailHtml({
+    appUrl: p.appUrl,
+    title: "Seu acesso ao ConsultaPsi est\xE1 pronto",
+    preheader,
+    eyebrow: "ACESSO DE ADMINISTRA\xC7\xC3O",
+    headline: `Seu acesso ao ConsultaPsi est\xE1 ${em("pronto")}.`,
+    paragraphs: [`${intro} acesso de <strong ${B}>administrador(a)</strong> da cl\xEDnica <strong ${B}>${clinic}</strong> no ConsultaPsi. A partir de agora voc\xEA j\xE1 pode acessar o sistema.`],
+    list: {
+      heading: "O que voc\xEA pode fazer",
+      items: [
+        "Agenda, consultas, reuni\xF5es e reservas de salas",
+        "Pacientes, psic\xF3logas e salas da cl\xEDnica",
+        "Financeiro, notas fiscais e repasses",
+        "Permiss\xF5es da equipe e dados da cl\xEDnica"
+      ]
+    },
+    cta: { label: "Acessar o ConsultaPsi", href: accessUrl },
+    note: `<strong ${B}>Como entrar:</strong> ${howTo}`,
+    footer: "Voc\xEA recebeu este e-mail porque foi definido(a) como administrador(a) de uma cl\xEDnica no ConsultaPsi. Se n\xE3o esperava por isso, pode ignorar esta mensagem."
+  });
 }
 async function sendAdminInviteEmail(p) {
   try {
@@ -2679,22 +2708,23 @@ async function sendAdminInviteEmail(p) {
       to: p.email,
       bcc: INVITE_BCC && INVITE_BCC.toLowerCase() !== p.email.toLowerCase() ? INVITE_BCC : void 0,
       subject: `Seu acesso de administra\xE7\xE3o \xE0 ${clinicName} no ConsultaPsi`,
-      html: adminInviteEmailHtml({ clinicName, invitedBy: inviter?.fullName, email: p.email, hasAccount: p.hasAccount, appUrl: getAppUrl() })
+      html: adminInviteEmailHtml({ clinicName, invitedBy: inviter?.fullName, email: p.email, hasAccount: p.hasAccount, appUrl: getAppUrl() }),
+      kind: "admin_invite",
+      companyId: p.companyId
     });
   } catch (error) {
     console.error("sendAdminInviteEmail error:", error);
     return false;
   }
 }
-var escapeHtml, B, INVITE_BCC;
+var INVITE_BCC;
 var init_admin_invite_email = __esm({
   "server/lib/admin-invite-email.ts"() {
     "use strict";
     init_db();
     init_schema();
     init_email();
-    escapeHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-    B = 'style="color:#1f3344;"';
+    init_email_layout();
     INVITE_BCC = process.env.ADMIN_INVITE_BCC ?? "andrewsfranco93@gmail.com";
   }
 });
@@ -2711,8 +2741,8 @@ function addMonths(date3, months) {
 }
 function monthsBetween(start, end) {
   const [sy, sm, sd] = start.split("-").map(Number);
-  const [ey, em, ed] = end.split("-").map(Number);
-  const months = (ey - sy) * 12 + (em - sm) - (ed < sd ? 1 : 0);
+  const [ey, em2, ed] = end.split("-").map(Number);
+  const months = (ey - sy) * 12 + (em2 - sm) - (ed < sd ? 1 : 0);
   return Math.max(0, months);
 }
 function lastTwelveMonths(today) {
@@ -3086,14 +3116,6 @@ async function syncPendingAsaasSubscriptions() {
   for (const { id: id2 } of pending) results.push({ companyId: id2, ...await ensureAsaasSubscription(id2) });
   return { checked: pending.length, results };
 }
-function billingEmailHtml(title, paragraphs, cta) {
-  return `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;color:#1F3347">
-  <h2 style="font-size:20px">${title}</h2>
-  ${paragraphs.map((p) => `<p style="font-size:15px;line-height:1.5">${p}</p>`).join("")}
-  ${cta ? `<p style="margin:24px 0"><a href="${cta.href}" style="background:#2E729B;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:600">${cta.label}</a></p>` : ""}
-  <p style="font-size:13px;color:#6B7178">ConsultaPsi</p>
-</div>`;
-}
 var TRIAL_DAYS, plusDays, activationSchema, escapeHtml2;
 var init_billing = __esm({
   "server/lib/billing.ts"() {
@@ -3140,29 +3162,42 @@ async function canStartTrial(user) {
   if (user.email && await hasPendingInvite(user.email)) return false;
   return true;
 }
-async function sendWelcome(user, clinicName, trialEndsAt) {
-  const html = billingEmailHtml(
-    "Boas-vindas ao ConsultaPsi",
-    [
-      `Ol\xE1, ${escapeHtml2(user.fullName.split(" ")[0])}! A cl\xEDnica <b>${escapeHtml2(clinicName)}</b> j\xE1 est\xE1 pronta.`,
-      `Seu teste gr\xE1tis vai at\xE9 <b>${brDate(trialEndsAt)}</b>, com todos os recursos liberados. Antes disso, escolha seu plano em Perfil \u2192 Assinatura para continuar sem interrup\xE7\xE3o.`,
+async function sendWelcome(user, companyId, clinicName, trialEndsAt) {
+  const clinic = escapeHtml2(clinicName);
+  const html = brandEmailHtml({
+    appUrl: getAppUrl(),
+    title: "Sua cl\xEDnica no ConsultaPsi est\xE1 pronta",
+    preheader: `A cl\xEDnica ${clinic} est\xE1 pronta, com 7 dias gr\xE1tis e todos os recursos.`,
+    label: "BOAS-VINDAS",
+    eyebrow: "TESTE GR\xC1TIS",
+    headline: `Sua cl\xEDnica est\xE1 ${em("pronta")}.`,
+    paragraphs: [
+      `Ol\xE1, ${escapeHtml2(user.fullName.split(" ")[0])}! A cl\xEDnica ${strong(clinic)} j\xE1 est\xE1 pronta no ConsultaPsi.`,
       "Comece cadastrando seus pacientes e hor\xE1rios na agenda. Qualquer d\xFAvida, \xE9 s\xF3 responder este e-mail."
     ],
-    { label: "Abrir o ConsultaPsi", href: getAppUrl() }
-  );
-  await sendAppEmail({ to: user.email, subject: "Sua cl\xEDnica no ConsultaPsi est\xE1 pronta", html });
+    cta: { label: "Abrir o ConsultaPsi", href: getAppUrl() },
+    note: `${strong(`Teste gr\xE1tis at\xE9 ${brDate(trialEndsAt)}`)}, com todos os recursos liberados. Antes disso, escolha seu plano em ${strong("Perfil \u2192 Assinatura")} para continuar sem interrup\xE7\xE3o.`,
+    footer: "Voc\xEA recebeu este e-mail porque criou uma cl\xEDnica no ConsultaPsi."
+  });
+  await sendAppEmail({ to: user.email, subject: "Sua cl\xEDnica no ConsultaPsi est\xE1 pronta", html, kind: "welcome_trial", companyId });
 }
 async function notifyOwners(user, companyId, clinicName, trialEndsAt) {
   const owners2 = (process.env.PLATFORM_ADMIN_EMAILS || "").split(",").map((e) => e.trim()).filter(Boolean);
   if (!owners2.length) return;
-  const html = billingEmailHtml(
-    "Nova cl\xEDnica em teste",
-    [
-      `<b>${escapeHtml2(clinicName)}</b> foi criada no primeiro acesso de <b>${escapeHtml2(user.fullName)}</b> (${escapeHtml2(user.email)}).`,
-      `Teste gr\xE1tis at\xE9 <b>${brDate(trialEndsAt)}</b>, com todos os recursos. Cl\xEDnica n\xBA ${companyId}.`
-    ]
-  );
-  await sendAppEmail({ to: owners2.join(","), subject: `Nova cl\xEDnica em teste: ${clinicName}`, html });
+  const html = brandEmailHtml({
+    appUrl: getAppUrl(),
+    title: "Nova cl\xEDnica em teste",
+    preheader: `${escapeHtml2(clinicName)} come\xE7ou o teste gr\xE1tis.`,
+    label: "AVISO INTERNO",
+    eyebrow: "NOVA CL\xCDNICA",
+    headline: `Nova cl\xEDnica em ${em("teste")}.`,
+    paragraphs: [
+      `${strong(escapeHtml2(clinicName))} foi criada no primeiro acesso de ${strong(escapeHtml2(user.fullName))} (${escapeHtml2(user.email)}).`,
+      `Teste gr\xE1tis at\xE9 ${strong(brDate(trialEndsAt))}, com todos os recursos. Cl\xEDnica n\xBA ${companyId}.`
+    ],
+    footer: "Aviso interno para o dono da plataforma ConsultaPsi."
+  });
+  await sendAppEmail({ to: owners2.join(","), subject: `Nova cl\xEDnica em teste: ${clinicName}`, html, kind: "owner_new_clinic", companyId });
 }
 async function startTrialClinic(req, input) {
   const user = req.user;
@@ -3196,7 +3231,7 @@ async function startTrialClinic(req, input) {
   await recordSubscriptionEvent(created.id, "trial_started", { trialEndsAt }, user.id);
   req.session.companyId = created.id;
   await resolveCompanyContext(req);
-  await sendWelcome(user, created.name, trialEndsAt).catch((error) => console.error("trial welcome e-mail:", error));
+  await sendWelcome(user, created.id, created.name, trialEndsAt).catch((error) => console.error("trial welcome e-mail:", error));
   await notifyOwners(user, created.id, created.name, trialEndsAt).catch((error) => console.error("trial owner notice:", error));
   return { ok: true, companyId: created.id };
 }
@@ -3210,6 +3245,7 @@ var init_self_onboarding = __esm({
     init_access_invites();
     init_subscriptions();
     init_billing();
+    init_email_layout();
     init_email();
     startTrialSchema = z4.object({
       clinicName: companyNameSchema,
@@ -7487,6 +7523,43 @@ router10.get("/admins", async (_req, res) => {
   } catch (error) {
     console.error("GET /api/platform/admins:", error);
     res.status(500).json({ message: "Erro ao carregar administradores." });
+  }
+});
+var EMAIL_RETENTION_DAYS = 180;
+router10.get("/emails", async (req, res) => {
+  const q = z12.object({
+    status: z12.enum(["sent", "failed"]).optional(),
+    kind: z12.enum(EMAIL_KINDS).optional(),
+    days: z12.coerce.number().int().min(1).max(EMAIL_RETENTION_DAYS).default(30)
+  }).safeParse(req.query);
+  if (!q.success) return res.status(400).json({ message: "Filtro inv\xE1lido." });
+  const { status, kind, days } = q.data;
+  try {
+    await db.delete(emailLog).where(sql10`${emailLog.createdAt} < now() - make_interval(days => ${EMAIL_RETENTION_DAYS})`);
+    const since = sql10`${emailLog.createdAt} >= now() - make_interval(days => ${days})`;
+    const rows2 = await db.select({
+      id: emailLog.id,
+      kind: emailLog.kind,
+      recipient: emailLog.recipient,
+      provider: emailLog.provider,
+      status: emailLog.status,
+      error: emailLog.error,
+      createdAt: emailLog.createdAt,
+      companyId: emailLog.companyId,
+      companyName: companies.name
+    }).from(emailLog).leftJoin(companies, eq18(emailLog.companyId, companies.id)).where(and13(since, status ? eq18(emailLog.status, status) : void 0, kind ? eq18(emailLog.kind, kind) : void 0)).orderBy(desc5(emailLog.createdAt), desc5(emailLog.id)).limit(500);
+    const [totals] = await db.select({
+      sent: sql10`count(*) filter (where ${emailLog.status} = 'sent')`.mapWith(Number),
+      failed: sql10`count(*) filter (where ${emailLog.status} = 'failed')`.mapWith(Number)
+    }).from(emailLog).where(since);
+    res.json({
+      days,
+      totals,
+      rows: rows2.map(({ companyId, companyName, ...r }) => ({ ...r, company: companyId ? { id: companyId, name: companyName } : null }))
+    });
+  } catch (error) {
+    console.error("GET /api/platform/emails:", error);
+    res.status(500).json({ message: "Erro ao carregar o hist\xF3rico de e-mails." });
   }
 });
 router10.get("/asaas/status", async (_req, res) => {
@@ -13196,6 +13269,7 @@ init_subscriptions();
 init_email();
 init_companies();
 init_billing();
+init_email_layout();
 import { Router as Router18 } from "express";
 import { timingSafeEqual as timingSafeEqual4 } from "crypto";
 import { and as and25, eq as eq34, or as or6 } from "drizzle-orm";
@@ -13207,6 +13281,7 @@ init_plans();
 init_asaas();
 init_email();
 init_billing();
+init_email_layout();
 init_companies();
 init_subscriptions();
 import { and as and24, eq as eq33, gte as gte9, isNotNull as isNotNull2, lte as lte7 } from "drizzle-orm";
@@ -13233,32 +13308,44 @@ function renewalReminderEmail(p) {
   const subject = p.daysLeft === 0 ? `${p.trialing ? "Seu teste gr\xE1tis" : "Sua assinatura"} do ConsultaPsi vence hoje` : `${p.trialing ? "Seu teste gr\xE1tis" : "Sua assinatura"} do ConsultaPsi vence ${when2} (${brDate4(p.validUntil)})`;
   const firstName = p.adminName.trim().split(/\s+/)[0] || "";
   const appUrl = getAppUrl();
+  const clinic = escapeHtml2(p.clinicName);
   const lines = [
-    `Ol\xE1${firstName ? `, ${escapeHtml2(firstName)}` : ""}!`,
-    `${what} da cl\xEDnica <b>${escapeHtml2(p.clinicName)}</b> no ConsultaPsi vence <b>${when2}</b>, em ${brDate4(p.validUntil)}.`
+    `Ol\xE1${firstName ? `, ${escapeHtml2(firstName)}` : ""}! ${what} da cl\xEDnica ${strong(clinic)} no ConsultaPsi vence ${strong(when2)}, em ${brDate4(p.validUntil)}.`
   ];
   let cta;
+  let note2;
   if (p.selfService) {
     lines.push(
-      `${p.price != null ? `A mensalidade de ${brl2(p.price)}` : "A mensalidade"} pode ser paga por Pix, boleto ou cart\xE3o. Assim que o pagamento \xE9 confirmado, o acesso renova sozinho por mais um m\xEAs.`,
-      `Se o pagamento atrasar, o sistema continua funcionando por mais ${PAYMENT_GRACE_DAYS} dias; depois disso o acesso fica bloqueado at\xE9 o pagamento (os dados ficam guardados).`
+      `${p.price != null ? `A mensalidade de ${strong(brl2(p.price))}` : "A mensalidade"} pode ser paga por Pix, boleto ou cart\xE3o. Assim que o pagamento \xE9 confirmado, o acesso renova sozinho por mais um m\xEAs.`
     );
+    note2 = `${strong("Se o pagamento atrasar,")} o sistema continua funcionando por mais ${PAYMENT_GRACE_DAYS} dias; depois disso o acesso fica bloqueado at\xE9 o pagamento (os dados ficam guardados).`;
     cta = { label: "Pagar agora", href: p.payUrl ?? `${appUrl}/profile` };
   } else if (p.trialing) {
     lines.push(
-      "Para continuar usando o sistema sem interrup\xE7\xE3o, escolha seu plano em <b>Perfil \u2192 Assinatura</b> e ative o pagamento autom\xE1tico: a primeira mensalidade vence no \xFAltimo dia do teste e pode ser paga por Pix, boleto ou cart\xE3o.",
-      "Se o teste terminar sem um plano, o acesso fica bloqueado at\xE9 a escolha (os dados ficam guardados)."
+      `Para continuar usando o sistema sem interrup\xE7\xE3o, escolha seu plano em ${strong("Perfil \u2192 Assinatura")} e ative o pagamento autom\xE1tico: a primeira mensalidade vence no \xFAltimo dia do teste e pode ser paga por Pix, boleto ou cart\xE3o.`
     );
+    note2 = `${strong("Se o teste terminar sem um plano,")} o acesso fica bloqueado at\xE9 a escolha (os dados ficam guardados).`;
     cta = { label: "Escolher meu plano", href: `${appUrl}/profile` };
   } else {
     lines.push(
-      "Para continuar usando o sistema sem interrup\xE7\xE3o, renove a mensalidade com a gente antes do vencimento. Depois dessa data o acesso fica bloqueado at\xE9 a renova\xE7\xE3o (os dados ficam guardados).",
-      "Se preferir, ative o pagamento autom\xE1tico em <b>Perfil \u2192 Assinatura</b>: a mensalidade chega por e-mail para pagar por Pix, boleto ou cart\xE3o, e o acesso renova sozinho."
+      "Para continuar usando o sistema sem interrup\xE7\xE3o, renove a mensalidade com a gente antes do vencimento. Depois dessa data o acesso fica bloqueado at\xE9 a renova\xE7\xE3o (os dados ficam guardados)."
     );
+    note2 = `${strong("Prefere n\xE3o se preocupar com isso?")} Ative o pagamento autom\xE1tico em ${strong("Perfil \u2192 Assinatura")}: a mensalidade chega por e-mail para pagar por Pix, boleto ou cart\xE3o, e o acesso renova sozinho.`;
     cta = { label: "Ativar pagamento autom\xE1tico", href: `${appUrl}/profile` };
   }
-  lines.push(`<span style="font-size:13px;color:#6B7178">Voc\xEA recebe este aviso por ser administrador(a) da cl\xEDnica. Se j\xE1 pagou, desconsidere.</span>`);
-  return { subject, html: billingEmailHtml(escapeHtml2(subject), lines, cta) };
+  const html = brandEmailHtml({
+    appUrl,
+    title: escapeHtml2(subject),
+    preheader: `${what} da cl\xEDnica ${clinic} vence ${when2}, em ${brDate4(p.validUntil)}.`,
+    label: p.trialing ? "TESTE GR\xC1TIS" : "ASSINATURA",
+    eyebrow: p.trialing ? "FIM DO TESTE GR\xC1TIS" : "VENCIMENTO DA ASSINATURA",
+    headline: p.trialing ? `Seu teste gr\xE1tis termina ${em(when2)}.` : `Sua assinatura vence ${em(when2)}.`,
+    paragraphs: lines,
+    cta,
+    note: note2,
+    footer: "Voc\xEA recebe este aviso por ser administrador(a) da cl\xEDnica. Se j\xE1 pagou, desconsidere."
+  });
+  return { subject, html };
 }
 async function alreadySent(companyId) {
   const rows2 = await db.select({ details: subscriptionEvents.details }).from(subscriptionEvents).where(and24(eq33(subscriptionEvents.companyId, companyId), eq33(subscriptionEvents.type, "renewal_reminder_sent")));
@@ -13326,7 +13413,7 @@ async function sendRenewalReminders(opts = {}) {
         price,
         payUrl
       });
-      if (await sendAppEmail({ to: a.email, subject, html })) sent++;
+      if (await sendAppEmail({ to: a.email, subject, html, kind: "renewal_reminder", companyId: c.id })) sent++;
     }
     if (sent && !preview) {
       await recordSubscriptionEvent(c.id, "renewal_reminder_sent", { kind, validUntil: c.accessValidUntil, recipients: sent }, null);
@@ -13391,22 +13478,39 @@ async function handlePaid(companyId, payment) {
 async function handleOverdue(company, payment) {
   await db.update(companies).set({ billingStatus: "overdue" }).where(eq34(companies.id, company.id));
   await recordSubscriptionEvent(company.id, "payment_overdue", { asaasPaymentId: payment.id, dueDate: payment.dueDate, value: payment.value }, null);
-  const html = billingEmailHtml(
-    "Mensalidade do ConsultaPsi em aberto",
-    [
-      `A mensalidade de ${brl3(Number(payment.value))} da cl\xEDnica <b>${escapeHtml2(company.name)}</b> venceu em ${brDate5(payment.dueDate)}.`,
-      "O sistema continua funcionando por mais 5 dias. Depois disso o acesso fica bloqueado at\xE9 o pagamento (os dados ficam guardados)."
+  const html = brandEmailHtml({
+    appUrl: getAppUrl(),
+    title: "Mensalidade do ConsultaPsi em aberto",
+    preheader: `A mensalidade da cl\xEDnica ${escapeHtml2(company.name)} venceu em ${brDate5(payment.dueDate)}.`,
+    label: "ASSINATURA",
+    eyebrow: "MENSALIDADE EM ABERTO",
+    headline: `Sua mensalidade est\xE1 em ${em("aberto")}.`,
+    paragraphs: [
+      `A mensalidade de ${strong(brl3(Number(payment.value)))} da cl\xEDnica ${strong(escapeHtml2(company.name))} venceu em ${brDate5(payment.dueDate)}. Voc\xEA pode pagar por Pix, boleto ou cart\xE3o.`
     ],
-    { label: "Pagar agora (Pix, boleto ou cart\xE3o)", href: payment.invoiceUrl }
-  );
+    cta: { label: "Pagar agora", href: payment.invoiceUrl },
+    note: `${strong("O sistema continua funcionando por mais 5 dias.")} Depois disso o acesso fica bloqueado at\xE9 o pagamento (os dados ficam guardados).`,
+    footer: "Voc\xEA recebe este aviso por ser administrador(a) da cl\xEDnica. Se j\xE1 pagou, desconsidere."
+  });
   for (const to of await clinicAdminEmails(company.id)) {
-    await sendAppEmail({ to, subject: "Mensalidade do ConsultaPsi em aberto", html });
+    await sendAppEmail({ to, subject: "Mensalidade do ConsultaPsi em aberto", html, kind: "payment_overdue", companyId: company.id });
   }
   return "marked overdue";
 }
-async function notifyPlatform(subject, lines) {
-  const html = billingEmailHtml(escapeHtml2(subject), lines, { label: "Abrir o sistema", href: getAppUrl() });
-  for (const to of platformEmails()) await sendAppEmail({ to, subject, html });
+async function notifyPlatform(subject, lines, companyId) {
+  const html = brandEmailHtml({
+    appUrl: getAppUrl(),
+    title: escapeHtml2(subject),
+    preheader: escapeHtml2(subject),
+    label: "AVISO INTERNO",
+    eyebrow: "COBRAN\xC7A NO ASAAS",
+    headline: `Aviso de ${em("cobran\xE7a")}.`,
+    paragraphs: lines,
+    cta: { label: "Abrir o sistema", href: getAppUrl() },
+    linkFallback: false,
+    footer: "Aviso interno para o dono da plataforma ConsultaPsi."
+  });
+  for (const to of platformEmails()) await sendAppEmail({ to, subject, html, kind: "owner_asaas_notice", companyId });
 }
 async function handleEvent(body) {
   const event = body.event ?? "";
@@ -13424,9 +13528,9 @@ async function handleEvent(body) {
     case "PAYMENT_CHARGEBACK_DISPUTE":
       await recordSubscriptionEvent(company.id, "payment_refunded", { event, asaasPaymentId: payment?.id, value: payment?.value }, null);
       await notifyPlatform(`Asaas: ${event} \u2014 ${company.name}`, [
-        `Evento <b>${event}</b> na mensalidade da cl\xEDnica <b>${escapeHtml2(company.name)}</b> (cobran\xE7a ${payment?.id ?? "?"}, ${payment ? brl3(Number(payment.value)) : ""}).`,
+        `Evento ${strong(escapeHtml2(event))} na mensalidade da cl\xEDnica ${strong(escapeHtml2(company.name))} (cobran\xE7a ${payment?.id ?? "?"}, ${payment ? brl3(Number(payment.value)) : ""}).`,
         "O acesso da cl\xEDnica n\xE3o foi alterado. Confira no painel do Asaas e ajuste a validade no painel do dono, se for o caso."
-      ]);
+      ], company.id);
       return { companyId: company.id, result: "owner notified" };
     case "SUBSCRIPTION_DELETED":
     case "SUBSCRIPTION_INACTIVATED":
@@ -13585,6 +13689,7 @@ init_companies();
 init_access_invites();
 init_subscriptions();
 init_billing();
+init_email_layout();
 init_email();
 var router20 = Router20();
 var attempts = /* @__PURE__ */ new Map();
@@ -13633,18 +13738,25 @@ async function hasSelfServiceClinic(userId) {
   return !!row;
 }
 var loginAs = (req, user) => new Promise((resolve2, reject) => req.login(user, (err) => err ? reject(err) : resolve2()));
-async function sendWelcomeEmail(to, name2, clinicName, planName, trialEndsAt) {
+async function sendWelcomeEmail(to, companyId, name2, clinicName, planName, trialEndsAt) {
   const day2 = trialEndsAt.split("-").reverse().join("/");
-  const html = billingEmailHtml(
-    "Boas-vindas ao ConsultaPsi",
-    [
-      `Ol\xE1, ${escapeHtml2(name2.split(" ")[0])}! A cl\xEDnica <b>${escapeHtml2(clinicName)}</b> j\xE1 est\xE1 pronta no plano <b>${planName}</b>.`,
-      `Seu teste gr\xE1tis vai at\xE9 <b>${day2}</b>. Nesse dia vence a primeira mensalidade: o link de pagamento (Pix, boleto ou cart\xE3o) chega por e-mail e tamb\xE9m fica em Configura\xE7\xF5es \u2192 Assinatura.`,
+  const clinic = escapeHtml2(clinicName);
+  const html = brandEmailHtml({
+    appUrl: getAppUrl(),
+    title: "Sua cl\xEDnica no ConsultaPsi est\xE1 pronta",
+    preheader: `A cl\xEDnica ${clinic} est\xE1 pronta no plano ${planName}.`,
+    label: "BOAS-VINDAS",
+    eyebrow: `PLANO ${planName.toUpperCase()}`,
+    headline: `Sua cl\xEDnica est\xE1 ${em("pronta")}.`,
+    paragraphs: [
+      `Ol\xE1, ${escapeHtml2(name2.split(" ")[0])}! A cl\xEDnica ${strong(clinic)} j\xE1 est\xE1 pronta no plano ${strong(planName)}.`,
       "Comece cadastrando seus pacientes e hor\xE1rios na agenda. Qualquer d\xFAvida, \xE9 s\xF3 responder este e-mail."
     ],
-    { label: "Abrir o ConsultaPsi", href: getAppUrl() }
-  );
-  await sendAppEmail({ to, subject: "Sua cl\xEDnica no ConsultaPsi est\xE1 pronta", html });
+    cta: { label: "Abrir o ConsultaPsi", href: getAppUrl() },
+    note: `${strong(`Teste gr\xE1tis at\xE9 ${day2}`)}. Nesse dia vence a primeira mensalidade: o link de pagamento (Pix, boleto ou cart\xE3o) chega por e-mail e tamb\xE9m fica em ${strong("Configura\xE7\xF5es \u2192 Assinatura")}.`,
+    footer: "Voc\xEA recebeu este e-mail porque criou uma cl\xEDnica no ConsultaPsi."
+  });
+  await sendAppEmail({ to, subject: "Sua cl\xEDnica no ConsultaPsi est\xE1 pronta", html, kind: "welcome_signup", companyId });
 }
 router20.post("/signup", async (req, res, next) => {
   if (tooManyAttempts(req)) return res.status(429).json({ message: "Muitas tentativas. Tente de novo em uma hora." });
@@ -13711,7 +13823,7 @@ router20.post("/signup", async (req, res, next) => {
     await recordLogin(user.id);
     await resolveCompanyContext(req);
     const asaas2 = await ensureAsaasSubscription(company.id);
-    await sendWelcomeEmail(user.email, user.fullName, company.name, PLANS[plan].name, trialEndsAt).catch(
+    await sendWelcomeEmail(user.email, company.id, user.fullName, company.name, PLANS[plan].name, trialEndsAt).catch(
       (error) => console.error("signup welcome e-mail:", error)
     );
     res.status(201).json({ user: await userPayload(req), billingReady: asaas2.ok });
@@ -14287,6 +14399,7 @@ function generateResponseToken() {
 
 // server/lib/send-care-email.ts
 init_email();
+init_email_layout();
 async function sendCareFormEmail(params) {
   try {
     const clinicName = params.clinicName;
@@ -14303,81 +14416,33 @@ async function sendCareFormEmail(params) {
       scale: "escala 1-10",
       multiple_choice: "m\xFAltipla escolha"
     };
-    const questionsHtml = params.questions.map(
-      (q, i) => `
-      <div style="margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid #f3f4f6;">
-        <p style="font-weight: 600; color: #1f2937; margin: 0 0 4px; font-size: 14px;">
-          ${i + 1}. ${q.questionText}
-        </p>
-        <span style="font-size: 11px; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.05em;">
-          ${typeLabel[q.questionType] ?? q.questionType}
-        </span>
-      </div>`
-    ).join("");
-    const bodyHtml = `
-<!DOCTYPE html>
-<html>
-<head><meta charset="utf-8"></head>
-<body style="font-family: 'DM Sans', Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff;">
-
-  <!-- Header -->
-  <div style="background: linear-gradient(135deg, #0D9488, #14B8A6); padding: 32px 40px; border-radius: 12px 12px 0 0;">
-    <h1 style="color: white; margin: 0; font-size: 22px; font-weight: 700;">${clinicName}</h1>
-    <p style="color: rgba(255,255,255,0.85); margin: 6px 0 0; font-size: 14px;">
-      Acompanhamento com ${params.psychologistName}
-    </p>
-  </div>
-
-  <!-- Body -->
-  <div style="padding: 36px 40px; background: #f9fafb; border-radius: 0 0 12px 12px; border: 1px solid #e5e7eb; border-top: none;">
-
-    <p style="font-size: 16px; color: #374151; margin: 0 0 8px;">
-      Ol\xE1, <strong>${firstName}</strong>! \u{1F44B}
-    </p>
-
-    ${params.customMessage ? `<p style="font-size: 15px; color: #6b7280; line-height: 1.6; margin: 0 0 24px;">${params.customMessage}</p>` : `<p style="font-size: 15px; color: #6b7280; line-height: 1.6; margin: 0 0 24px;">
-        ${params.psychologistName} preparou um breve formul\xE1rio para acompanhar como voc\xEA est\xE1.
-        Leva apenas alguns minutinhos! \u{1F49A}
-      </p>`}
-
-    <!-- Questions preview -->
-    <div style="background: white; border-radius: 10px; padding: 20px 24px; margin-bottom: 28px; border: 1px solid #e5e7eb;">
-      <p style="font-size: 11px; color: #9ca3af; margin: 0 0 16px; text-transform: uppercase; letter-spacing: 0.05em;">
-        Perguntas do formul\xE1rio
-      </p>
-      ${questionsHtml}
-    </div>
-
-    <!-- CTA button -->
-    <div style="text-align: center; margin: 28px 0;">
-      <a href="${params.responseUrl}"
-         style="display: inline-block; background: #0D9488; color: white;
-                padding: 16px 40px; border-radius: 10px; text-decoration: none;
-                font-weight: 700; font-size: 16px; letter-spacing: 0.02em;">
-        \u{1F4AC} Responder Formul\xE1rio
-      </a>
-    </div>
-
-    <p style="font-size: 12px; color: #9ca3af; text-align: center; margin: 16px 0 0;">
-      Este link expira em ${expiryStr}. Responda com tranquilidade no seu tempo. \u{1F33F}
-    </p>
-  </div>
-
-  <!-- Footer -->
-  <div style="padding: 20px 40px; text-align: center;">
-    <p style="font-size: 12px; color: #d1d5db; margin: 0;">
-      ${clinicName} \xB7 Enviado por ${params.psychologistName}
-    </p>
-  </div>
-
-</body>
-</html>`;
+    const clinic = escapeHtml(clinicName);
+    const psychologist = escapeHtml(params.psychologistName);
+    const items = params.questions.map(
+      (q) => `${escapeHtml(q.questionText)}<br><span style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#6b747c;">${escapeHtml(typeLabel[q.questionType] ?? q.questionType)}</span>`
+    );
+    const message = params.customMessage?.trim() ? escapeHtml(params.customMessage.trim()).replace(/\n/g, "<br>") : `${strong(psychologist)} preparou um breve formul\xE1rio para acompanhar como voc\xEA est\xE1. Leva apenas alguns minutinhos.`;
+    const bodyHtml = brandEmailHtml({
+      appUrl: getAppUrl(),
+      title: escapeHtml(params.subject),
+      preheader: `${psychologist} preparou um breve formul\xE1rio de acompanhamento.`,
+      label: "ACOMPANHAMENTO",
+      eyebrow: clinic.toUpperCase(),
+      headline: `Como voc\xEA est\xE1, ${em(escapeHtml(firstName))}?`,
+      paragraphs: [`Ol\xE1, ${strong(escapeHtml(firstName))}!`, message],
+      list: { heading: "Perguntas do formul\xE1rio", items },
+      cta: { label: "Responder formul\xE1rio", href: params.responseUrl },
+      note: `${strong(`O link vale at\xE9 ${expiryStr}.`)} Responda com tranquilidade, no seu tempo.`,
+      footer: `Enviado por ${psychologist} \xB7 ${clinic}. Voc\xEA recebeu este e-mail porque este endere\xE7o est\xE1 cadastrado no seu atendimento.`
+    });
     return await sendAppEmail({
       to: params.patientEmail,
       subject: params.subject,
       html: bodyHtml,
       fromName: params.psychologistName,
-      replyTo: params.psychologistEmail || void 0
+      replyTo: params.psychologistEmail || void 0,
+      kind: "care_form",
+      companyId: params.companyId
     });
   } catch (error) {
     console.error("sendCareFormEmail error:", error);
@@ -14506,6 +14571,7 @@ router25.post("/patients/:patientId/dispatch", async (req, res) => {
     }
     const responseUrl = `${getAppUrl()}/responder/${responseToken}`;
     const emailSent = await sendCareFormEmail({
+      companyId: req.companyId,
       psychologistUserId: user.id,
       patientName: patient.fullName,
       patientEmail: patient.email,
@@ -14781,6 +14847,7 @@ ${consentDeclaration(v.isMinor)}`;
 // server/routes/consents.ts
 init_companies();
 init_email();
+init_email_layout();
 
 // server/lib/consents.ts
 init_db();
@@ -14935,7 +15002,23 @@ router27.post("/:id/consent", ...guard, async (req, res) => {
         to: patient.email,
         subject: `Termo de consentimento: transcri\xE7\xE3o das sess\xF5es (${clinic.name})`,
         fromName: clinic.name,
-        html: `<p>${escapeHtml3(greeting)}</p><p>${escapeHtml3(psychologistName)} enviou o termo de consentimento para a transcri\xE7\xE3o das sess\xF5es online${minor ? ` de ${escapeHtml3(firstName)}` : ""}. A autoriza\xE7\xE3o \xE9 opcional e pode ser revogada a qualquer momento.</p><p><a href="${link}">Ler e responder o termo</a></p><p style="color:#667">O link vale por ${CONSENT_LINK_DAYS} dias.</p>`
+        kind: "consent_request",
+        companyId: req.companyId,
+        html: brandEmailHtml({
+          appUrl: getAppUrl(),
+          title: `Termo de consentimento: transcri\xE7\xE3o das sess\xF5es (${escapeHtml3(clinic.name)})`,
+          preheader: `${escapeHtml3(psychologistName)} enviou o termo de consentimento para a transcri\xE7\xE3o das sess\xF5es online.`,
+          label: "CONSENTIMENTO",
+          eyebrow: escapeHtml3(clinic.name).toUpperCase(),
+          headline: `Termo de consentimento para a ${em("transcri\xE7\xE3o")} das sess\xF5es.`,
+          paragraphs: [
+            strong(escapeHtml3(greeting)),
+            `${strong(escapeHtml3(psychologistName))} enviou o termo de consentimento para a transcri\xE7\xE3o das sess\xF5es online${minor ? ` de ${strong(escapeHtml3(firstName))}` : ""}. Leia com calma antes de responder.`
+          ],
+          cta: { label: "Ler e responder o termo", href: link },
+          note: `${strong("A autoriza\xE7\xE3o \xE9 opcional")} e pode ser revogada a qualquer momento. O link vale por ${CONSENT_LINK_DAYS} dias.`,
+          footer: `Enviado por ${escapeHtml3(psychologistName)} \xB7 ${escapeHtml3(clinic.name)}. Voc\xEA recebeu este e-mail porque este endere\xE7o est\xE1 cadastrado no atendimento.`
+        })
       });
     }
     await auditClinical({
@@ -16123,8 +16206,8 @@ function adminOnly(req, res, next) {
 router33.use(adminOnly);
 function hoursFromTime(start, end) {
   const [sh, sm] = start.split(":").map(Number);
-  const [eh, em] = end.split(":").map(Number);
-  return Math.max(0, (eh * 60 + em - (sh * 60 + sm)) / 60);
+  const [eh, em2] = end.split(":").map(Number);
+  return Math.max(0, (eh * 60 + em2 - (sh * 60 + sm)) / 60);
 }
 async function calcCommissionPreview(companyId, psychologistId, periodStart, periodEnd) {
   const bookings = await db.select({
@@ -18519,6 +18602,7 @@ async function runStartupMigrations() {
     await migrateClinicalAi();
     await migratePatientIntake();
     await migrateSelfOnboarding();
+    await migrateEmailLog();
     await pool.query(`
       CREATE TABLE IF NOT EXISTS calendar_events (
         id serial PRIMARY KEY,
@@ -18848,6 +18932,21 @@ async function migrateAgent() {
       created_at timestamp NOT NULL DEFAULT now(),
       resolved_at timestamp
     )
+  `);
+}
+async function migrateEmailLog() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS email_log (
+      id serial PRIMARY KEY,
+      kind text NOT NULL,
+      company_id integer REFERENCES companies(id) ON DELETE SET NULL,
+      recipient text NOT NULL,
+      provider text NOT NULL,
+      status text NOT NULL,
+      error text,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS email_log_created_idx ON email_log (created_at);
   `);
 }
 async function migrateSelfOnboarding() {

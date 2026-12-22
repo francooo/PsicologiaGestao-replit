@@ -6,7 +6,8 @@ import { companies, companyMemberships, psychologists, users, type User } from "
 import { companyNameSchema, isPlatformAdmin, resolveCompanyContext, todaySaoPaulo, uniqueSlug } from "./companies";
 import { hasPendingInvite } from "./access-invites";
 import { recordSubscriptionEvent } from "./subscriptions";
-import { TRIAL_DAYS, billingEmailHtml, escapeHtml, plusDays } from "./billing";
+import { TRIAL_DAYS, escapeHtml, plusDays } from "./billing";
+import { brandEmailHtml, em, strong } from "./email-layout";
 import { getAppUrl, sendAppEmail } from "../services/email";
 
 // First access of someone who created the account on their own (Google or public sign-up):
@@ -45,31 +46,44 @@ const clientIp = (req: Request) =>
 
 const brDate = (iso: string) => iso.split("-").reverse().join("/");
 
-async function sendWelcome(user: User, clinicName: string, trialEndsAt: string) {
-  const html = billingEmailHtml(
-    "Boas-vindas ao ConsultaPsi",
-    [
-      `Olá, ${escapeHtml(user.fullName.split(" ")[0])}! A clínica <b>${escapeHtml(clinicName)}</b> já está pronta.`,
-      `Seu teste grátis vai até <b>${brDate(trialEndsAt)}</b>, com todos os recursos liberados. Antes disso, escolha seu plano em Perfil → Assinatura para continuar sem interrupção.`,
+async function sendWelcome(user: User, companyId: number, clinicName: string, trialEndsAt: string) {
+  const clinic = escapeHtml(clinicName);
+  const html = brandEmailHtml({
+    appUrl: getAppUrl(),
+    title: "Sua clínica no ConsultaPsi está pronta",
+    preheader: `A clínica ${clinic} está pronta, com 7 dias grátis e todos os recursos.`,
+    label: "BOAS-VINDAS",
+    eyebrow: "TESTE GRÁTIS",
+    headline: `Sua clínica está ${em("pronta")}.`,
+    paragraphs: [
+      `Olá, ${escapeHtml(user.fullName.split(" ")[0])}! A clínica ${strong(clinic)} já está pronta no ConsultaPsi.`,
       "Comece cadastrando seus pacientes e horários na agenda. Qualquer dúvida, é só responder este e-mail.",
     ],
-    { label: "Abrir o ConsultaPsi", href: getAppUrl() },
-  );
-  await sendAppEmail({ to: user.email, subject: "Sua clínica no ConsultaPsi está pronta", html });
+    cta: { label: "Abrir o ConsultaPsi", href: getAppUrl() },
+    note: `${strong(`Teste grátis até ${brDate(trialEndsAt)}`)}, com todos os recursos liberados. Antes disso, escolha seu plano em ${strong("Perfil → Assinatura")} para continuar sem interrupção.`,
+    footer: "Você recebeu este e-mail porque criou uma clínica no ConsultaPsi.",
+  });
+  await sendAppEmail({ to: user.email, subject: "Sua clínica no ConsultaPsi está pronta", html, kind: "welcome_trial", companyId });
 }
 
 /** Tells the platform owner(s) that a new clinic started a trial. */
 async function notifyOwners(user: User, companyId: number, clinicName: string, trialEndsAt: string) {
   const owners = (process.env.PLATFORM_ADMIN_EMAILS || "").split(",").map((e) => e.trim()).filter(Boolean);
   if (!owners.length) return;
-  const html = billingEmailHtml(
-    "Nova clínica em teste",
-    [
-      `<b>${escapeHtml(clinicName)}</b> foi criada no primeiro acesso de <b>${escapeHtml(user.fullName)}</b> (${escapeHtml(user.email)}).`,
-      `Teste grátis até <b>${brDate(trialEndsAt)}</b>, com todos os recursos. Clínica nº ${companyId}.`,
+  const html = brandEmailHtml({
+    appUrl: getAppUrl(),
+    title: "Nova clínica em teste",
+    preheader: `${escapeHtml(clinicName)} começou o teste grátis.`,
+    label: "AVISO INTERNO",
+    eyebrow: "NOVA CLÍNICA",
+    headline: `Nova clínica em ${em("teste")}.`,
+    paragraphs: [
+      `${strong(escapeHtml(clinicName))} foi criada no primeiro acesso de ${strong(escapeHtml(user.fullName))} (${escapeHtml(user.email)}).`,
+      `Teste grátis até ${strong(brDate(trialEndsAt))}, com todos os recursos. Clínica nº ${companyId}.`,
     ],
-  );
-  await sendAppEmail({ to: owners.join(","), subject: `Nova clínica em teste: ${clinicName}`, html });
+    footer: "Aviso interno para o dono da plataforma ConsultaPsi.",
+  });
+  await sendAppEmail({ to: owners.join(","), subject: `Nova clínica em teste: ${clinicName}`, html, kind: "owner_new_clinic", companyId });
 }
 
 type StartResult = { ok: true; companyId: number } | { ok: false; status: number; message: string; code?: string };
@@ -120,7 +134,7 @@ export async function startTrialClinic(req: Request, input: StartTrialInput): Pr
   await resolveCompanyContext(req);
 
   // E-mails must not undo the clinic
-  await sendWelcome(user, created.name, trialEndsAt).catch((error) => console.error("trial welcome e-mail:", error));
+  await sendWelcome(user, created.id, created.name, trialEndsAt).catch((error) => console.error("trial welcome e-mail:", error));
   await notifyOwners(user, created.id, created.name, trialEndsAt).catch((error) => console.error("trial owner notice:", error));
   return { ok: true, companyId: created.id };
 }

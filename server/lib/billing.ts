@@ -231,15 +231,5 @@ export async function syncPendingAsaasSubscriptions() {
   return { checked: pending.length, results };
 }
 
-/** Simple branded e-mail body (billing notices, welcome). */
-export function billingEmailHtml(title: string, paragraphs: string[], cta?: { label: string; href: string }) {
-  return `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;color:#1F3347">
-  <h2 style="font-size:20px">${title}</h2>
-  ${paragraphs.map((p) => `<p style="font-size:15px;line-height:1.5">${p}</p>`).join("")}
-  ${cta ? `<p style="margin:24px 0"><a href="${cta.href}" style="background:#2E729B;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:600">${cta.label}</a></p>` : ""}
-  <p style="font-size:13px;color:#6B7178">ConsultaPsi</p>
-</div>`;
-}
-
 export const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);

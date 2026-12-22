@@ -10,6 +10,7 @@ import { ClinicPage } from "./pages/Clinic";
 import { AdminsPage } from "./pages/Admins";
 import { ReportsPage } from "./pages/Reports";
 import { CrmPage } from "./pages/Crm";
+import { EmailsPage } from "./pages/Emails";
 
 export function App() {
   const { token, user, loading, error, signOut } = useAuth();
@@ -67,6 +68,7 @@ export function App() {
         <Route path="/administradores" component={AdminsPage} />
         <Route path="/relatorios" component={ReportsPage} />
         <Route path="/crm" component={CrmPage} />
+        <Route path="/emails" component={EmailsPage} />
         <Route>
           <Redirect to="/" />
         </Route>

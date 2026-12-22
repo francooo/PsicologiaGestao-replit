@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, qs } from "./api";
-import type { AsaasStatus, Overview, PaymentWithCompany, PlatformAdmin, Subscriber, SubscriptionDetail } from "./types";
+import type { AsaasStatus, EmailHistory, Overview, PaymentWithCompany, PlatformAdmin, Subscriber, SubscriptionDetail } from "./types";
 
 export const keys = {
   overview: (from: string, to: string) => ["overview", from, to] as const,
@@ -40,6 +40,15 @@ export function usePayments(from: string, to: string, enabled = true) {
     queryKey: keys.payments(from, to),
     queryFn: () => api<PaymentWithCompany[]>(`/api/platform/payments${qs({ from, to })}`),
     enabled,
+  });
+}
+
+/** E-mail history (kind, masked recipient, result) of the last `days` days. */
+export function useEmails(f: { days: number; status?: string; kind?: string }) {
+  return useQuery({
+    queryKey: ["emails", f.days, f.status ?? "", f.kind ?? ""],
+    queryFn: () => api<EmailHistory>(`/api/platform/emails${qs({ days: String(f.days), status: f.status || undefined, kind: f.kind || undefined })}`),
+    placeholderData: (prev) => prev,
   });
 }
 

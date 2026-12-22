@@ -6,6 +6,8 @@ import {
   asaasWebhookEvents,
   companies,
   companyMemberships,
+  emailLog,
+  EMAIL_KINDS,
   subscriptionEvents,
   subscriptionPayments,
   users,
@@ -816,6 +818,58 @@ router.get("/admins", async (_req, res) => {
   } catch (error) {
     console.error("GET /api/platform/admins:", error);
     res.status(500).json({ message: "Erro ao carregar administradores." });
+  }
+});
+
+// GET /api/platform/emails?status=sent|failed&kind=&days=30 — e-mail history (kind, masked recipient,
+// result, failure reason). Rows older than 180 days are removed here (no e-mail body is ever stored).
+const EMAIL_RETENTION_DAYS = 180;
+router.get("/emails", async (req, res) => {
+  const q = z
+    .object({
+      status: z.enum(["sent", "failed"]).optional(),
+      kind: z.enum(EMAIL_KINDS).optional(),
+      days: z.coerce.number().int().min(1).max(EMAIL_RETENTION_DAYS).default(30),
+    })
+    .safeParse(req.query);
+  if (!q.success) return res.status(400).json({ message: "Filtro inválido." });
+  const { status, kind, days } = q.data;
+
+  try {
+    await db.delete(emailLog).where(sql`${emailLog.createdAt} < now() - make_interval(days => ${EMAIL_RETENTION_DAYS})`);
+    const since = sql`${emailLog.createdAt} >= now() - make_interval(days => ${days})`;
+    const rows = await db
+      .select({
+        id: emailLog.id,
+        kind: emailLog.kind,
+        recipient: emailLog.recipient,
+        provider: emailLog.provider,
+        status: emailLog.status,
+        error: emailLog.error,
+        createdAt: emailLog.createdAt,
+        companyId: emailLog.companyId,
+        companyName: companies.name,
+      })
+      .from(emailLog)
+      .leftJoin(companies, eq(emailLog.companyId, companies.id))
+      .where(and(since, status ? eq(emailLog.status, status) : undefined, kind ? eq(emailLog.kind, kind) : undefined))
+      .orderBy(desc(emailLog.createdAt), desc(emailLog.id))
+      .limit(500);
+    const [totals] = await db
+      .select({
+        sent: sql<number>`count(*) filter (where ${emailLog.status} = 'sent')`.mapWith(Number),
+        failed: sql<number>`count(*) filter (where ${emailLog.status} = 'failed')`.mapWith(Number),
+      })
+      .from(emailLog)
+      .where(since);
+    res.json({
+      days,
+      totals,
+      rows: rows.map(({ companyId, companyName, ...r }) => ({ ...r, company: companyId ? { id: companyId, name: companyName } : null })),
+    });
+  } catch (error) {
+    console.error("GET /api/platform/emails:", error);
+    res.status(500).json({ message: "Erro ao carregar o histórico de e-mails." });
   }
 });
 

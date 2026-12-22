@@ -44,6 +44,7 @@ export async function runStartupMigrations() {
     await migrateClinicalAi();
     await migratePatientIntake();
     await migrateSelfOnboarding();
+    await migrateEmailLog();
     // Appointment → Google Calendar event (schema's calendarEvents; may predate these migrations)
     await pool.query(`
       CREATE TABLE IF NOT EXISTS calendar_events (
@@ -415,6 +416,22 @@ async function migrateAgent() {
  * Additive and idempotent, runs on each cold start.
  */
 /** Autocadastro do paciente por link: links per psychologist + where each patient came from. */
+async function migrateEmailLog() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS email_log (
+      id serial PRIMARY KEY,
+      kind text NOT NULL,
+      company_id integer REFERENCES companies(id) ON DELETE SET NULL,
+      recipient text NOT NULL,
+      provider text NOT NULL,
+      status text NOT NULL,
+      error text,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS email_log_created_idx ON email_log (created_at);
+  `);
+}
+
 async function migrateSelfOnboarding() {
   await pool.query(`
     ALTER TABLE users
