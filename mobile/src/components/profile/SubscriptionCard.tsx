@@ -104,6 +104,8 @@ function ManualBilling({ billing: b }: { billing: Billing }) {
   const today = todaySP();
   const until = b.accessValidUntil;
   const firstDue = !until ? plusDays(today, 6) : until > today ? until : today;
+  // Own clinic created on the first access: free trial with everything, no plan yet
+  const trial = b.billingStatus === 'trialing';
 
   const activate = useMutation({
     mutationFn: () => api('/api/billing/activate', { method: 'POST', body: { plan, document, phone } }),
@@ -129,7 +131,7 @@ function ManualBilling({ billing: b }: { billing: Billing }) {
     if (Object.keys(next).length || !chosen) return;
     const ok = await confirm({
       title: `Ativar no plano ${chosen.name}?`,
-      message: `${brl(chosen.price)}/mês. A primeira mensalidade vence em ${formatDay(firstDue)}. Os recursos do plano passam a valer agora.`,
+      message: `${brl(chosen.price)}/mês. A primeira mensalidade vence em ${formatDay(firstDue)}. ${trial ? 'Até o fim do teste tudo continua liberado; depois valem os recursos do plano.' : 'Os recursos do plano passam a valer agora.'}`,
       confirmLabel: 'Ativar',
     });
     if (ok) activate.mutate();
@@ -139,16 +141,17 @@ function ManualBilling({ billing: b }: { billing: Billing }) {
     <Card style={{ gap: 10 }}>
       <AppText variant="subtitle">Assinatura</AppText>
       <AppText tone="muted">
-        {current ? `Plano ${current.name}${b.monthlyPrice != null ? ` · ${brl(b.monthlyPrice)}/mês` : ''}. ` : ''}
-        {until ? `Acesso até ${formatDay(until)}. ` : ''}Hoje a mensalidade desta clínica é combinada com o suporte.
+        {trial
+          ? `Teste grátis${until ? ` até ${formatDay(until)}` : ''}, com todos os recursos liberados. Escolha seu plano antes disso: a primeira mensalidade vence no último dia do teste.`
+          : `${current ? `Plano ${current.name}${b.monthlyPrice != null ? ` · ${brl(b.monthlyPrice)}/mês` : ''}. ` : ''}${until ? `Acesso até ${formatDay(until)}. ` : ''}Hoje a mensalidade desta clínica é combinada com o suporte.`}
       </AppText>
       {b.canActivate && !open && (
         <View style={styles.invoiceBox}>
-          <AppText weight="semibold">Pague a mensalidade online</AppText>
+          <AppText weight="semibold">{trial ? 'Escolha seu plano' : 'Pague a mensalidade online'}</AppText>
           <AppText variant="caption" tone="muted">
             A mensalidade chega por e-mail para pagar por Pix, boleto ou cartão, e o acesso renova sozinho.
           </AppText>
-          <Button title="Ativar pagamento automático" onPress={() => setOpen(true)} />
+          <Button title={trial ? 'Escolher meu plano' : 'Ativar pagamento automático'} onPress={() => setOpen(true)} />
         </View>
       )}
       {open && (

@@ -9,6 +9,7 @@ import { sessionTranscripts, sessionTranscriptParts, type SessionTranscript } fr
 import { storage } from "../storage";
 import { groq, logGroqError, AIQuotaError, AIServiceError, GROQ_TEXT_MODEL } from "../services/ai";
 import { aiAllowed, requireAi } from "../middleware/auth-guards";
+import { aiTrialQuota } from "../lib/trial-limits";
 import { isPatientOwned } from "../lib/patients";
 import { clinicalCryptoReady, decryptJson, encryptJson } from "../lib/clinical-crypto";
 import {
@@ -151,7 +152,7 @@ router.get("/mine", requireAi, async (req: any, res) => {
 });
 
 // POST /api/transcripts — start (consent accepted + verbal confirmation now)
-router.post("/", requireAi, async (req: any, res) => {
+router.post("/", requireAi, aiTrialQuota, async (req: any, res) => {
   try {
     if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "A IA não está configurada." });
     if (!clinicalCryptoReady()) return res.status(503).json({ message: "A proteção de dados clínicos não está configurada." });
@@ -323,7 +324,7 @@ function aiFail(res: any, error: unknown, context: string) {
 
 // POST /api/transcripts/:id/summary — one step per call (a block, then the merge) to fit the AI
 // rate limit and the 60 s function limit; the page calls again until done: true
-router.post("/:id/summary", requireAi, async (req: any, res) => {
+router.post("/:id/summary", requireAi, aiTrialQuota, async (req: any, res) => {
   try {
     if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "A IA não está configurada." });
     if (!clinicalCryptoReady()) return res.status(503).json({ message: "A proteção de dados clínicos não está configurada." });
@@ -380,7 +381,7 @@ router.post("/:id/summary", requireAi, async (req: any, res) => {
 });
 
 // POST /api/transcripts/:id/evolution-draft — evolution draft from the summary (+ meeting notes). Nothing is saved.
-router.post("/:id/evolution-draft", requireAi, async (req: any, res) => {
+router.post("/:id/evolution-draft", requireAi, aiTrialQuota, async (req: any, res) => {
   try {
     if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "A IA não está configurada." });
     const body = z.object({ includePrevious: z.boolean().optional() }).parse(req.body ?? {});

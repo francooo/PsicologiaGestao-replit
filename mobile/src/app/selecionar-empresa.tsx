@@ -13,6 +13,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { colors } from '@/theme/tokens';
 import { roleLabels } from '@/utils/status';
 import { toast } from '@/utils/toast';
+import { WelcomeTrial } from '@/components/onboarding/WelcomeTrial';
 
 /** Logged in without an active company: pick one, or learn there is none yet. */
 export default function SelectCompanyScreen() {
@@ -49,6 +50,14 @@ export default function SelectCompanyScreen() {
       setChecking(false);
     }
   };
+
+  if (companies.length === 0 && user?.canStartTrial) {
+    return (
+      <AuthShell title="Bem-vindo(a) ao ConsultaPsi">
+        <WelcomeTrial />
+      </AuthShell>
+    );
+  }
 
   if (companies.length === 0) {
     return (

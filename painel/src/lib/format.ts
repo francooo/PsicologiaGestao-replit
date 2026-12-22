@@ -124,6 +124,12 @@ export function billingInfo(s: {
   accessExpired?: boolean;
   status?: CompanyStatus;
 }): { provider: string; label: string; tone: ValidityTone; key: "manual" | "trialing" | "active" | "pending" | "blocked" | "canceled" } {
+  // Own clinic created on the first access: free trial until a plan is chosen
+  if (s.billingProvider !== "asaas" && s.billingStatus === "trialing") {
+    return s.accessExpired
+      ? { provider: "Teste", label: "Teste grátis · vencido", tone: "danger", key: "blocked" }
+      : { provider: "Teste", label: "Teste grátis · sem plano", tone: "warning", key: "trialing" };
+  }
   if (s.billingProvider !== "asaas") return { provider: "Manual", label: "Manual", tone: "neutral", key: "manual" };
   if (s.billingStatus === "canceled") return { provider: "Asaas", label: "Asaas · cancelada", tone: "neutral", key: "canceled" };
   if (s.accessExpired) return { provider: "Asaas", label: "Asaas · bloqueada", tone: "danger", key: "blocked" };
@@ -131,6 +137,10 @@ export function billingInfo(s: {
   if (s.billingStatus === "trialing") return { provider: "Asaas", label: "Asaas · em teste", tone: "warning", key: "trialing" };
   return { provider: "Asaas", label: "Asaas · em dia", tone: "success", key: "active" };
 }
+
+/** How the clinic was created (owner panel badge). */
+export const signupSourceLabel = (source: string | null | undefined) =>
+  source === "auto" ? "Cadastro automático" : source === "site" ? "Cadastro pelo site" : "Criada no painel";
 
 export const PLAN_LABEL: Record<Plan, string> = { solo: "Solo", intermediario: "Intermediário", expert: "Expert" };
 export const PLAN_PRICE: Record<Plan, number> = { solo: 39, intermediario: 99, expert: 149 };
@@ -206,6 +216,8 @@ export function eventText(type: string, details: Record<string, any> | null | un
       return `Nome alterado de “${from ?? "—"}” para “${to ?? "—"}”`;
     case "self_signup":
       return `Cadastro pelo site no plano ${planLabel(d.plan)}, teste grátis até ${date(d.trialEndsAt)}`;
+    case "trial_started":
+      return `Clínica criada no primeiro acesso, teste grátis até ${date(d.trialEndsAt)}`;
     case "asaas_linked":
       return `Assinatura criada no Asaas (1ª cobrança em ${date(d.nextDueDate)})`;
     case "asaas_sync_failed":

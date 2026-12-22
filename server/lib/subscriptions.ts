@@ -69,7 +69,9 @@ export type SubscriptionEventType =
   | "asaas_sync_failed"
   | "billing_migrated"
   | "billing_unlinked"
-  | "renewal_reminder_sent";
+  | "renewal_reminder_sent"
+  // Own clinic created on the welcome screen (free trial, billed by hand until a plan is chosen)
+  | "trial_started";
 
 type Executor = Pick<typeof db, "insert">;
 

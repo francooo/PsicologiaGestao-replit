@@ -4,6 +4,7 @@ import { db } from "../db";
 import { patientFollowups, sessionTranscripts } from "@shared/patient-schema";
 import { storage } from "../storage";
 import { requireAi } from "../middleware/auth-guards";
+import { aiTrialQuota } from "../lib/trial-limits";
 import { AIQuotaError, AIServiceError, GROQ_TEXT_MODEL } from "../services/ai";
 import { clinicalCryptoReady, decryptJson, encryptJson } from "../lib/clinical-crypto";
 import { buildFollowup, type Followup, type SessionSummary } from "../lib/clinical-ai";
@@ -157,7 +158,7 @@ router.get("/:id/followup", ...guard, async (req: any, res) => {
 });
 
 // POST /api/patients/:id/followup/refresh — new reading by the AI (nothing in the record changes)
-router.post("/:id/followup/refresh", ...guard, async (req: any, res) => {
+router.post("/:id/followup/refresh", ...guard, aiTrialQuota, async (req: any, res) => {
   try {
     if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "A IA não está configurada." });
     if (!clinicalCryptoReady()) return res.status(503).json({ message: "A proteção de dados clínicos não está configurada." });

@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Search } from "lucide-react";
 import { PageHead } from "../components/Layout";
 import { ActivityBadge, BillingBadge, Empty, ErrorBox, Loading, PlanBadge, ValidityBadge } from "../components/ui";
 import { useSubscribers } from "../lib/queries";
-import { accessAgo, accessTime, activity, billingInfo, date, money, monthsAgoLabel, validity, type ActivityKey } from "../lib/format";
+import { accessAgo, accessTime, activity, billingInfo, date, money, monthsAgoLabel, signupSourceLabel, validity, type ActivityKey } from "../lib/format";
 import type { Plan, Subscriber } from "../lib/types";
 
 type StatusFilter = "all" | "active" | "expiring" | "expired" | "suspended";
@@ -121,7 +121,7 @@ export function SubscribersPage() {
           <option value="all">Toda cobrança</option>
           <option value="manual">Manual</option>
           <option value="asaas">Asaas (cadastro pelo site)</option>
-          <option value="trialing">Asaas · em teste</option>
+          <option value="trialing">Em teste grátis</option>
           <option value="pending">Asaas · pendente ou bloqueada</option>
           <option value="canceled">Asaas · cancelada</option>
         </select>
@@ -171,6 +171,7 @@ export function SubscribersPage() {
                           <PlanBadge plan={s.plan} />
                           <div className="cell-sub"><BillingBadge {...s} /></div>
                           {s.billingStatus === "trialing" && s.trialEndsAt ? <div className="cell-sub nowrap">teste até {date(s.trialEndsAt)}</div> : null}
+                          {s.signupSource ? <div className="cell-sub nowrap">{signupSourceLabel(s.signupSource)}</div> : null}
                         </div>
                       </td>
                       <td data-label="Valor/mês" className="num">{money(s.monthlyPrice)}</td>

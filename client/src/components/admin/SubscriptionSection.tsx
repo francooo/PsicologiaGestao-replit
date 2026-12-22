@@ -115,6 +115,38 @@ export function SubscriptionSection({ className }: { className?: string }) {
 function ManualBilling({ billing }: { billing: Billing }) {
   const plan = isPlanKey(billing.plan) ? PLANS[billing.plan] : null;
   const [activating, setActivating] = useState(false);
+  // Own clinic created on the first access: free trial with everything, no plan yet
+  if (billing.billingStatus === "trialing") {
+    const until = billing.trialEndsAt ?? billing.accessValidUntil;
+    return (
+      <div className="mt-4 space-y-4">
+        <p className="text-sm text-cp-muted">
+          {billing.accessExpired ? (
+            <>O teste grátis terminou{until ? ` em ${formatDay(until)}` : ""}. Escolha seu plano para voltar a usar o sistema; os dados continuam guardados.</>
+          ) : (
+            <>
+              Teste grátis{until ? <> até <strong className="text-cp-ink">{formatDay(until)}</strong></> : null}, com todos os recursos liberados.
+              Escolha seu plano antes disso: a primeira mensalidade vence no último dia do teste.
+            </>
+          )}
+        </p>
+        {billing.canActivate ? (
+          activating ? (
+            <ActivateForm billing={billing} onCancel={() => setActivating(false)} />
+          ) : (
+            <button type="button" className={cpButton.primary} onClick={() => setActivating(true)}>
+              Escolher meu plano
+            </button>
+          )
+        ) : (
+          <a href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Assinatura do ConsultaPsi")}`} className={cpButton.secondary}>
+            <Mail className="h-4 w-4" aria-hidden="true" />
+            Falar com o suporte
+          </a>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="mt-4 space-y-4">
       <p className="text-sm text-cp-muted">
@@ -297,8 +329,10 @@ function ActivateForm({ billing, onCancel }: { billing: Billing; onCancel: () =>
           <AlertDialogHeader>
             <AlertDialogTitle>Ativar o pagamento automático?</AlertDialogTitle>
             <AlertDialogDescription>
-              Plano {PLANS[plan].name}, {brl(PLANS[plan].price)}/mês. A primeira mensalidade vence em {formatDay(firstDue)}. Os recursos do plano
-              passam a valer agora: o que não estiver no plano {PLANS[plan].name} fica bloqueado até você mudar de plano.
+              Plano {PLANS[plan].name}, {brl(PLANS[plan].price)}/mês. A primeira mensalidade vence em {formatDay(firstDue)}.{" "}
+              {billing.billingStatus === "trialing"
+                ? `Até o fim do teste tudo continua liberado; depois, o que não estiver no plano ${PLANS[plan].name} fica bloqueado até você mudar de plano.`
+                : `Os recursos do plano passam a valer agora: o que não estiver no plano ${PLANS[plan].name} fica bloqueado até você mudar de plano.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

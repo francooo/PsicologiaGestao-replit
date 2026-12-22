@@ -105,9 +105,13 @@ export function cheapestPlanFor(count: number): PlanInfo {
 /**
  * The plan whose limits apply. Only self-service clinics (billed by Asaas) are restricted: for the
  * clinics recorded by hand in the owner panel the plan is informative and they keep everything.
+ * During the free trial every clinic has everything; the chosen plan limits from the first payment.
  */
-export const enforcedPlan = (plan: string | null | undefined, billingProvider: string | null | undefined) =>
-  billingProvider === "asaas" ? plan ?? null : null;
+export const enforcedPlan = (
+  plan: string | null | undefined,
+  billingProvider: string | null | undefined,
+  billingStatus?: string | null,
+) => (billingProvider === "asaas" && billingStatus !== "trialing" ? plan ?? null : null);
 
 /** Features the clinic can use, sent to the apps with the active company. */
 export function planFeatures(plan: string | null | undefined): FeatureKey[] {

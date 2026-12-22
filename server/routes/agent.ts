@@ -10,6 +10,7 @@ import { agentContext } from "../agent/context";
 import { ActionError, cancelAction, confirmAction, presentAction } from "../agent/actions";
 import { currentConversation, messagesLastHour, newConversation, runAgent, visibleMessages } from "../agent/runner";
 import { aiAllowed, requireAi } from "../middleware/auth-guards";
+import { aiTrialQuota } from "../lib/trial-limits";
 
 // Mounted at /api/agent — the assistant (chat with tools). Behind the company gate like every
 // private route, so req.companyId and the membership role are always set.
@@ -94,7 +95,7 @@ const messageSchema = z.object({
 });
 
 // POST /api/agent/messages { text, viaAudio? } — one turn of the conversation
-router.post("/messages", async (req, res) => {
+router.post("/messages", aiTrialQuota, async (req, res) => {
   if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "O assistente não está configurado." });
   const parsed = messageSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0].message });
@@ -114,7 +115,7 @@ router.post("/messages", async (req, res) => {
 });
 
 // POST /api/agent/transcribe (multipart "audio") — speech to text for voice messages
-router.post("/transcribe", (req, res) => {
+router.post("/transcribe", aiTrialQuota, (req, res) => {
   if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "O assistente não está configurado." });
   upload.single("audio")(req, res, async (err) => {
     if (err) {

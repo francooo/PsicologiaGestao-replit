@@ -7,6 +7,7 @@ import { PublicState } from "@/components/cp/PublicShell";
 import { cpButton } from "@/components/cp/PageHeader";
 import { roleName } from "@/components/cp/status";
 import { queryClient } from "@/lib/queryClient";
+import { WelcomeTrial } from "@/components/onboarding/WelcomeTrial";
 import type { AuthUser } from "@shared/schema";
 
 /** Chooses the active company — shown after login when there is more than one, or none yet. */
@@ -50,7 +51,9 @@ export default function SelectCompanyPage() {
 
       <main className="relative flex-1 px-4 py-6 sm:py-8">
         <div className="mx-auto max-w-xl rounded-2xl border border-cp-divider bg-white p-6 shadow-[0_10px_40px_-20px_rgba(36,54,71,0.18)] md:p-8">
-          {user.companies.length === 0 ? (
+          {user.companies.length === 0 && user.canStartTrial ? (
+            <WelcomeTrial user={user} />
+          ) : user.companies.length === 0 ? (
             <PublicState icon={<Building2 className="h-8 w-8 text-cp-ink" />} title="Nenhuma clínica vinculada">
               <p>
                 Sua conta foi criada, mas você ainda não faz parte de nenhuma clínica. Peça ao administrador da sua clínica
@@ -108,7 +111,7 @@ export default function SelectCompanyPage() {
           )}
 
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            {user.companies.length === 0 && (
+            {user.companies.length === 0 && !user.canStartTrial && (
               <button type="button" className={cpButton.primary} onClick={checkAgain} disabled={checking}>
                 {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" aria-hidden="true" />}
                 Atualizar

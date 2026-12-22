@@ -9,6 +9,7 @@ import { db } from '../db';
 import { psychologists, users } from '@shared/schema';
 import { and, eq } from 'drizzle-orm';
 import { requireAi } from '../middleware/auth-guards';
+import { aiTrialQuota } from '../lib/trial-limits';
 import { createPatientForCompany, isPatientOwned, PatientCreateError } from '../lib/patients';
 import { draftEvolution } from '../lib/clinical-ai';
 import { sessionTranscripts, type SessionTranscript } from '@shared/patient-schema';
@@ -377,7 +378,7 @@ router.get('/:id/sessions', checkPatientAccess, async (req, res) => {
 });
 
 // Draft of an evolution from the psychologist's quick notes (IA no atendimento, fase 1). Nothing is saved.
-router.post('/:id/sessions/ai-draft', requireAi, checkPatientAccess, requireClinicalOwner, async (req: any, res) => {
+router.post('/:id/sessions/ai-draft', requireAi, checkPatientAccess, requireClinicalOwner, aiTrialQuota, async (req: any, res) => {
     try {
         if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "A IA não está configurada." });
         const body = z.object({
@@ -638,7 +639,7 @@ router.get('/documents/:docId/download', checkDocumentAccess, async (req, res) =
     }
 });
 
-router.post('/documents/:docId/summarize', requireAi, checkDocumentAccess, async (req, res) => {
+router.post('/documents/:docId/summarize', requireAi, checkDocumentAccess, aiTrialQuota, async (req, res) => {
     try {
         const docId = parseInt(req.params.docId);
         const doc = await storage.getDocument(docId);

@@ -15,7 +15,9 @@ export function ExpiryReminder() {
   const company = user?.activeCompany;
   // Self-service clinics renew by themselves once paid: only the free trial ending is worth a notice
   const selfService = company?.billingProvider === "asaas";
-  const trialing = selfService && company?.billingStatus === "trialing";
+  const trialing = company?.billingStatus === "trialing";
+  // Free trial of an own clinic created on the first access: no plan chosen yet
+  const trialNoPlan = trialing && !selfService;
   const ending = !!company && user?.role === "admin" && accessState(company) === "ending" && (!selfService || trialing);
 
   const pending = !!company && user?.role === "admin" && selfService && !!company.paymentPending;
@@ -51,7 +53,18 @@ export function ExpiryReminder() {
       // storage blocked: remind anyway
     }
     toast(
-      trialing
+      trialNoPlan
+        ? {
+            title: `Teste grátis: ${endingLabel(company.accessValidUntil).toLowerCase()}`,
+            description: `O teste de ${company.name} vai até ${formatDay(company.accessValidUntil)}. Escolha seu plano para continuar sem interrupção.`,
+            duration: 15000,
+            action: (
+              <ToastAction altText="Escolher meu plano" onClick={() => (window.location.href = SUBSCRIPTION_HREF)}>
+                Escolher plano
+              </ToastAction>
+            ),
+          }
+        : trialing
         ? {
             title: `Teste grátis: ${endingLabel(company.accessValidUntil).toLowerCase()}`,
             description: `O teste de ${company.name} vai até ${formatDay(company.accessValidUntil)}, quando vence a primeira mensalidade. O link de pagamento (Pix, boleto ou cartão) chega por e-mail.`,
@@ -61,7 +74,7 @@ export function ExpiryReminder() {
             description: `O acesso de ${company.name} vai até ${formatDay(company.accessValidUntil)}. Fale com o suporte para renovar.`,
           },
     );
-  }, [ending, trialing, company?.id, company?.accessValidUntil]);
+  }, [ending, trialing, trialNoPlan, company?.id, company?.accessValidUntil]);
 
   return null;
 }

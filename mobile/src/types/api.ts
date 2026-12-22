@@ -42,6 +42,8 @@ export interface User {
   birthDate: string | null;
   /** Role above is the one in activeCompany. */
   isPlatformAdmin: boolean;
+  /** No clinic yet and may create one on a free trial (welcome screen) */
+  canStartTrial?: boolean;
   activeCompany: CompanySummary | null;
   companies: CompanySummary[];
 }

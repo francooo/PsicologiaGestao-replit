@@ -80,6 +80,7 @@ const subscriptionColumns = {
   subscriptionStartedAt: companies.subscriptionStartedAt,
   billingStatus: companies.billingStatus,
   trialEndsAt: companies.trialEndsAt,
+  signupSource: companies.signupSource,
   asaasCustomerId: companies.asaasCustomerId,
   asaasSubscriptionId: companies.asaasSubscriptionId,
 };

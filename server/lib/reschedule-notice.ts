@@ -5,6 +5,7 @@ import { PHONE_ISSUE_TEXT, findPhone, patientIndex, toWhatsAppNumber } from "./p
 import { whatsappDay } from "./auto-reminders";
 import { isTwilioConfigured, sendWhatsApp } from "../services/twilio";
 import { getAppUrl } from "../services/email";
+import { TRIAL_WHATSAPP_LIMIT_TEXT, trialWhatsappLeft } from "./trial-limits";
 
 // "Remarcar": tells the patient the new date by WhatsApp (Twilio), right after the move. Same
 // rules as the automatic reminders: only clinics that turned them on, through the platform sender.
@@ -24,11 +25,12 @@ export type RescheduleNotice =
 export async function sendRescheduleNotice(companyId: number, appt: Appointment): Promise<RescheduleNotice> {
   try {
     const [clinic] = await db
-      .select({ name: companies.name, auto: companies.whatsappAutoReminders })
+      .select({ name: companies.name, auto: companies.whatsappAutoReminders, billingStatus: companies.billingStatus })
       .from(companies)
       .where(eq(companies.id, companyId));
     if (!clinic?.auto) return { status: "skipped", reason: "Os lembretes automáticos por WhatsApp estão desligados na clínica" };
     if (!isTwilioConfigured()) return { status: "skipped", reason: "O envio automático de WhatsApp não está configurado" };
+    if ((await trialWhatsappLeft(companyId, clinic.billingStatus)) <= 0) return { status: "skipped", reason: TRIAL_WHATSAPP_LIMIT_TEXT };
 
     const found = findPhone(appt, await patientIndex(companyId));
     const phone = found.phone ? toWhatsAppNumber(found.phone) : null;

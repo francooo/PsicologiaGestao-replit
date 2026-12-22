@@ -5,6 +5,7 @@ import { DEFAULT_MESSAGES, fillMessage } from "@shared/whatsapp-message";
 import { PHONE_ISSUE_TEXT, findPhone, patientIndex, toWhatsAppNumber } from "./patient-phone";
 import { isTwilioConfigured, sendWhatsApp } from "../services/twilio";
 import { getAppUrl } from "../services/email";
+import { TRIAL_WHATSAPP_LIMIT_TEXT, trialWhatsappLeft } from "./trial-limits";
 
 // Automatic appointment reminders (WhatsApp via Twilio). Called every ~15 min by an external
 // scheduler (cron-job.org) and once a day by Vercel Cron: each clinic that turned it on gets a
@@ -33,7 +34,7 @@ export async function runAutoReminders(now = new Date()): Promise<ReminderRunSum
 
   const today = spDate(now);
   const clinics = await db
-    .select({ id: companies.id, name: companies.name, leadHours: companies.reminderLeadHours })
+    .select({ id: companies.id, name: companies.name, leadHours: companies.reminderLeadHours, billingStatus: companies.billingStatus })
     .from(companies)
     .where(
       and(
@@ -96,8 +97,15 @@ export async function runAutoReminders(now = new Date()): Promise<ReminderRunSum
       .where(and(eq(messageTemplates.companyId, clinic.id), eq(messageTemplates.key, REMINDER_KIND)));
     const freeText = custom?.body ?? DEFAULT_MESSAGES.appointment_reminder;
 
+    // Free-trial clinics have a daily cap (trial-limits.ts); the rest waits for the next run
+    let trialLeft = await trialWhatsappLeft(clinic.id, clinic.billingStatus);
+    if (trialLeft <= 0) {
+      console.warn(`auto reminders: clinic ${clinic.id} — ${TRIAL_WHATSAPP_LIMIT_TEXT}`);
+      continue;
+    }
+
     for (const a of due) {
-      if (budget <= 0) break;
+      if (budget <= 0 || trialLeft <= 0) break;
       const found = findPhone(a, byName);
       const issue = found.issue;
       // Sent to the number WhatsApp knows (Brazil's 9th digit depends on the DDD)
@@ -125,6 +133,7 @@ export async function runAutoReminders(now = new Date()): Promise<ReminderRunSum
       }
 
       budget--;
+      trialLeft--;
       const date = String(a.date).slice(0, 10);
       const noon = new Date(`${date}T12:00:00Z`);
       const firstName = a.patientName.trim().split(/\s+/)[0] ?? "";

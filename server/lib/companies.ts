@@ -72,8 +72,8 @@ const summaryColumns = {
   billingStatus: companies.billingStatus,
   trialEndsAt: companies.trialEndsAt,
 };
-const withExpiry = <T extends { accessValidUntil: string | null; plan: string | null; billingProvider: string | null }>(c: T) => {
-  const plan = enforcedPlan(c.plan, c.billingProvider);
+const withExpiry = <T extends { accessValidUntil: string | null; plan: string | null; billingProvider: string | null; billingStatus: string | null }>(c: T) => {
+  const plan = enforcedPlan(c.plan, c.billingProvider, c.billingStatus);
   const grace = c.billingProvider === "asaas" ? PAYMENT_GRACE_DAYS : 0;
   return {
     ...c,
@@ -299,10 +299,10 @@ const DEFAULT_COMPANY_NAME = "Empresa 1";
 /** The plan enforced for the company (null = no restriction: clinics billed by hand). */
 export async function companyPlan(companyId: number) {
   const [row] = await db
-    .select({ plan: companies.plan, billingProvider: companies.billingProvider })
+    .select({ plan: companies.plan, billingProvider: companies.billingProvider, billingStatus: companies.billingStatus })
     .from(companies)
     .where(eq(companies.id, companyId));
-  return enforcedPlan(row?.plan, row?.billingProvider);
+  return enforcedPlan(row?.plan, row?.billingProvider, row?.billingStatus);
 }
 
 export async function publicClinic(companyId: number | null | undefined): Promise<{ name: string; logoUrl: string | null }> {
@@ -329,11 +329,13 @@ export const cnpjSchema = z
 
 /** /api/user shape: the user (without password) plus their companies. */
 export async function userPayload(req: Request) {
-  const { password, ...user } = req.user as User;
+  const { password, termsAcceptedIp, ...user } = req.user as User;
   const companiesList = await listUserCompanies(user.id);
+  // Only an account without any clinic may see the welcome screen (lazy import: no cycle at load)
+  const canStartTrial = companiesList.length === 0 && (await (await import("./self-onboarding")).canStartTrial(req.user as User));
   const activeCompany =
     companiesList.find((c) => c.id === req.companyId) ??
     (req.companyId ? await findCompanyAccess(req.user!, req.companyId) : undefined) ??
     null;
-  return { ...user, isPlatformAdmin: isPlatformAdmin(user.email), activeCompany, companies: companiesList };
+  return { ...user, isPlatformAdmin: isPlatformAdmin(user.email), canStartTrial, activeCompany, companies: companiesList };
 }

@@ -1,5 +1,5 @@
 import { Router, type Request } from "express";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
 import { companies, companyMemberships, users, type User } from "@shared/schema";
@@ -69,13 +69,19 @@ async function freeUsername(email: string) {
   return `${base}${Date.now()}`;
 }
 
-/** One free trial per account: an admin of a self-service clinic doesn't start another. */
+/** One free trial per account: an admin of a self-service or automatic-trial clinic doesn't start another. */
 async function hasSelfServiceClinic(userId: number) {
   const [row] = await db
     .select({ id: companies.id })
     .from(companyMemberships)
     .innerJoin(companies, eq(companies.id, companyMemberships.companyId))
-    .where(and(eq(companyMemberships.userId, userId), eq(companyMemberships.role, "admin"), eq(companies.billingProvider, "asaas")))
+    .where(
+      and(
+        eq(companyMemberships.userId, userId),
+        eq(companyMemberships.role, "admin"),
+        or(eq(companies.billingProvider, "asaas"), eq(companies.signupSource, "auto")),
+      ),
+    )
     .limit(1);
   return !!row;
 }
@@ -155,6 +161,7 @@ router.post("/signup", async (req, res, next) => {
         billingDocument: document,
         billingPhone: phone || null,
         aiEnabled: true,
+        signupSource: "site",
       })
       .returning({ id: companies.id, name: companies.name });
 

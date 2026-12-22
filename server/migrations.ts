@@ -43,6 +43,7 @@ export async function runStartupMigrations() {
     await migrateCrm();
     await migrateClinicalAi();
     await migratePatientIntake();
+    await migrateSelfOnboarding();
     // Appointment → Google Calendar event (schema's calendarEvents; may predate these migrations)
     await pool.query(`
       CREATE TABLE IF NOT EXISTS calendar_events (
@@ -414,6 +415,22 @@ async function migrateAgent() {
  * Additive and idempotent, runs on each cold start.
  */
 /** Autocadastro do paciente por link: links per psychologist + where each patient came from. */
+async function migrateSelfOnboarding() {
+  await pool.query(`
+    ALTER TABLE users
+      ADD COLUMN IF NOT EXISTS self_signup boolean NOT NULL DEFAULT false,
+      ADD COLUMN IF NOT EXISTS terms_accepted_at timestamp,
+      ADD COLUMN IF NOT EXISTS terms_accepted_ip text;
+    ALTER TABLE companies ADD COLUMN IF NOT EXISTS signup_source text;
+    CREATE TABLE IF NOT EXISTS ai_usage_daily (
+      company_id integer NOT NULL REFERENCES companies(id),
+      day date NOT NULL,
+      count integer NOT NULL DEFAULT 0,
+      PRIMARY KEY (company_id, day)
+    );
+  `);
+}
+
 async function migratePatientIntake() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS patient_intake_links (

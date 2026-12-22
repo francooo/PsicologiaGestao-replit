@@ -93,6 +93,13 @@ export function renewalReminderEmail(p: {
       `Se o pagamento atrasar, o sistema continua funcionando por mais ${PAYMENT_GRACE_DAYS} dias; depois disso o acesso fica bloqueado até o pagamento (os dados ficam guardados).`,
     );
     cta = { label: "Pagar agora", href: p.payUrl ?? `${appUrl}/profile` };
+  } else if (p.trialing) {
+    // Own clinic created on the welcome screen: no plan yet
+    lines.push(
+      "Para continuar usando o sistema sem interrupção, escolha seu plano em <b>Perfil → Assinatura</b> e ative o pagamento automático: a primeira mensalidade vence no último dia do teste e pode ser paga por Pix, boleto ou cartão.",
+      "Se o teste terminar sem um plano, o acesso fica bloqueado até a escolha (os dados ficam guardados).",
+    );
+    cta = { label: "Escolher meu plano", href: `${appUrl}/profile` };
   } else {
     lines.push(
       "Para continuar usando o sistema sem interrupção, renove a mensalidade com a gente antes do vencimento. Depois dessa data o acesso fica bloqueado até a renovação (os dados ficam guardados).",

@@ -32,6 +32,8 @@ import crmRouter from "./routes/crm";
 import asaasRouter from "./routes/asaas";
 import asaasStatusRouter from "./routes/asaas-status";
 import signupRouter from "./routes/signup";
+import { aiTrialQuota } from "./lib/trial-limits";
+import onboardingRouter from "./routes/onboarding";
 import billingRouter from "./routes/billing";
 import { BookingError, checkRoomBooking, createRoomBookingChecked, isAppointmentBooking, normalizeTime } from "./lib/room-bookings";
 import { appointmentProblem, bookingPurpose, bookingWhere, loadAppointmentFor, STAFF_ROLES } from "./lib/appointment-schedule";
@@ -100,6 +102,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     { method: "GET", path: /^\/api\/cron\/asaas-status$/ }, // read-only Asaas diagnosis, guarded by CRON_SECRET
     { path: /^\/api\/cron\/renewal-reminders$/ }, // daily "assinatura vence em breve" e-mails, guarded by CRON_SECRET
     { method: "POST", path: /^\/api\/signup$/ }, // self-service sign-up (visitor or account without a clinic)
+    { method: "POST", path: /^\/api\/onboarding\/start$/ }, // welcome screen: own clinic on a free trial (logged in, no clinic)
   ]));
 
   // Error handler for Zod validation errors
@@ -1811,6 +1814,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api", asaasRouter);
   app.use("/api", asaasStatusRouter); // read-only Asaas diagnosis, CRON_SECRET
   app.use("/api", signupRouter);
+  app.use("/api", onboardingRouter);
   app.use("/api", billingRouter);
   // Receita Saúde assistant: completed sessions with the receipt data, marked as issued
   app.use("/api/health-receipts", healthReceiptsRouter);
@@ -1845,7 +1849,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/invoices", (req, res, next) => (req.method === "GET" ? next() : requireFeature("invoices")(req, res, next)));
 
   // POST /api/invoices/analyze-image - Análise de imagem ou PDF da nota fiscal com Groq
-  app.post("/api/invoices/analyze-image", requireAi, async (req, res) => {
+  app.post("/api/invoices/analyze-image", requireAi, aiTrialQuota, async (req, res) => {
     try {
       if (!req.isAuthenticated()) {
         return res.status(401).json({ message: "Não autenticado" });

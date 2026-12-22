@@ -25,6 +25,12 @@ export const users = pgTable("users", {
   // Last access (owner panel); null until the first access after the columns existed
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  // Created the account on their own (Google or public sign-up) after automatic clinics existed:
+  // may start a free-trial clinic once (server/lib/self-onboarding.ts). Older accounts stay false.
+  selfSignup: boolean("self_signup").notNull().default(false),
+  // Terms of Use + Privacy Policy accepted (LGPD record)
+  termsAcceptedAt: timestamp("terms_accepted_at"),
+  termsAcceptedIp: text("terms_accepted_ip"),
 });
 
 export const insertUserSchema = createInsertSchema(users).pick({
@@ -73,8 +79,21 @@ export const companies = pgTable("companies", {
   billingPhone: text("billing_phone"),
   // Session lengths the clinic added with "+ Outra" (minutes), on top of 50/60/90
   appointmentDurations: jsonb("appointment_durations").$type<number[]>(),
+  // How the clinic was created: "auto" (welcome screen on first access), "site" (/assinar), null (owner)
+  signupSource: text("signup_source"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+// AI calls per clinic and day (São Paulo date): the daily cap of clinics on a free trial
+export const aiUsageDaily = pgTable(
+  "ai_usage_daily",
+  {
+    companyId: integer("company_id").notNull().references(() => companies.id),
+    day: date("day").notNull(),
+    count: integer("count").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.companyId, t.day] })]
+);
 
 export type Company = typeof companies.$inferSelect;
 
@@ -152,8 +171,10 @@ export type CompanySummary = Pick<Company, "id" | "name" | "slug" | "logoUrl" | 
 };
 
 /** What /api/user, login and /api/companies/switch return; `role` is the role in the active company. */
-export type AuthUser = Omit<User, "password"> & {
+export type AuthUser = Omit<User, "password" | "termsAcceptedIp"> & {
   isPlatformAdmin: boolean;
+  /** No clinic yet and may create one on a free trial (welcome screen) */
+  canStartTrial: boolean;
   activeCompany: CompanySummary | null;
   companies: CompanySummary[];
 };
@@ -515,7 +536,8 @@ export const rolePermissionsRelations = relations(rolePermissions, ({ one }) => 
 
 // Export types
 export type User = typeof users.$inferSelect;
-export type InsertUser = z.infer<typeof insertUserSchema>;
+export type InsertUser = z.infer<typeof insertUserSchema> &
+  Partial<Pick<typeof users.$inferInsert, "selfSignup" | "termsAcceptedAt" | "termsAcceptedIp">>;
 
 export type Psychologist = typeof psychologists.$inferSelect;
 export type InsertPsychologist = z.infer<typeof insertPsychologistSchema>;

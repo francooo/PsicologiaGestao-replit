@@ -60,6 +60,8 @@ export interface Subscriber {
   billingProvider?: BillingProvider;
   billingStatus?: BillingStatus;
   trialEndsAt?: string | null;
+  /** auto = welcome screen on first access, site = /assinar, null = created by the owner */
+  signupSource?: "auto" | "site" | null;
   asaasCustomerId?: string | null;
   asaasSubscriptionId?: string | null;
   totalPaid: number;

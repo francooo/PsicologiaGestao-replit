@@ -152,7 +152,8 @@ export async function activateAsaasBilling(companyId: number, input: ActivationI
     .update(companies)
     .set({
       billingProvider: "asaas",
-      billingStatus: validUntil >= today ? "active" : "overdue",
+      // A clinic still on its free trial keeps it (everything unlocked) until the first payment
+      billingStatus: validUntil >= today ? (company.billingStatus === "trialing" ? "trialing" : "active") : "overdue",
       plan: input.plan,
       monthlyPrice: String(PLANS[input.plan].price),
       billingDocument: input.document,

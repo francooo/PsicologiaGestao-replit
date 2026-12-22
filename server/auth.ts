@@ -167,6 +167,8 @@ export function setupAuth(app: Express) {
               fullName: profile.displayName,
               role: "psychologist", // Default role
               status: "active",
+              // Own account: may create a free-trial clinic on the welcome screen (self-onboarding.ts)
+              selfSignup: true,
               googleId: profile.id,
               avatarUrl: profile.photos?.[0]?.value,
             });
@@ -281,8 +283,22 @@ export function setupAuth(app: Express) {
     }
   });
 
+  // Public sign-ups per IP and hour (per serverless instance): each one may start a free-trial clinic
+  const registerAttempts = new Map<string, number[]>();
+  const tooManyRegistrations = (req: any) => {
+    const ip = (req.headers["x-forwarded-for"] as string | undefined)?.split(",")[0]?.trim() || req.ip || "?";
+    const now = Date.now();
+    const recent = (registerAttempts.get(ip) ?? []).filter((t) => now - t < 60 * 60 * 1000);
+    recent.push(now);
+    registerAttempts.set(ip, recent);
+    return recent.length > 5;
+  };
+
   app.post("/api/register", async (req, res, next) => {
     try {
+      if (!req.isAuthenticated() && tooManyRegistrations(req)) {
+        return res.status(429).json({ message: "Muitos cadastros a partir desta conexão. Tente de novo em uma hora." });
+      }
       // Username and e-mail are unique: say which one and why, instead of failing in the database
       const caller = req.isAuthenticated() && req.companyId ? { id: req.user.id, companyId: req.companyId } : undefined;
       const taken = await takenLogin(String(req.body.username ?? ""), String(req.body.email ?? ""), caller);
@@ -312,6 +328,10 @@ export function setupAuth(app: Express) {
         role,
         status,
         password: hashedPassword,
+        // Only a public sign-up is the person's own account (free-trial clinic on the welcome screen)
+        selfSignup: !req.isAuthenticated(),
+        termsAcceptedAt: null,
+        termsAcceptedIp: null,
       });
 
       if (isAdminCaller) await upsertMembership(user.id, req.companyId!, role);
