@@ -50,3 +50,6 @@ brag-output-*/work/seq/
 brag-output-*/work/*.png
 brag-output-*/work/*.wav
 brag-output-*/work/raw.mp4
+
+# Archify: diagramas gerados pela skill (ficam só na máquina)
+.archify/
