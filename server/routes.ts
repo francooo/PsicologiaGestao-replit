@@ -1528,30 +1528,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Email válido é obrigatório" });
       }
 
-      console.log('🔍 Verificando recuperação de senha para email:', email);
-
       // Buscar usuário pelo email na tabela de usuários
       const user = await storage.getUserByEmail(email);
 
       if (!user) {
-        console.log('❌ Email não encontrado na base de dados:', email);
         // Por segurança, não informamos se o email existe ou não
         return res.status(200).json({
           message: "Se o email existir, você receberá as instruções de recuperação."
         });
       }
 
-      console.log('✅ Usuário encontrado:', {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        fullName: user.fullName,
-        status: user.status
-      });
-
       // Verificar se o usuário está ativo
       if (user.status !== 'active') {
-        console.log('⚠️ Usuário não está ativo:', user.status);
+        console.log(`Recuperação de senha: conta inativa, nada enviado (usuário ${user.id})`);
         // Por segurança, retornamos a mesma mensagem
         return res.status(200).json({
           message: "Se o email existir, você receberá as instruções de recuperação."
@@ -1562,23 +1551,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const resetToken = crypto.randomBytes(32).toString('hex');
       const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hora
 
-      console.log('🔐 Token gerado:', {
-        token: resetToken.substring(0, 8) + '...',
-        expiresAt: expiresAt.toISOString(),
-        userId: user.id
-      });
-
       // Salvar token no banco com expiração
       await storage.savePasswordResetToken(user.id, resetToken, expiresAt);
-      console.log('💾 Token salvo no banco de dados');
 
-      // Enviar email
-      console.log('📧 Enviando email de recuperação...');
+      // Enviar email (o resultado fica no histórico de e-mails do painel)
       try {
         await sendPasswordResetEmail(user, resetToken);
-        console.log('✅ Processo de recuperação concluído com sucesso');
       } catch (emailError) {
-        console.log('⚠️  Erro no envio do email, mas token foi salvo. Verifique logs para detalhes.');
+        console.warn(`Recuperação de senha: falha no envio do e-mail (usuário ${user.id})`);
         // Continue execution even if email fails - token is still valid
       }
 
@@ -1586,7 +1566,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         message: "Se o email existir, você receberá as instruções de recuperação."
       });
     } catch (error) {
-      console.error('❌ Erro no processo de recuperação de senha:', error);
+      console.error('Recuperação de senha: erro inesperado:', error instanceof Error ? error.message : 'desconhecido');
       res.status(500).json({ message: "Erro ao processar recuperação de senha" });
     }
   });
@@ -1596,45 +1576,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { token } = req.params;
 
-      console.log('🔍 Validando token de reset:', {
-        token: token.substring(0, 8) + '...',
-        fullToken: token,
-        timestamp: new Date().toISOString()
-      });
-
       if (!token) {
-        console.log('❌ Token não fornecido');
         return res.status(400).json({ message: "Token é obrigatório" });
       }
 
       // Verificar se o token é válido
       const resetToken = await storage.getPasswordResetToken(token);
 
-      console.log('🗺 Token encontrado no storage:', {
-        found: !!resetToken,
-        tokenData: resetToken ? {
-          userId: resetToken.userId,
-          expiresAt: resetToken.expiresAt,
-          used: resetToken.used,
-          createdAt: resetToken.createdAt
-        } : null
-      });
-
       if (!resetToken) {
-        console.log('❌ Token inválido ou expirado');
         return res.status(400).json({
           message: "Token inválido ou expirado. Solicite uma nova recuperação de senha."
         });
       }
 
-      console.log('✅ Token válido!');
       // Token válido - retornar sucesso (frontend renderizará o formulário)
       res.status(200).json({
         valid: true,
         message: "Token válido. Você pode redefinir sua senha."
       });
     } catch (error) {
-      console.error('❌ Error validating reset token:', error);
+      console.error('Recuperação de senha: erro ao validar o link:', error instanceof Error ? error.message : 'desconhecido');
       res.status(500).json({ message: "Erro ao validar token" });
     }
   });
@@ -1686,12 +1647,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Invalidar o token para evitar reutilização
       await storage.invalidatePasswordResetToken(token);
+      console.log(`Recuperação de senha: senha alterada (usuário ${resetToken.userId})`);
 
       res.status(200).json({
         message: "Sua senha foi alterada com sucesso. Agora você já pode fazer login com a nova senha."
       });
     } catch (error) {
-      console.error('Error resetting password:', error);
+      console.error('Recuperação de senha: erro ao trocar a senha:', error instanceof Error ? error.message : 'desconhecido');
       res.status(500).json({ message: "Erro ao redefinir senha" });
     }
   });

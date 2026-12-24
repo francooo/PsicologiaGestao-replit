@@ -1753,21 +1753,11 @@ var init_storage = __esm({
         });
       }
       async getPasswordResetToken(token) {
-        console.log("\u{1F50D} [DB] Buscando token:", token.substring(0, 8) + "...");
         const [resetToken] = await db.select().from(passwordResetTokens).where(eq(passwordResetTokens.token, token));
         if (!resetToken) {
-          console.log("\u274C [DB] Token n\xE3o encontrado");
           return void 0;
         }
-        console.log("\u{1F5FA} [DB] Token encontrado:", {
-          userId: resetToken.userId,
-          expiresAt: resetToken.expiresAt,
-          used: resetToken.used,
-          isExpired: new Date(resetToken.expiresAt) < /* @__PURE__ */ new Date(),
-          currentTime: /* @__PURE__ */ new Date()
-        });
         if (new Date(resetToken.expiresAt) < /* @__PURE__ */ new Date() || resetToken.used) {
-          console.log("\u274C [DB] Token expirado ou j\xE1 usado");
           return void 0;
         }
         return resetToken;
@@ -17694,86 +17684,52 @@ async function registerRoutes(app) {
       if (!email || !email.includes("@")) {
         return res.status(400).json({ message: "Email v\xE1lido \xE9 obrigat\xF3rio" });
       }
-      console.log("\u{1F50D} Verificando recupera\xE7\xE3o de senha para email:", email);
       const user = await storage.getUserByEmail(email);
       if (!user) {
-        console.log("\u274C Email n\xE3o encontrado na base de dados:", email);
         return res.status(200).json({
           message: "Se o email existir, voc\xEA receber\xE1 as instru\xE7\xF5es de recupera\xE7\xE3o."
         });
       }
-      console.log("\u2705 Usu\xE1rio encontrado:", {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        fullName: user.fullName,
-        status: user.status
-      });
       if (user.status !== "active") {
-        console.log("\u26A0\uFE0F Usu\xE1rio n\xE3o est\xE1 ativo:", user.status);
+        console.log(`Recupera\xE7\xE3o de senha: conta inativa, nada enviado (usu\xE1rio ${user.id})`);
         return res.status(200).json({
           message: "Se o email existir, voc\xEA receber\xE1 as instru\xE7\xF5es de recupera\xE7\xE3o."
         });
       }
       const resetToken = crypto2.randomBytes(32).toString("hex");
       const expiresAt = new Date(Date.now() + 60 * 60 * 1e3);
-      console.log("\u{1F510} Token gerado:", {
-        token: resetToken.substring(0, 8) + "...",
-        expiresAt: expiresAt.toISOString(),
-        userId: user.id
-      });
       await storage.savePasswordResetToken(user.id, resetToken, expiresAt);
-      console.log("\u{1F4BE} Token salvo no banco de dados");
-      console.log("\u{1F4E7} Enviando email de recupera\xE7\xE3o...");
       try {
         await sendPasswordResetEmail(user, resetToken);
-        console.log("\u2705 Processo de recupera\xE7\xE3o conclu\xEDdo com sucesso");
       } catch (emailError) {
-        console.log("\u26A0\uFE0F  Erro no envio do email, mas token foi salvo. Verifique logs para detalhes.");
+        console.warn(`Recupera\xE7\xE3o de senha: falha no envio do e-mail (usu\xE1rio ${user.id})`);
       }
       res.status(200).json({
         message: "Se o email existir, voc\xEA receber\xE1 as instru\xE7\xF5es de recupera\xE7\xE3o."
       });
     } catch (error) {
-      console.error("\u274C Erro no processo de recupera\xE7\xE3o de senha:", error);
+      console.error("Recupera\xE7\xE3o de senha: erro inesperado:", error instanceof Error ? error.message : "desconhecido");
       res.status(500).json({ message: "Erro ao processar recupera\xE7\xE3o de senha" });
     }
   });
   app.get("/api/reset-password/:token", async (req, res) => {
     try {
       const { token } = req.params;
-      console.log("\u{1F50D} Validando token de reset:", {
-        token: token.substring(0, 8) + "...",
-        fullToken: token,
-        timestamp: (/* @__PURE__ */ new Date()).toISOString()
-      });
       if (!token) {
-        console.log("\u274C Token n\xE3o fornecido");
         return res.status(400).json({ message: "Token \xE9 obrigat\xF3rio" });
       }
       const resetToken = await storage.getPasswordResetToken(token);
-      console.log("\u{1F5FA} Token encontrado no storage:", {
-        found: !!resetToken,
-        tokenData: resetToken ? {
-          userId: resetToken.userId,
-          expiresAt: resetToken.expiresAt,
-          used: resetToken.used,
-          createdAt: resetToken.createdAt
-        } : null
-      });
       if (!resetToken) {
-        console.log("\u274C Token inv\xE1lido ou expirado");
         return res.status(400).json({
           message: "Token inv\xE1lido ou expirado. Solicite uma nova recupera\xE7\xE3o de senha."
         });
       }
-      console.log("\u2705 Token v\xE1lido!");
       res.status(200).json({
         valid: true,
         message: "Token v\xE1lido. Voc\xEA pode redefinir sua senha."
       });
     } catch (error) {
-      console.error("\u274C Error validating reset token:", error);
+      console.error("Recupera\xE7\xE3o de senha: erro ao validar o link:", error instanceof Error ? error.message : "desconhecido");
       res.status(500).json({ message: "Erro ao validar token" });
     }
   });
@@ -17809,11 +17765,12 @@ async function registerRoutes(app) {
         });
       }
       await storage.invalidatePasswordResetToken(token);
+      console.log(`Recupera\xE7\xE3o de senha: senha alterada (usu\xE1rio ${resetToken.userId})`);
       res.status(200).json({
         message: "Sua senha foi alterada com sucesso. Agora voc\xEA j\xE1 pode fazer login com a nova senha."
       });
     } catch (error) {
-      console.error("Error resetting password:", error);
+      console.error("Recupera\xE7\xE3o de senha: erro ao trocar a senha:", error instanceof Error ? error.message : "desconhecido");
       res.status(500).json({ message: "Erro ao redefinir senha" });
     }
   });
