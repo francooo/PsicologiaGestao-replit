@@ -33,6 +33,7 @@ import { type PatientDocument } from "@shared/schema";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import AISummaryModal from "./AISummaryModal";
+import { PatientDocumentsSection } from "@/components/documents/PatientDocumentsSection";
 
 interface DocumentsTabProps {
     patientId: number;
@@ -235,6 +236,8 @@ export default function DocumentsTab({ patientId }: DocumentsTabProps) {
 
     return (
         <div>
+            <PatientDocumentsSection patientId={patientId} />
+            <h3 className="mb-3 mt-8 text-[17px] font-semibold text-cp-ink">Arquivos enviados</h3>
             {/* Toolbar */}
             <div className="flex flex-col sm:flex-row gap-2 mb-5">
                 <Select value={typeFilter} onValueChange={setTypeFilter}>

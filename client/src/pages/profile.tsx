@@ -5,6 +5,8 @@ import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import {
   Settings,
+  FileSignature,
+  ChevronRight,
   CalendarClock,
   Link as LinkIcon,
   Unlink,
@@ -242,6 +244,22 @@ export default function ProfilePage() {
               </div>
             </section>
 
+            {(user?.role === "admin" || user?.role === "psychologist") && (
+              <section className={cn(card, "p-5 sm:p-6 lg:col-span-5")} aria-labelledby="doc-templates-title">
+                <button type="button" onClick={() => navigate("/modelos-documentos")} className="flex w-full items-center gap-3 text-left" data-testid="link-document-templates">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cp-sage-soft text-cp-sage-ink">
+                    <FileSignature className="h-5 w-5" />
+                  </span>
+                  <span className="flex-1">
+                    <span id="doc-templates-title" className="block text-[18px] font-semibold text-cp-ink">Modelos de documentos</span>
+                    <span className="block text-[14px] text-cp-muted">
+                      Declaração, contrato, autorização e consentimento que saem preenchidos com os dados da ficha.
+                    </span>
+                  </span>
+                  <ChevronRight className="h-5 w-5 text-cp-muted" />
+                </button>
+              </section>
+            )}
             {user?.role === "admin" && <CompanySection className={cn(card, "p-5 sm:p-6 lg:col-span-5")} />}
             {user?.role === "admin" && <SubscriptionSection className={cn(card, "p-5 sm:p-6 lg:col-span-5")} />}
             {user?.role === "admin" && <AdminAccessSection className={cn(card, "p-5 sm:p-6 lg:col-span-5")} />}

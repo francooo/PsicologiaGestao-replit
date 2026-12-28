@@ -735,6 +735,30 @@ export const monthlyCharges = pgTable(
 
 export type MonthlyCharge = typeof monthlyCharges.$inferSelect;
 
+// Documentos com modelos: the clinic's text of a template (psychologist_id = 0, edited by the admin)
+// or a professional's own version of it (psychologist_id = her id). Keys of the system templates
+// (shared/document-templates.ts) or "custom_<n>" for templates the admin created. The content is the
+// editor's JSON, cleaned by shared/document-content.ts. No row = the system default text.
+export const CLINIC_TEMPLATE = 0;
+export const documentTemplates = pgTable(
+  "document_templates",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("company_id").notNull().references(() => companies.id),
+    psychologistId: integer("psychologist_id").notNull().default(0),
+    key: text("key").notNull(),
+    title: text("title").notNull(),
+    content: jsonb("content").notNull(),
+    active: boolean("active").notNull().default(true),
+    updatedBy: integer("updated_by"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [unique("document_templates_unique").on(t.companyId, t.psychologistId, t.key)]
+);
+
+export type DocumentTemplate = typeof documentTemplates.$inferSelect;
+
 export const calendarEventsRelations = relations(calendarEvents, ({ one }) => ({
   appointment: one(appointments, {
     fields: [calendarEvents.appointmentId],

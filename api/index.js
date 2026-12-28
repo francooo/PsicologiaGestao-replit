@@ -27,7 +27,7 @@ import { pgTable, text, serial, integer, boolean, date, time, decimal, timestamp
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { relations } from "drizzle-orm";
-var patients, insertPatientSchema, medicalRecords, insertMedicalRecordSchema, clinicalSessions, insertClinicalSessionSchema, patientDocuments, insertPatientDocumentSchema, psychologicalAssessments, insertPsychologicalAssessmentSchema, auditLogs, sessionHistory, patientsRelations, medicalRecordsRelations, clinicalSessionsRelations, patientDocumentsRelations, psychologicalAssessmentsRelations, auditLogsRelations, sessionHistoryRelations, careTemplates, insertCareTemplateSchema, careTemplateQuestions, insertCareTemplateQuestionSchema, careDispatches, insertCareDispatchSchema, careDispatchQuestions, insertCareDispatchQuestionSchema, careResponses, insertCareResponseSchema, careTemplatesRelations, careTemplateQuestionsRelations, careDispatchesRelations, careDispatchQuestionsRelations, careResponsesRelations, patientTransfers, sessionConsents, sessionTranscripts, sessionTranscriptParts, patientFollowups, patientIntakeLinks;
+var patients, insertPatientSchema, medicalRecords, insertMedicalRecordSchema, clinicalSessions, insertClinicalSessionSchema, patientDocuments, insertPatientDocumentSchema, patientGeneratedDocuments, psychologicalAssessments, insertPsychologicalAssessmentSchema, auditLogs, sessionHistory, patientsRelations, medicalRecordsRelations, clinicalSessionsRelations, patientDocumentsRelations, psychologicalAssessmentsRelations, auditLogsRelations, sessionHistoryRelations, careTemplates, insertCareTemplateSchema, careTemplateQuestions, insertCareTemplateQuestionSchema, careDispatches, insertCareDispatchSchema, careDispatchQuestions, insertCareDispatchQuestionSchema, careResponses, insertCareResponseSchema, careTemplatesRelations, careTemplateQuestionsRelations, careDispatchesRelations, careDispatchQuestionsRelations, careResponsesRelations, patientTransfers, sessionConsents, sessionTranscripts, sessionTranscriptParts, patientFollowups, patientIntakeLinks;
 var init_patient_schema = __esm({
   "shared/patient-schema.ts"() {
     "use strict";
@@ -212,6 +212,20 @@ var init_patient_schema = __esm({
       documentName: true,
       fileSize: true,
       mimeType: true
+    });
+    patientGeneratedDocuments = pgTable("patient_generated_documents", {
+      id: serial("id").primaryKey(),
+      companyId: integer("company_id").notNull().references(() => companies.id),
+      patientId: integer("patient_id").notNull().references(() => patients.id),
+      psychologistId: integer("psychologist_id"),
+      templateKey: text("template_key"),
+      title: text("title").notNull(),
+      contentEnc: text("content_enc").notNull(),
+      createdBy: integer("created_by").notNull(),
+      updatedBy: integer("updated_by"),
+      archivedAt: timestamp("archived_at"),
+      createdAt: timestamp("created_at").notNull().defaultNow(),
+      updatedAt: timestamp("updated_at").notNull().defaultNow()
     });
     psychologicalAssessments = pgTable("psychological_assessments", {
       id: serial("id").primaryKey(),
@@ -712,6 +726,7 @@ var init_crm_schema = __esm({
 // shared/schema.ts
 var schema_exports = {};
 __export(schema_exports, {
+  CLINIC_TEMPLATE: () => CLINIC_TEMPLATE,
   DEFAULT_COMPANY_SLUG: () => DEFAULT_COMPANY_SLUG,
   EMAIL_KINDS: () => EMAIL_KINDS,
   MONTHLY_CHARGE_STATUSES: () => MONTHLY_CHARGE_STATUSES,
@@ -758,6 +773,7 @@ __export(schema_exports, {
   crmStages: () => crmStages,
   crmTags: () => crmTags,
   crmTasks: () => crmTasks,
+  documentTemplates: () => documentTemplates,
   emailLog: () => emailLog,
   googleTokens: () => googleTokens,
   googleTokensRelations: () => googleTokensRelations,
@@ -800,6 +816,7 @@ __export(schema_exports, {
   patientDocuments: () => patientDocuments,
   patientDocumentsRelations: () => patientDocumentsRelations,
   patientFollowups: () => patientFollowups,
+  patientGeneratedDocuments: () => patientGeneratedDocuments,
   patientIntakeLinks: () => patientIntakeLinks,
   patientTransfers: () => patientTransfers,
   patients: () => patients,
@@ -837,7 +854,7 @@ import { pgTable as pgTable3, text as text3, serial as serial3, integer as integ
 import { createInsertSchema as createInsertSchema2 } from "drizzle-zod";
 import { z as z2 } from "zod";
 import { relations as relations2 } from "drizzle-orm";
-var users, insertUserSchema, companies, aiUsageDaily, EMAIL_KINDS, emailLog, SUBSCRIPTION_PLANS, SUBSCRIPTION_PAYMENT_METHODS, subscriptionPayments, subscriptionEvents, asaasWebhookEvents, DEFAULT_COMPANY_SLUG, companyMemberships, psychologists, insertPsychologistSchema, specializationAreas, insertSpecializationAreaSchema, psychologistSpecializations, psychologistSpecializationsRelations, rooms, insertRoomSchema, appointments, appointmentPackages, appointmentReschedules, insertAppointmentSchema, transactions, insertTransactionSchema, roomBookings, insertRoomBookingSchema, permissions, rolePermissions, insertPermissionSchema, insertRolePermissionSchema, usersRelations, psychologistsRelations, roomsRelations, appointmentsRelations, transactionsRelations, roomBookingsRelations, permissionsRelations, rolePermissionsRelations, googleTokens, insertGoogleTokenSchema, googleTokensRelations, calendarEvents, roomBookingEvents, insertCalendarEventSchema, messageTemplates, appointmentReminders, whatsappMessages, healthReceipts, MONTHLY_CHARGE_STATUSES, monthlyCharges, calendarEventsRelations, passwordResetTokens, insertPasswordResetTokenSchema, passwordResetTokensRelations, accessInvites, invoices, insertInvoiceSchema, invoicesRelations, meetings, insertMeetingSchema, meetingsRelations, commissionPayoutConfigs, insertCommissionPayoutConfigSchema, commissions, commissionItems, agentConversations, agentMessages, agentActions;
+var users, insertUserSchema, companies, aiUsageDaily, EMAIL_KINDS, emailLog, SUBSCRIPTION_PLANS, SUBSCRIPTION_PAYMENT_METHODS, subscriptionPayments, subscriptionEvents, asaasWebhookEvents, DEFAULT_COMPANY_SLUG, companyMemberships, psychologists, insertPsychologistSchema, specializationAreas, insertSpecializationAreaSchema, psychologistSpecializations, psychologistSpecializationsRelations, rooms, insertRoomSchema, appointments, appointmentPackages, appointmentReschedules, insertAppointmentSchema, transactions, insertTransactionSchema, roomBookings, insertRoomBookingSchema, permissions, rolePermissions, insertPermissionSchema, insertRolePermissionSchema, usersRelations, psychologistsRelations, roomsRelations, appointmentsRelations, transactionsRelations, roomBookingsRelations, permissionsRelations, rolePermissionsRelations, googleTokens, insertGoogleTokenSchema, googleTokensRelations, calendarEvents, roomBookingEvents, insertCalendarEventSchema, messageTemplates, appointmentReminders, whatsappMessages, healthReceipts, MONTHLY_CHARGE_STATUSES, monthlyCharges, CLINIC_TEMPLATE, documentTemplates, calendarEventsRelations, passwordResetTokens, insertPasswordResetTokenSchema, passwordResetTokensRelations, accessInvites, invoices, insertInvoiceSchema, invoicesRelations, meetings, insertMeetingSchema, meetingsRelations, commissionPayoutConfigs, insertCommissionPayoutConfigSchema, commissions, commissionItems, agentConversations, agentMessages, agentActions;
 var init_schema = __esm({
   "shared/schema.ts"() {
     "use strict";
@@ -1436,6 +1453,23 @@ var init_schema = __esm({
         unique2("monthly_charges_unique").on(t.companyId, t.psychologistId, t.patientId, t.month),
         index2("monthly_charges_company_month_idx").on(t.companyId, t.month)
       ]
+    );
+    CLINIC_TEMPLATE = 0;
+    documentTemplates = pgTable3(
+      "document_templates",
+      {
+        id: serial3("id").primaryKey(),
+        companyId: integer3("company_id").notNull().references(() => companies.id),
+        psychologistId: integer3("psychologist_id").notNull().default(0),
+        key: text3("key").notNull(),
+        title: text3("title").notNull(),
+        content: jsonb3("content").notNull(),
+        active: boolean3("active").notNull().default(true),
+        updatedBy: integer3("updated_by"),
+        createdAt: timestamp3("created_at").notNull().defaultNow(),
+        updatedAt: timestamp3("updated_at").notNull().defaultNow()
+      },
+      (t) => [unique2("document_templates_unique").on(t.companyId, t.psychologistId, t.key)]
     );
     calendarEventsRelations = relations2(calendarEvents, ({ one }) => ({
       appointment: one(appointments, {
@@ -2393,7 +2427,7 @@ function cheapestPlanFor(count4) {
   return PLAN_KEYS.map((k) => PLANS[k]).find((p) => p.maxProfessionals === null || p.maxProfessionals >= count4) ?? PLANS.expert;
 }
 function planFeatures(plan) {
-  return Object.keys(FEATURES).filter((f) => hasFeature(plan, f));
+  return Object.keys(FEATURES).filter((f2) => hasFeature(plan, f2));
 }
 var PLAN_KEYS, FEATURES, TEAM_FEATURES, PLANS, isPlanKey, enforcedPlan;
 var init_plans = __esm({
@@ -2710,20 +2744,20 @@ var init_email = __esm({
 // server/lib/admin-invite-email.ts
 import { eq as eq3 } from "drizzle-orm";
 function adminInviteEmailHtml(p) {
-  const clinic = escapeHtml(p.clinicName);
+  const clinic2 = escapeHtml(p.clinicName);
   const email = escapeHtml(p.email);
   const by = p.invitedBy ? escapeHtml(p.invitedBy) : null;
   const accessUrl = `${p.appUrl}/auth`;
-  const preheader = by ? `${by} deu a voc\xEA acesso de administrador(a) da cl\xEDnica ${clinic}.` : `Voc\xEA recebeu acesso de administrador(a) da cl\xEDnica ${clinic}.`;
+  const preheader = by ? `${by} deu a voc\xEA acesso de administrador(a) da cl\xEDnica ${clinic2}.` : `Voc\xEA recebeu acesso de administrador(a) da cl\xEDnica ${clinic2}.`;
   const intro = by ? `<strong ${B}>${by}</strong> deu a voc\xEA` : "Voc\xEA recebeu";
-  const howTo = p.hasAccount ? `Entre com a sua conta de sempre (<strong ${B}>${email}</strong>). Se voc\xEA participa de mais de uma cl\xEDnica, escolha <strong ${B}>${clinic}</strong> em \u201CTrocar\u201D, no menu.` : `Na tela de entrada, use <strong ${B}>Continuar com Google</strong> com a conta <strong ${B}>${email}</strong>, ou toque em <strong ${B}>Criar conta</strong> usando esse mesmo e-mail. No primeiro acesso voc\xEA j\xE1 entra como administrador(a) da cl\xEDnica.`;
+  const howTo = p.hasAccount ? `Entre com a sua conta de sempre (<strong ${B}>${email}</strong>). Se voc\xEA participa de mais de uma cl\xEDnica, escolha <strong ${B}>${clinic2}</strong> em \u201CTrocar\u201D, no menu.` : `Na tela de entrada, use <strong ${B}>Continuar com Google</strong> com a conta <strong ${B}>${email}</strong>, ou toque em <strong ${B}>Criar conta</strong> usando esse mesmo e-mail. No primeiro acesso voc\xEA j\xE1 entra como administrador(a) da cl\xEDnica.`;
   return brandEmailHtml({
     appUrl: p.appUrl,
     title: "Seu acesso ao ConsultaPsi est\xE1 pronto",
     preheader,
     eyebrow: "ACESSO DE ADMINISTRA\xC7\xC3O",
     headline: `Seu acesso ao ConsultaPsi est\xE1 ${em("pronto")}.`,
-    paragraphs: [`${intro} acesso de <strong ${B}>administrador(a)</strong> da cl\xEDnica <strong ${B}>${clinic}</strong> no ConsultaPsi. A partir de agora voc\xEA j\xE1 pode acessar o sistema.`],
+    paragraphs: [`${intro} acesso de <strong ${B}>administrador(a)</strong> da cl\xEDnica <strong ${B}>${clinic2}</strong> no ConsultaPsi. A partir de agora voc\xEA j\xE1 pode acessar o sistema.`],
     list: {
       heading: "O que voc\xEA pode fazer",
       items: [
@@ -3202,16 +3236,16 @@ async function canStartTrial(user) {
   return true;
 }
 async function sendWelcome(user, companyId, clinicName, trialEndsAt) {
-  const clinic = escapeHtml2(clinicName);
+  const clinic2 = escapeHtml2(clinicName);
   const html = brandEmailHtml({
     appUrl: getAppUrl(),
     title: "Sua cl\xEDnica no ConsultaPsi est\xE1 pronta",
-    preheader: `A cl\xEDnica ${clinic} est\xE1 pronta, com 7 dias gr\xE1tis e todos os recursos.`,
+    preheader: `A cl\xEDnica ${clinic2} est\xE1 pronta, com 7 dias gr\xE1tis e todos os recursos.`,
     label: "BOAS-VINDAS",
     eyebrow: "TESTE GR\xC1TIS",
     headline: `Sua cl\xEDnica est\xE1 ${em("pronta")}.`,
     paragraphs: [
-      `Ol\xE1, ${escapeHtml2(user.fullName.split(" ")[0])}! A cl\xEDnica ${strong(clinic)} j\xE1 est\xE1 pronta no ConsultaPsi.`,
+      `Ol\xE1, ${escapeHtml2(user.fullName.split(" ")[0])}! A cl\xEDnica ${strong(clinic2)} j\xE1 est\xE1 pronta no ConsultaPsi.`,
       "Comece cadastrando seus pacientes e hor\xE1rios na agenda. Qualquer d\xFAvida, \xE9 s\xF3 responder este e-mail."
     ],
     cta: { label: "Abrir o ConsultaPsi", href: getAppUrl() },
@@ -4679,9 +4713,9 @@ async function pdfBufferToImageBase64(pdfBuffer) {
   const inputPath = join(tmpdir(), `${id2}.pdf`);
   const outputPrefix = join(tmpdir(), id2);
   const cleanUp = () => {
-    for (const f of [inputPath, `${outputPrefix}-1.png`, `${outputPrefix}-01.png`, `${outputPrefix}-001.png`]) {
+    for (const f2 of [inputPath, `${outputPrefix}-1.png`, `${outputPrefix}-01.png`, `${outputPrefix}-001.png`]) {
       try {
-        if (existsSync(f)) unlinkSync(f);
+        if (existsSync(f2)) unlinkSync(f2);
       } catch {
       }
     }
@@ -5838,14 +5872,775 @@ router2.get("/:id/transfers", async (req, res) => {
 });
 var patient_records_default = router2;
 
+// server/routes/generated-documents.ts
+init_db();
+init_schema();
+import { Router as Router3 } from "express";
+import { z as z10 } from "zod";
+import { and as and8, desc as desc2, eq as eq12, gte as gte3, isNull as isNull4 } from "drizzle-orm";
+
+// shared/document-content.ts
+var DOCUMENT_FIELDS = [
+  { key: "paciente.nome", label: "Nome do paciente", group: "Paciente" },
+  { key: "paciente.cpf", label: "CPF do paciente", group: "Paciente" },
+  { key: "paciente.nascimento", label: "Data de nascimento", group: "Paciente" },
+  { key: "paciente.idade", label: "Idade", group: "Paciente" },
+  { key: "paciente.endereco", label: "Endere\xE7o", group: "Paciente" },
+  { key: "responsavel.nome", label: "Nome do respons\xE1vel", group: "Respons\xE1vel" },
+  { key: "responsavel.cpf", label: "CPF do respons\xE1vel", group: "Respons\xE1vel" },
+  { key: "psicologa.nome", label: "Nome da profissional", group: "Profissional" },
+  { key: "psicologa.titulo", label: "T\xEDtulo (Psic\xF3loga/Psicanalista)", group: "Profissional" },
+  { key: "psicologa.crp", label: "CRP", group: "Profissional" },
+  { key: "clinica.nome", label: "Nome da cl\xEDnica", group: "Cl\xEDnica" },
+  { key: "clinica.cnpj", label: "CNPJ da cl\xEDnica", group: "Cl\xEDnica" },
+  { key: "sessao.data", label: "Data da sess\xE3o", group: "Sess\xE3o" },
+  { key: "sessao.horario", label: "Hor\xE1rio da sess\xE3o", group: "Sess\xE3o" },
+  { key: "hoje", label: "Data de hoje (por extenso)", group: "Data" }
+];
+var FIELD_KEYS = new Set(DOCUMENT_FIELDS.map((f2) => f2.key));
+var isDocumentField = (k) => typeof k === "string" && FIELD_KEYS.has(k);
+var MAX_TEXT = 2e5;
+var MAX_NODES = 2e4;
+var MAX_DEPTH = 12;
+var ALIGN = /* @__PURE__ */ new Set(["left", "center", "right", "justify"]);
+var MARKS = /* @__PURE__ */ new Set(["bold", "italic", "underline"]);
+var BLOCK_CHILDREN = {
+  doc: /* @__PURE__ */ new Set(["paragraph", "heading", "bulletList", "orderedList", "horizontalRule"]),
+  bulletList: /* @__PURE__ */ new Set(["listItem"]),
+  orderedList: /* @__PURE__ */ new Set(["listItem"]),
+  listItem: /* @__PURE__ */ new Set(["paragraph", "heading", "bulletList", "orderedList"])
+};
+var INLINE_PARENTS = /* @__PURE__ */ new Set(["paragraph", "heading"]);
+var DocContentError = class extends Error {
+};
+function cleanDocContent(input, opts) {
+  let nodes = 0;
+  let chars = 0;
+  const marksOf = (m) => {
+    if (m === void 0) return void 0;
+    if (!Array.isArray(m)) throw new DocContentError("Formata\xE7\xE3o inv\xE1lida.");
+    const out = m.map((x) => {
+      const t = x?.type;
+      if (!MARKS.has(t)) throw new DocContentError(`Formata\xE7\xE3o n\xE3o permitida: ${String(t)}.`);
+      return { type: t };
+    });
+    return out.length ? out : void 0;
+  };
+  const align = (a) => ALIGN.has(a?.textAlign) && a.textAlign !== "left" ? { textAlign: a.textAlign } : {};
+  const walk = (n, parent, depth) => {
+    if (++nodes > MAX_NODES || depth > MAX_DEPTH) throw new DocContentError("Documento grande demais.");
+    if (!n || typeof n !== "object") throw new DocContentError("Conte\xFAdo inv\xE1lido.");
+    const node = n;
+    const inline = INLINE_PARENTS.has(parent);
+    if (inline) {
+      if (node.type === "text") {
+        if (typeof node.text !== "string" || node.text.length === 0) throw new DocContentError("Texto inv\xE1lido.");
+        chars += node.text.length;
+        if (chars > MAX_TEXT) throw new DocContentError("Documento grande demais.");
+        const marks = marksOf(node.marks);
+        return marks ? { type: "text", text: node.text, marks } : { type: "text", text: node.text };
+      }
+      if (node.type === "hardBreak") return { type: "hardBreak" };
+      if (node.type === "field") {
+        if (!opts.allowFields) throw new DocContentError("Campo autom\xE1tico fora de um modelo.");
+        const key2 = node.attrs?.key;
+        if (!isDocumentField(key2)) throw new DocContentError("Campo autom\xE1tico desconhecido.");
+        const marks = marksOf(node.marks);
+        return marks ? { type: "field", attrs: { key: key2 }, marks } : { type: "field", attrs: { key: key2 } };
+      }
+      throw new DocContentError(`Elemento n\xE3o permitido: ${String(node.type)}.`);
+    }
+    const allowed = BLOCK_CHILDREN[parent];
+    if (!allowed?.has(node.type)) throw new DocContentError(`Elemento n\xE3o permitido: ${String(node.type)}.`);
+    const kids = node.content === void 0 ? [] : node.content;
+    if (!Array.isArray(kids)) throw new DocContentError("Conte\xFAdo inv\xE1lido.");
+    switch (node.type) {
+      case "horizontalRule":
+        return { type: "horizontalRule" };
+      case "paragraph": {
+        const out = { type: "paragraph", attrs: align(node.attrs) };
+        if (kids.length) out.content = kids.map((k) => walk(k, "paragraph", depth + 1));
+        return out;
+      }
+      case "heading": {
+        const lvl = Number(node.attrs?.level);
+        const level = lvl === 1 || lvl === 2 || lvl === 3 ? lvl : 2;
+        const out = { type: "heading", attrs: { level, ...align(node.attrs) } };
+        if (kids.length) out.content = kids.map((k) => walk(k, "heading", depth + 1));
+        return out;
+      }
+      case "orderedList": {
+        const start = Number(node.attrs?.start);
+        return {
+          type: "orderedList",
+          attrs: { start: Number.isInteger(start) && start > 0 && start < 1e4 ? start : 1 },
+          content: kids.map((k) => walk(k, "orderedList", depth + 1))
+        };
+      }
+      default:
+        return { type: node.type, content: kids.map((k) => walk(k, node.type, depth + 1)) };
+    }
+  };
+  const root = input;
+  if (!root || typeof root !== "object" || root.type !== "doc" || !Array.isArray(root.content)) {
+    throw new DocContentError("Conte\xFAdo inv\xE1lido.");
+  }
+  return { type: "doc", content: root.content.map((k) => walk(k, "doc", 1)) };
+}
+
+// shared/professional-title.ts
+var PROFESSIONAL_TITLES = ["psicologa", "psicanalista"];
+function isProfessionalTitle(v) {
+  return typeof v === "string" && PROFESSIONAL_TITLES.includes(v);
+}
+function professionalTitleLabel(t) {
+  return t === "psicanalista" ? "Psicanalista" : "Psic\xF3loga";
+}
+function professionalTitleLower(t) {
+  return professionalTitleLabel(t).toLowerCase();
+}
+
+// server/lib/clinical-crypto.ts
+import { createCipheriv, createDecipheriv, randomBytes as randomBytes2 } from "crypto";
+var VERSION = "v1";
+function key() {
+  const raw = process.env.CLINICAL_DATA_KEY;
+  if (!raw) return null;
+  const buf = Buffer.from(raw, "base64");
+  return buf.length === 32 ? buf : null;
+}
+var clinicalCryptoReady = () => key() !== null;
+var ClinicalCryptoError = class extends Error {
+  constructor(message = "A prote\xE7\xE3o de dados cl\xEDnicos n\xE3o est\xE1 configurada.") {
+    super(message);
+    this.name = "ClinicalCryptoError";
+  }
+};
+function encryptText(plain2) {
+  const k = key();
+  if (!k) throw new ClinicalCryptoError();
+  const iv = randomBytes2(12);
+  const cipher = createCipheriv("aes-256-gcm", k, iv);
+  const data = Buffer.concat([cipher.update(plain2, "utf8"), cipher.final()]);
+  return [VERSION, iv.toString("base64"), cipher.getAuthTag().toString("base64"), data.toString("base64")].join(":");
+}
+function decryptText(stored) {
+  const k = key();
+  if (!k) throw new ClinicalCryptoError();
+  const [version, iv, tag, data] = stored.split(":");
+  if (version !== VERSION || !iv || !tag || data === void 0) throw new ClinicalCryptoError("Dado cl\xEDnico em formato desconhecido.");
+  const decipher = createDecipheriv("aes-256-gcm", k, Buffer.from(iv, "base64"));
+  decipher.setAuthTag(Buffer.from(tag, "base64"));
+  return Buffer.concat([decipher.update(Buffer.from(data, "base64")), decipher.final()]).toString("utf8");
+}
+var encryptJson = (value) => encryptText(JSON.stringify(value));
+var decryptJson = (stored) => JSON.parse(decryptText(stored));
+
+// server/lib/patient-phone.ts
+init_db();
+init_patient_schema();
+import { eq as eq11 } from "drizzle-orm";
+var normalizeName = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+async function patientIndex(companyId) {
+  const rows2 = await db.select({
+    id: patients.id,
+    fullName: patients.fullName,
+    phone: patients.phone,
+    psychologistId: patients.psychologistId,
+    cpf: patients.cpf,
+    birthDate: patients.birthDate,
+    legalGuardianName: patients.legalGuardianName,
+    legalGuardianCpf: patients.legalGuardianCpf,
+    sessionPrice: patients.sessionPrice
+  }).from(patients).where(eq11(patients.companyId, companyId));
+  const byName = /* @__PURE__ */ new Map();
+  for (const p of rows2) {
+    const k = normalizeName(p.fullName);
+    byName.set(k, [...byName.get(k) ?? [], p]);
+  }
+  return byName;
+}
+function findPatient(appt, byName) {
+  let found = byName.get(normalizeName(appt.patientName)) ?? [];
+  if (found.length > 1) {
+    const own = found.filter((p) => p.psychologistId === appt.psychologistId);
+    if (own.length > 0) found = own;
+  }
+  if (found.length === 0) return { patient: null, issue: "not_found" };
+  if (found.length > 1) return { patient: null, issue: "ambiguous" };
+  return { patient: found[0], issue: null };
+}
+function findPhone(appt, byName) {
+  let found = byName.get(normalizeName(appt.patientName)) ?? [];
+  if (found.length === 0) return { patientId: null, phone: null, issue: "not_found" };
+  if (found.length > 1) {
+    const own = found.filter((p) => p.psychologistId === appt.psychologistId);
+    if (own.length > 0) found = own;
+  }
+  const phones = Array.from(new Set(found.map((p) => formatPhoneNumber(p.phone ?? "")).filter((p) => !!p)));
+  const patientId = found.length === 1 ? found[0].id : null;
+  if (phones.length === 1) return { patientId: found[0].id, phone: phones[0], issue: null };
+  if (phones.length > 1) return { patientId, phone: null, issue: "ambiguous" };
+  return { patientId, phone: null, issue: found.some((p) => p.phone?.trim()) ? "invalid" : "no_phone" };
+}
+function toWhatsAppNumber(digits3) {
+  const m = digits3.match(/^55(\d{2})(\d{8,9})$/);
+  if (!m) return digits3;
+  const ddd = Number(m[1]);
+  let local = m[2];
+  if (local.length === 8 && /^[6-9]/.test(local)) local = `9${local}`;
+  if (local.length !== 9 || !local.startsWith("9")) return digits3;
+  return ddd >= 31 ? `55${m[1]}${local.slice(1)}` : `55${m[1]}${local}`;
+}
+var PHONE_ISSUE_TEXT = {
+  not_found: "Paciente n\xE3o encontrado no cadastro de pacientes",
+  no_phone: "Cadastro do paciente sem telefone",
+  invalid: "Telefone do cadastro incompleto",
+  ambiguous: "Mais de um paciente com esse nome e telefones diferentes"
+};
+
+// server/lib/billing-parties.ts
+init_storage();
+import { z as z9 } from "zod";
+var STAFF_ROLES = ["admin", "receptionist"];
+var digits = (s) => (s ?? "").replace(/\D/g, "");
+var validCpf = (s) => digits(s).length === 11;
+async function ownPsychologistId(req) {
+  const user = req.user;
+  if (STAFF_ROLES.includes(user.role)) return null;
+  const profile = await storage.getPsychologistByUserId(req.companyId, user.id);
+  return profile?.id ?? -1;
+}
+function ageOn(birthDate2, on) {
+  if (!birthDate2) return null;
+  const [by, bm, bd] = birthDate2.split("-").map(Number);
+  const [y, m, d] = on.split("-").map(Number);
+  return y - by - (m < bm || m === bm && d < bd ? 1 : 0);
+}
+function parties(p, sessionDate) {
+  const age = ageOn(p.birthDate, sessionDate);
+  const guardianPays = !!p.legalGuardianName?.trim() && (age === null || age < 18);
+  const beneficiary = { name: p.fullName, cpf: digits(p.cpf) || null };
+  const payer = guardianPays ? { name: p.legalGuardianName.trim(), cpf: digits(p.legalGuardianCpf) || null, isGuardian: true } : { ...beneficiary, isGuardian: false };
+  return { payer, beneficiary, minor: age !== null && age < 18 };
+}
+var monthSchema = z9.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+function monthRange(month) {
+  const [y, m] = month.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, "0")}` };
+}
+var MONTH_NAMES = [
+  "janeiro",
+  "fevereiro",
+  "mar\xE7o",
+  "abril",
+  "maio",
+  "junho",
+  "julho",
+  "agosto",
+  "setembro",
+  "outubro",
+  "novembro",
+  "dezembro"
+];
+function monthName(month, withYear = false) {
+  const [y, m] = month.split("-").map(Number);
+  const name2 = MONTH_NAMES[m - 1] ?? month;
+  return withYear ? `${name2}/${y}` : name2;
+}
+
+// server/routes/generated-documents.ts
+init_companies();
+init_storage();
+var router3 = Router3();
+router3.use(checkAuth);
+var NO_KEY = "A prote\xE7\xE3o de dados cl\xEDnicos n\xE3o est\xE1 configurada; os documentos ficam desligados at\xE9 ela ser ativada.";
+var fmtCpf = (s) => {
+  const d = digits(s);
+  return d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : s ?? "";
+};
+var fmtCnpj = (s) => {
+  const d = digits(s);
+  return d.length === 14 ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}` : s ?? "";
+};
+var isoDay = (d) => typeof d === "string" ? d.slice(0, 10) : d.toISOString().slice(0, 10);
+var fmtDate = (iso2) => iso2 ? `${iso2.slice(8, 10)}/${iso2.slice(5, 7)}/${iso2.slice(0, 4)}` : "";
+var MONTHS = ["janeiro", "fevereiro", "mar\xE7o", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+var longDate = (iso2) => `${Number(iso2.slice(8, 10))} de ${MONTHS[Number(iso2.slice(5, 7)) - 1]} de ${iso2.slice(0, 4)}`;
+async function signer(companyId, psychologistId, userId) {
+  const base = db.select({
+    id: psychologists.id,
+    name: users.fullName,
+    crp: psychologists.crpNumber,
+    title: psychologists.professionalTitle
+  }).from(psychologists).innerJoin(users, eq12(users.id, psychologists.userId));
+  if (psychologistId) {
+    const [p] = await base.where(and8(eq12(psychologists.companyId, companyId), eq12(psychologists.id, psychologistId)));
+    if (p) return p;
+  }
+  const [own] = await base.where(and8(eq12(psychologists.companyId, companyId), eq12(psychologists.userId, userId)));
+  return own ?? null;
+}
+async function clinic(companyId) {
+  const [c] = await db.select({ name: companies.name, cnpj: companies.cnpj, logoUrl: companies.logoUrl }).from(companies).where(eq12(companies.id, companyId));
+  return { name: c?.name ?? "", cnpj: fmtCnpj(c?.cnpj), logoUrl: c?.logoUrl ?? null };
+}
+async function completedSessions(companyId, patient) {
+  const since = `${Number(todaySaoPaulo().slice(0, 4)) - 2}${todaySaoPaulo().slice(4)}`;
+  const [rows2, byName] = await Promise.all([
+    db.select({
+      id: appointments.id,
+      date: appointments.date,
+      startTime: appointments.startTime,
+      endTime: appointments.endTime,
+      patientName: appointments.patientName,
+      psychologistId: appointments.psychologistId
+    }).from(appointments).where(and8(eq12(appointments.companyId, companyId), eq12(appointments.status, "completed"), gte3(appointments.date, since))).orderBy(desc2(appointments.date), desc2(appointments.startTime)),
+    patientIndex(companyId)
+  ]);
+  return rows2.filter((a) => findPatient(a, byName).patient?.id === patient.id).map((a) => ({ id: a.id, date: isoDay(a.date), startTime: String(a.startTime).slice(0, 5), endTime: String(a.endTime).slice(0, 5) }));
+}
+var audit = (req, action, resourceId, patientId, details) => storage.createAuditLog(req.companyId, {
+  userId: req.user.id,
+  action,
+  resourceType: "generated_document",
+  resourceId,
+  patientId,
+  ipAddress: req.ip || null,
+  userAgent: req.get("user-agent") || null,
+  details: details ?? null
+}).catch(() => {
+});
+async function checkGeneratedDocAccess(req, res, next) {
+  const id2 = Number(req.params.docId);
+  if (!Number.isInteger(id2)) return res.status(400).json({ message: "Documento inv\xE1lido." });
+  const [doc] = await db.select().from(patientGeneratedDocuments).where(and8(eq12(patientGeneratedDocuments.id, id2), eq12(patientGeneratedDocuments.companyId, req.companyId)));
+  if (!doc) return res.status(404).json({ message: "Documento n\xE3o encontrado." });
+  req.generatedDoc = doc;
+  req.params.id = String(doc.patientId);
+  return checkPatientAccess(req, res, next);
+}
+var saveSchema = z10.object({
+  title: z10.string().trim().min(2, "D\xEA um nome ao documento.").max(160),
+  templateKey: z10.string().max(60).nullish(),
+  content: z10.unknown()
+});
+function parseSave(body) {
+  const parsed = saveSchema.safeParse(body);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Dados inv\xE1lidos." };
+  try {
+    return { ...parsed.data, content: cleanDocContent(parsed.data.content, { allowFields: false }) };
+  } catch (e) {
+    if (e instanceof DocContentError) return { error: e.message };
+    throw e;
+  }
+}
+router3.get("/:id/document-fields", checkPatientAccess, async (req, res) => {
+  try {
+    const patient = req.patient;
+    const today = todaySaoPaulo();
+    const [who, place, sessions] = await Promise.all([
+      signer(req.companyId, patient.psychologistId, req.user.id),
+      clinic(req.companyId),
+      completedSessions(req.companyId, patient)
+    ]);
+    const birth = patient.birthDate ? isoDay(patient.birthDate) : null;
+    const age = birth ? ageOn(birth, today) : null;
+    const values = {
+      "paciente.nome": patient.fullName,
+      "paciente.cpf": fmtCpf(patient.cpf),
+      "paciente.nascimento": fmtDate(birth),
+      "paciente.idade": age === null ? "" : `${age} ${age === 1 ? "ano" : "anos"}`,
+      "paciente.endereco": patient.address ?? "",
+      "responsavel.nome": patient.legalGuardianName ?? "",
+      "responsavel.cpf": fmtCpf(patient.legalGuardianCpf),
+      "psicologa.nome": who?.name ?? "",
+      "psicologa.titulo": who ? professionalTitleLabel(who.title) : "",
+      "psicologa.crp": who?.crp ?? "",
+      "clinica.nome": place.name,
+      "clinica.cnpj": place.cnpj,
+      hoje: longDate(today)
+    };
+    const picked = sessions.find((s) => s.id === Number(req.query.appointmentId));
+    if (picked) {
+      values["sessao.data"] = fmtDate(picked.date);
+      values["sessao.horario"] = `${picked.startTime} \xE0s ${picked.endTime}`;
+    }
+    res.json({
+      values,
+      sessions,
+      isMinorOrGuarded: age !== null && age < 18 || !!patient.legalGuardianName,
+      ready: clinicalCryptoReady()
+    });
+  } catch (error) {
+    console.error("document fields error:", error);
+    res.status(500).json({ message: "Erro ao carregar os dados da ficha." });
+  }
+});
+router3.get("/:id/generated-documents", checkPatientAccess, async (req, res) => {
+  try {
+    const rows2 = await db.select({
+      id: patientGeneratedDocuments.id,
+      title: patientGeneratedDocuments.title,
+      templateKey: patientGeneratedDocuments.templateKey,
+      createdAt: patientGeneratedDocuments.createdAt,
+      updatedAt: patientGeneratedDocuments.updatedAt,
+      createdByName: users.fullName
+    }).from(patientGeneratedDocuments).leftJoin(users, eq12(users.id, patientGeneratedDocuments.createdBy)).where(
+      and8(
+        eq12(patientGeneratedDocuments.companyId, req.companyId),
+        eq12(patientGeneratedDocuments.patientId, Number(req.params.id)),
+        isNull4(patientGeneratedDocuments.archivedAt)
+      )
+    ).orderBy(desc2(patientGeneratedDocuments.updatedAt));
+    res.json(rows2);
+  } catch (error) {
+    console.error("generated documents list error:", error);
+    res.status(500).json({ message: "Erro ao listar os documentos." });
+  }
+});
+router3.post("/:id/generated-documents", checkPatientAccess, async (req, res) => {
+  try {
+    if (!clinicalCryptoReady()) return res.status(503).json({ message: NO_KEY });
+    const body = parseSave(req.body);
+    if ("error" in body) return res.status(400).json({ message: body.error });
+    const patient = req.patient;
+    const who = await signer(req.companyId, patient.psychologistId, req.user.id);
+    const [doc] = await db.insert(patientGeneratedDocuments).values({
+      companyId: req.companyId,
+      patientId: patient.id,
+      psychologistId: who?.id ?? null,
+      templateKey: body.templateKey ?? null,
+      title: body.title,
+      contentEnc: encryptJson(body.content),
+      createdBy: req.user.id
+    }).returning({ id: patientGeneratedDocuments.id });
+    await audit(req, "create", doc.id, patient.id, { templateKey: body.templateKey ?? null });
+    res.status(201).json({ id: doc.id });
+  } catch (error) {
+    console.error("generated document create error:", error);
+    res.status(500).json({ message: "Erro ao salvar o documento." });
+  }
+});
+router3.get("/generated-documents/:docId", checkGeneratedDocAccess, async (req, res) => {
+  try {
+    if (!clinicalCryptoReady()) return res.status(503).json({ message: NO_KEY });
+    const doc = req.generatedDoc;
+    if (doc.archivedAt) return res.status(404).json({ message: "Documento arquivado." });
+    const [who, place] = await Promise.all([signer(req.companyId, doc.psychologistId, req.user.id), clinic(req.companyId)]);
+    await audit(req, "view", doc.id, doc.patientId);
+    res.json({
+      id: doc.id,
+      patientId: doc.patientId,
+      title: doc.title,
+      templateKey: doc.templateKey,
+      content: decryptJson(doc.contentEnc),
+      updatedAt: doc.updatedAt,
+      letterhead: {
+        clinicName: place.name,
+        clinicCnpj: place.cnpj,
+        logoUrl: place.logoUrl,
+        professionalName: who?.name ?? "",
+        professionalTitle: who ? professionalTitleLabel(who.title) : "",
+        crp: who?.crp ?? ""
+      }
+    });
+  } catch (error) {
+    console.error("generated document read error:", error);
+    res.status(500).json({ message: "Erro ao abrir o documento." });
+  }
+});
+router3.put("/generated-documents/:docId", checkGeneratedDocAccess, async (req, res) => {
+  try {
+    if (!clinicalCryptoReady()) return res.status(503).json({ message: NO_KEY });
+    const doc = req.generatedDoc;
+    if (doc.archivedAt) return res.status(404).json({ message: "Documento arquivado." });
+    const body = parseSave(req.body);
+    if ("error" in body) return res.status(400).json({ message: body.error });
+    await db.update(patientGeneratedDocuments).set({ title: body.title, contentEnc: encryptJson(body.content), updatedBy: req.user.id, updatedAt: /* @__PURE__ */ new Date() }).where(eq12(patientGeneratedDocuments.id, doc.id));
+    await audit(req, "update", doc.id, doc.patientId);
+    res.json({ ok: true });
+  } catch (error) {
+    console.error("generated document update error:", error);
+    res.status(500).json({ message: "Erro ao salvar o documento." });
+  }
+});
+router3.patch("/generated-documents/:docId/archive", checkGeneratedDocAccess, async (req, res) => {
+  try {
+    const doc = req.generatedDoc;
+    await db.update(patientGeneratedDocuments).set({ archivedAt: /* @__PURE__ */ new Date(), updatedBy: req.user.id }).where(eq12(patientGeneratedDocuments.id, doc.id));
+    await audit(req, "archive", doc.id, doc.patientId);
+    res.json({ ok: true });
+  } catch (error) {
+    console.error("generated document archive error:", error);
+    res.status(500).json({ message: "Erro ao arquivar o documento." });
+  }
+});
+var generated_documents_default = router3;
+
+// server/routes/document-templates.ts
+init_db();
+init_schema();
+import { Router as Router4 } from "express";
+import { z as z11 } from "zod";
+import { and as and9, eq as eq13, inArray as inArray2, like, sql as sql7 } from "drizzle-orm";
+
+// shared/document-templates.ts
+var f = (key2) => `<span data-field="${key2}"></span>`;
+var SYSTEM_TEMPLATES = [
+  {
+    key: "declaracao_comparecimento",
+    title: "Declara\xE7\xE3o de comparecimento",
+    description: "Para escola, trabalho ou plano. Escolha a sess\xE3o e sai com data e hor\xE1rio.",
+    html: `
+<h2 style="text-align: center">DECLARA\xC7\xC3O DE COMPARECIMENTO</h2>
+<p></p>
+<p style="text-align: justify">Declaro, para os devidos fins, que ${f("paciente.nome")}, CPF ${f("paciente.cpf")}, compareceu a atendimento psicol\xF3gico no dia ${f("sessao.data")}, no hor\xE1rio de ${f("sessao.horario")}.</p>
+<p style="text-align: justify">Por ser express\xE3o da verdade, firmo a presente declara\xE7\xE3o.</p>
+<p></p>
+<p style="text-align: right">${f("clinica.nome")}, ${f("hoje")}.</p>`
+  },
+  {
+    key: "contrato_atendimento",
+    title: "Contrato de atendimento",
+    description: "Combinados do atendimento: sess\xF5es, valores, faltas, sigilo e dados.",
+    html: `
+<h2 style="text-align: center">CONTRATO DE PRESTA\xC7\xC3O DE SERVI\xC7OS PSICOL\xD3GICOS</h2>
+<p style="text-align: justify"><strong>Contratante:</strong> ${f("paciente.nome")}, CPF ${f("paciente.cpf")}, residente em ${f("paciente.endereco")}.</p>
+<p style="text-align: justify"><strong>Contratada:</strong> ${f("psicologa.nome")}, ${f("psicologa.titulo")}, CRP ${f("psicologa.crp")}, atendendo em ${f("clinica.nome")}.</p>
+<h3>1. Objeto</h3>
+<p style="text-align: justify">Presta\xE7\xE3o de servi\xE7os de atendimento psicol\xF3gico, com sess\xF5es de cerca de 50 minutos, na frequ\xEAncia combinada entre as partes, presencialmente ou on-line.</p>
+<h3>2. Valores e pagamento</h3>
+<p style="text-align: justify">O valor de cada sess\xE3o \xE9 de R$ __________, pago __________ (por sess\xE3o ou ao final de cada m\xEAs), por Pix, transfer\xEAncia ou outro meio combinado. O valor pode ser reajustado uma vez por ano, com aviso pr\xE9vio de 30 dias.</p>
+<h3>3. Faltas e remarca\xE7\xF5es</h3>
+<p style="text-align: justify">A sess\xE3o pode ser desmarcada ou remarcada, sem custo, com aviso de pelo menos 24 horas. A falta sem aviso pr\xE9vio ser\xE1 cobrada normalmente. A sess\xE3o cancelada pela profissional n\xE3o \xE9 cobrada e ser\xE1 reposta em hor\xE1rio combinado.</p>
+<h3>4. Sigilo</h3>
+<p style="text-align: justify">Tudo o que for tratado nas sess\xF5es \xE9 protegido pelo sigilo profissional, nos termos do C\xF3digo de \xC9tica Profissional do Psic\xF3logo. O sigilo s\xF3 pode ser quebrado nas situa\xE7\xF5es previstas no pr\xF3prio C\xF3digo, buscando sempre o menor preju\xEDzo ao paciente.</p>
+<h3>5. Prontu\xE1rio e dados pessoais</h3>
+<p style="text-align: justify">A profissional mant\xE9m o registro documental dos atendimentos (prontu\xE1rio), guardado de forma segura pelo prazo m\xEDnimo de 5 anos, conforme as normas do Conselho Federal de Psicologia. Os dados pessoais e de sa\xFAde s\xE3o tratados apenas para a presta\xE7\xE3o do servi\xE7o e o cumprimento dessas obriga\xE7\xF5es, conforme a Lei Geral de Prote\xE7\xE3o de Dados (Lei n\xBA 13.709/2018).</p>
+<h3>6. Encerramento</h3>
+<p style="text-align: justify">Qualquer das partes pode encerrar o atendimento a qualquer momento, preferencialmente em uma sess\xE3o de encerramento. Ficam devidas apenas as sess\xF5es j\xE1 realizadas e as faltas sem aviso.</p>
+<p></p>
+<p style="text-align: right">${f("clinica.nome")}, ${f("hoje")}.</p>
+<p></p>
+<p>______________________________________________</p>
+<p>${f("paciente.nome")} (ou respons\xE1vel legal)</p>`
+  },
+  {
+    key: "autorizacao_responsaveis",
+    title: "Autoriza\xE7\xE3o dos respons\xE1veis",
+    description: "Para crian\xE7as e adolescentes: o respons\xE1vel autoriza o atendimento.",
+    forGuardians: true,
+    html: `
+<h2 style="text-align: center">AUTORIZA\xC7\xC3O PARA ATENDIMENTO PSICOL\xD3GICO</h2>
+<p></p>
+<p style="text-align: justify">Eu, ${f("responsavel.nome")}, CPF ${f("responsavel.cpf")}, respons\xE1vel legal por ${f("paciente.nome")}, nascido(a) em ${f("paciente.nascimento")}, autorizo a realiza\xE7\xE3o de atendimento psicol\xF3gico com ${f("psicologa.nome")}, ${f("psicologa.titulo")}, CRP ${f("psicologa.crp")}, em ${f("clinica.nome")}.</p>
+<p style="text-align: justify">Declaro estar ciente de que:</p>
+<ul>
+<li><p style="text-align: justify">o conte\xFAdo das sess\xF5es \xE9 protegido pelo sigilo profissional; ser\xE3o compartilhadas comigo apenas as informa\xE7\xF5es necess\xE1rias para promover medidas em benef\xEDcio do(a) paciente, conforme o C\xF3digo de \xC9tica Profissional do Psic\xF3logo;</p></li>
+<li><p style="text-align: justify">posso pedir esclarecimentos sobre o andamento do atendimento e revogar esta autoriza\xE7\xE3o a qualquer momento;</p></li>
+<li><p style="text-align: justify">os dados pessoais e de sa\xFAde do(a) paciente s\xE3o tratados conforme a Lei Geral de Prote\xE7\xE3o de Dados, com o cuidado previsto para dados de crian\xE7as e adolescentes.</p></li>
+</ul>
+<p></p>
+<p style="text-align: right">${f("clinica.nome")}, ${f("hoje")}.</p>
+<p></p>
+<p>______________________________________________</p>
+<p>${f("responsavel.nome")}, respons\xE1vel legal</p>`
+  },
+  {
+    key: "consentimento_ia",
+    title: "Consentimento para uso de IA",
+    description: "Vers\xE3o em papel do consentimento para apoio de intelig\xEAncia artificial no registro.",
+    html: `
+<h2 style="text-align: center">TERMO DE CONSENTIMENTO PARA USO DE INTELIG\xCANCIA ARTIFICIAL</h2>
+<p></p>
+<p style="text-align: justify">Eu, ${f("paciente.nome")}, CPF ${f("paciente.cpf")}, autorizo que ${f("psicologa.nome")}, ${f("psicologa.titulo")}, CRP ${f("psicologa.crp")}, utilize ferramentas de intelig\xEAncia artificial para apoiar o registro do meu atendimento, como a transcri\xE7\xE3o de sess\xF5es on-line e a prepara\xE7\xE3o de rascunhos da evolu\xE7\xE3o.</p>
+<p style="text-align: justify">Estou ciente de que:</p>
+<ul>
+<li><p style="text-align: justify">a autoriza\xE7\xE3o \xE9 opcional, e recusar ou revogar n\xE3o muda em nada o atendimento;</p></li>
+<li><p style="text-align: justify">todo texto gerado \xE9 revisado pela profissional antes de entrar no prontu\xE1rio;</p></li>
+<li><p style="text-align: justify">nenhuma grava\xE7\xE3o de \xE1udio ou v\xEDdeo \xE9 guardada; o texto \xE9 armazenado de forma criptografada e s\xF3 a profissional respons\xE1vel tem acesso a ele;</p></li>
+<li><p style="text-align: justify">o tratamento desses dados de sa\xFAde segue a Lei Geral de Prote\xE7\xE3o de Dados (art. 11, I) e o sigilo previsto no C\xF3digo de \xC9tica Profissional do Psic\xF3logo;</p></li>
+<li><p style="text-align: justify">posso revogar esta autoriza\xE7\xE3o a qualquer momento, por escrito ou diretamente com a profissional.</p></li>
+</ul>
+<p></p>
+<p style="text-align: right">${f("clinica.nome")}, ${f("hoje")}.</p>
+<p></p>
+<p>______________________________________________</p>
+<p>${f("paciente.nome")} (ou respons\xE1vel legal)</p>`
+  }
+];
+var systemTemplate = (key2) => SYSTEM_TEMPLATES.find((t) => t.key === key2);
+
+// server/routes/document-templates.ts
+init_storage();
+var router4 = Router4();
+router4.use(requireAuth, requireCompany);
+async function whoIs(req) {
+  const user = req.user;
+  const psychologist = await storage.getPsychologistByUserId(req.companyId, user.id);
+  return { user, isAdmin: user.role === "admin", psychologistId: psychologist?.id ?? null };
+}
+var bodySchema = z11.object({
+  title: z11.string().trim().min(2, "D\xEA um nome ao modelo.").max(120),
+  content: z11.unknown()
+});
+function parseBody(body) {
+  const parsed = bodySchema.safeParse(body);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Dados inv\xE1lidos." };
+  try {
+    return { title: parsed.data.title, content: cleanDocContent(parsed.data.content, { allowFields: true }) };
+  } catch (e) {
+    if (e instanceof DocContentError) return { error: e.message };
+    throw e;
+  }
+}
+var keyOk = async (companyId, key2) => {
+  if (systemTemplate(key2)) return true;
+  if (!/^custom_\d+$/.test(key2)) return false;
+  const [row] = await db.select({ id: documentTemplates.id }).from(documentTemplates).where(and9(eq13(documentTemplates.companyId, companyId), eq13(documentTemplates.psychologistId, CLINIC_TEMPLATE), eq13(documentTemplates.key, key2)));
+  return !!row;
+};
+async function upsert(companyId, psychologistId, key2, title, content, userId) {
+  const [row] = await db.insert(documentTemplates).values({ companyId, psychologistId, key: key2, title, content, updatedBy: userId }).onConflictDoUpdate({
+    target: [documentTemplates.companyId, documentTemplates.psychologistId, documentTemplates.key],
+    set: { title, content, updatedBy: userId, updatedAt: /* @__PURE__ */ new Date() }
+  }).returning();
+  return row;
+}
+router4.get("/", async (req, res) => {
+  try {
+    const me = await whoIs(req);
+    if (!me.isAdmin && me.psychologistId === null) return res.status(403).json({ message: "Sem acesso aos modelos de documentos." });
+    const scopes = me.psychologistId !== null ? [CLINIC_TEMPLATE, me.psychologistId] : [CLINIC_TEMPLATE];
+    const rows2 = await db.select({
+      key: documentTemplates.key,
+      psychologistId: documentTemplates.psychologistId,
+      title: documentTemplates.title,
+      content: documentTemplates.content,
+      active: documentTemplates.active,
+      updatedAt: documentTemplates.updatedAt
+    }).from(documentTemplates).where(and9(eq13(documentTemplates.companyId, req.companyId), inArray2(documentTemplates.psychologistId, scopes)));
+    res.json({
+      clinic: rows2.filter((r) => r.psychologistId === CLINIC_TEMPLATE).map(({ psychologistId, ...r }) => r),
+      mine: rows2.filter((r) => r.psychologistId !== CLINIC_TEMPLATE).map(({ psychologistId, ...r }) => r),
+      canEditClinic: me.isAdmin,
+      canHaveOwn: me.psychologistId !== null
+    });
+  } catch (error) {
+    console.error("document templates list error:", error);
+    res.status(500).json({ message: "Erro ao carregar os modelos." });
+  }
+});
+router4.post("/clinic", async (req, res) => {
+  try {
+    const me = await whoIs(req);
+    if (!me.isAdmin) return res.status(403).json({ message: "S\xF3 a administra\xE7\xE3o cria modelos da cl\xEDnica." });
+    const body = parseBody(req.body);
+    if ("error" in body) return res.status(400).json({ message: body.error });
+    const [{ next }] = await db.select({ next: sql7`coalesce(max(substring(${documentTemplates.key} from 8)::int), 0) + 1` }).from(documentTemplates).where(and9(eq13(documentTemplates.companyId, req.companyId), like(documentTemplates.key, "custom\\_%")));
+    const row = await upsert(req.companyId, CLINIC_TEMPLATE, `custom_${next}`, body.title, body.content, me.user.id);
+    res.status(201).json({ key: row.key });
+  } catch (error) {
+    console.error("document template create error:", error);
+    res.status(500).json({ message: "Erro ao criar o modelo." });
+  }
+});
+router4.put("/clinic/:key", async (req, res) => {
+  try {
+    const me = await whoIs(req);
+    if (!me.isAdmin) return res.status(403).json({ message: "S\xF3 a administra\xE7\xE3o edita os modelos da cl\xEDnica." });
+    if (!await keyOk(req.companyId, req.params.key)) return res.status(404).json({ message: "Modelo n\xE3o encontrado." });
+    const body = parseBody(req.body);
+    if ("error" in body) return res.status(400).json({ message: body.error });
+    await upsert(req.companyId, CLINIC_TEMPLATE, req.params.key, body.title, body.content, me.user.id);
+    res.json({ ok: true });
+  } catch (error) {
+    console.error("document template save error:", error);
+    res.status(500).json({ message: "Erro ao salvar o modelo." });
+  }
+});
+router4.patch("/clinic/:key/active", async (req, res) => {
+  try {
+    const me = await whoIs(req);
+    if (!me.isAdmin) return res.status(403).json({ message: "S\xF3 a administra\xE7\xE3o altera os modelos da cl\xEDnica." });
+    const active = z11.boolean().safeParse(req.body?.active);
+    if (!active.success) return res.status(400).json({ message: "Dados inv\xE1lidos." });
+    const updated = await db.update(documentTemplates).set({ active: active.data, updatedBy: me.user.id, updatedAt: /* @__PURE__ */ new Date() }).where(
+      and9(
+        eq13(documentTemplates.companyId, req.companyId),
+        eq13(documentTemplates.psychologistId, CLINIC_TEMPLATE),
+        eq13(documentTemplates.key, req.params.key),
+        like(documentTemplates.key, "custom\\_%")
+      )
+    ).returning({ id: documentTemplates.id });
+    if (!updated.length) return res.status(404).json({ message: "Modelo n\xE3o encontrado." });
+    res.json({ ok: true });
+  } catch (error) {
+    console.error("document template active error:", error);
+    res.status(500).json({ message: "Erro ao alterar o modelo." });
+  }
+});
+router4.delete("/clinic/:key", async (req, res) => {
+  try {
+    const me = await whoIs(req);
+    if (!me.isAdmin) return res.status(403).json({ message: "S\xF3 a administra\xE7\xE3o altera os modelos da cl\xEDnica." });
+    if (!systemTemplate(req.params.key)) return res.status(400).json({ message: "Modelos criados pela cl\xEDnica podem ser desativados, n\xE3o restaurados." });
+    await db.delete(documentTemplates).where(
+      and9(
+        eq13(documentTemplates.companyId, req.companyId),
+        eq13(documentTemplates.psychologistId, CLINIC_TEMPLATE),
+        eq13(documentTemplates.key, req.params.key)
+      )
+    );
+    res.json({ ok: true });
+  } catch (error) {
+    console.error("document template reset error:", error);
+    res.status(500).json({ message: "Erro ao restaurar o modelo." });
+  }
+});
+router4.put("/mine/:key", async (req, res) => {
+  try {
+    const me = await whoIs(req);
+    if (me.psychologistId === null) return res.status(403).json({ message: "S\xF3 profissionais com agenda t\xEAm vers\xE3o pr\xF3pria dos modelos." });
+    if (!await keyOk(req.companyId, req.params.key)) return res.status(404).json({ message: "Modelo n\xE3o encontrado." });
+    const body = parseBody(req.body);
+    if ("error" in body) return res.status(400).json({ message: body.error });
+    await upsert(req.companyId, me.psychologistId, req.params.key, body.title, body.content, me.user.id);
+    res.json({ ok: true });
+  } catch (error) {
+    console.error("document template own save error:", error);
+    res.status(500).json({ message: "Erro ao salvar a sua vers\xE3o." });
+  }
+});
+router4.delete("/mine/:key", async (req, res) => {
+  try {
+    const me = await whoIs(req);
+    if (me.psychologistId === null) return res.status(403).json({ message: "Sem vers\xE3o pr\xF3pria." });
+    await db.delete(documentTemplates).where(
+      and9(
+        eq13(documentTemplates.companyId, req.companyId),
+        eq13(documentTemplates.psychologistId, me.psychologistId),
+        eq13(documentTemplates.key, req.params.key)
+      )
+    );
+    res.json({ ok: true });
+  } catch (error) {
+    console.error("document template own reset error:", error);
+    res.status(500).json({ message: "Erro ao remover a sua vers\xE3o." });
+  }
+});
+var document_templates_default = router4;
+
 // server/routes/meetings.ts
 init_db();
 init_schema();
 init_patient_schema();
-import { Router as Router3 } from "express";
-import { eq as eq11, and as and8, gte as gte3, lte as lte2, desc as desc2 } from "drizzle-orm";
-import { z as z9 } from "zod";
-var router3 = Router3();
+import { Router as Router5 } from "express";
+import { eq as eq14, and as and10, gte as gte4, lte as lte2, desc as desc3 } from "drizzle-orm";
+import { z as z12 } from "zod";
+var router5 = Router5();
 function requireAuth2(req, res, next) {
   if (!req.isAuthenticated()) return res.status(401).json({ error: "N\xE3o autenticado" });
   next();
@@ -5863,24 +6658,24 @@ function handleGoogleError(res, error) {
   console.error("Google API error:", error);
   return res.status(500).json({ error: "Erro de comunica\xE7\xE3o com o Google" });
 }
-router3.get("/", requireAuth2, async (req, res) => {
+router5.get("/", requireAuth2, async (req, res) => {
   try {
     const user = req.user;
     const { status, dateFrom, dateTo, patientId } = req.query;
     const conditions = [];
-    conditions.push(eq11(meetings.psychologistId, user.id));
-    conditions.push(eq11(meetings.companyId, req.companyId));
+    conditions.push(eq14(meetings.psychologistId, user.id));
+    conditions.push(eq14(meetings.companyId, req.companyId));
     if (status && status !== "all") {
-      conditions.push(eq11(meetings.status, status));
+      conditions.push(eq14(meetings.status, status));
     }
     if (dateFrom) {
-      conditions.push(gte3(meetings.scheduledAt, new Date(dateFrom)));
+      conditions.push(gte4(meetings.scheduledAt, new Date(dateFrom)));
     }
     if (dateTo) {
       conditions.push(lte2(meetings.scheduledAt, new Date(dateTo)));
     }
     if (patientId) {
-      conditions.push(eq11(meetings.patientId, parseInt(patientId)));
+      conditions.push(eq14(meetings.patientId, parseInt(patientId)));
     }
     const baseQuery = db.select({
       id: meetings.id,
@@ -5905,8 +6700,8 @@ router3.get("/", requireAuth2, async (req, res) => {
       patientFullName: patients.fullName,
       patientPhone: patients.phone,
       patientPhotoUrl: patients.photoUrl
-    }).from(meetings).leftJoin(patients, eq11(meetings.patientId, patients.id)).orderBy(desc2(meetings.scheduledAt));
-    const rows2 = conditions.length > 0 ? await baseQuery.where(and8(...conditions)) : await baseQuery;
+    }).from(meetings).leftJoin(patients, eq14(meetings.patientId, patients.id)).orderBy(desc3(meetings.scheduledAt));
+    const rows2 = conditions.length > 0 ? await baseQuery.where(and10(...conditions)) : await baseQuery;
     const today = /* @__PURE__ */ new Date();
     today.setHours(0, 0, 0, 0);
     const tomorrow = new Date(today);
@@ -5921,7 +6716,7 @@ router3.get("/", requireAuth2, async (req, res) => {
     res.status(500).json({ error: "Erro ao listar reuni\xF5es" });
   }
 });
-router3.get("/:id", requireAuth2, async (req, res) => {
+router5.get("/:id", requireAuth2, async (req, res) => {
   try {
     const id2 = parseInt(req.params.id);
     const rows2 = await db.select({
@@ -5947,7 +6742,7 @@ router3.get("/:id", requireAuth2, async (req, res) => {
       patientFullName: patients.fullName,
       patientPhone: patients.phone,
       patientPhotoUrl: patients.photoUrl
-    }).from(meetings).leftJoin(patients, eq11(meetings.patientId, patients.id)).where(eq11(meetings.id, id2));
+    }).from(meetings).leftJoin(patients, eq14(meetings.patientId, patients.id)).where(eq14(meetings.id, id2));
     if (!rows2.length) return res.status(404).json({ error: "Reuni\xE3o n\xE3o encontrada" });
     const meeting = rows2[0];
     if (!canAccessMeeting(req, meeting)) {
@@ -5958,27 +6753,27 @@ router3.get("/:id", requireAuth2, async (req, res) => {
     res.status(500).json({ error: "Erro ao buscar reuni\xE3o" });
   }
 });
-var createSchema = z9.object({
-  patientId: z9.number().int().positive(),
-  title: z9.string().optional(),
-  description: z9.string().optional(),
-  scheduledAt: z9.string(),
-  durationMinutes: z9.number().int().positive().default(50),
-  sendLinkNow: z9.boolean().optional().default(false),
-  appointmentId: z9.number().int().positive().optional()
+var createSchema = z12.object({
+  patientId: z12.number().int().positive(),
+  title: z12.string().optional(),
+  description: z12.string().optional(),
+  scheduledAt: z12.string(),
+  durationMinutes: z12.number().int().positive().default(50),
+  sendLinkNow: z12.boolean().optional().default(false),
+  appointmentId: z12.number().int().positive().optional()
 });
-router3.post("/", requireAuth2, async (req, res) => {
+router5.post("/", requireAuth2, async (req, res) => {
   try {
     const user = req.user;
     const body = createSchema.parse(req.body);
     const psychologistId = user.id;
-    const patientRows2 = await db.select().from(patients).where(and8(eq11(patients.id, body.patientId), eq11(patients.companyId, req.companyId)));
+    const patientRows2 = await db.select().from(patients).where(and10(eq14(patients.id, body.patientId), eq14(patients.companyId, req.companyId)));
     if (!patientRows2.length) return res.status(404).json({ error: "Paciente n\xE3o encontrado" });
     const patient = patientRows2[0];
     const scheduledAt = new Date(body.scheduledAt);
     const endDateTime = new Date(scheduledAt.getTime() + body.durationMinutes * 6e4);
     const title = body.title || `Sess\xE3o com ${patient.fullName}`;
-    const tokenRows = await db.select().from(googleTokens).where(eq11(googleTokens.userId, psychologistId));
+    const tokenRows = await db.select().from(googleTokens).where(eq14(googleTokens.userId, psychologistId));
     const hasGoogleCalendar = tokenRows.length > 0;
     let googleEventId = null;
     let meetLink = null;
@@ -6024,7 +6819,7 @@ router3.post("/", requireAuth2, async (req, res) => {
     }).returning();
     res.status(201).json({ ...meeting, emailSent, hasGoogleCalendar });
   } catch (error) {
-    if (error instanceof z9.ZodError) {
+    if (error instanceof z12.ZodError) {
       return res.status(400).json({ error: error.errors });
     }
     if (isGoogleTokenExpired(error)) {
@@ -6034,10 +6829,10 @@ router3.post("/", requireAuth2, async (req, res) => {
     res.status(500).json({ error: "Erro ao criar reuni\xE3o" });
   }
 });
-router3.patch("/:id", requireAuth2, async (req, res) => {
+router5.patch("/:id", requireAuth2, async (req, res) => {
   try {
     const id2 = parseInt(req.params.id);
-    const rows2 = await db.select().from(meetings).where(eq11(meetings.id, id2));
+    const rows2 = await db.select().from(meetings).where(eq14(meetings.id, id2));
     if (!rows2.length) return res.status(404).json({ error: "Reuni\xE3o n\xE3o encontrada" });
     const meeting = rows2[0];
     if (!canAccessMeeting(req, meeting)) {
@@ -6077,32 +6872,32 @@ router3.patch("/:id", requireAuth2, async (req, res) => {
         }
       }
     }
-    const [updated] = await db.update(meetings).set(updates).where(eq11(meetings.id, id2)).returning();
+    const [updated] = await db.update(meetings).set(updates).where(eq14(meetings.id, id2)).returning();
     res.json(updated);
   } catch (error) {
     if (isGoogleTokenExpired(error)) return handleGoogleError(res, error);
     res.status(500).json({ error: "Erro ao atualizar reuni\xE3o" });
   }
 });
-router3.post("/:id/start", requireAuth2, async (req, res) => {
+router5.post("/:id/start", requireAuth2, async (req, res) => {
   try {
     const id2 = parseInt(req.params.id);
-    const rows2 = await db.select().from(meetings).where(eq11(meetings.id, id2));
+    const rows2 = await db.select().from(meetings).where(eq14(meetings.id, id2));
     if (!rows2.length) return res.status(404).json({ error: "Reuni\xE3o n\xE3o encontrada" });
     const meeting = rows2[0];
     if (!canAccessMeeting(req, meeting)) {
       return res.status(403).json({ error: "Acesso negado" });
     }
-    const [updated] = await db.update(meetings).set({ status: "active", startedAt: /* @__PURE__ */ new Date(), updatedAt: /* @__PURE__ */ new Date() }).where(eq11(meetings.id, id2)).returning();
+    const [updated] = await db.update(meetings).set({ status: "active", startedAt: /* @__PURE__ */ new Date(), updatedAt: /* @__PURE__ */ new Date() }).where(eq14(meetings.id, id2)).returning();
     res.json(updated);
   } catch (error) {
     res.status(500).json({ error: "Erro ao iniciar reuni\xE3o" });
   }
 });
-router3.post("/:id/end", requireAuth2, async (req, res) => {
+router5.post("/:id/end", requireAuth2, async (req, res) => {
   try {
     const id2 = parseInt(req.params.id);
-    const rows2 = await db.select().from(meetings).where(eq11(meetings.id, id2));
+    const rows2 = await db.select().from(meetings).where(eq14(meetings.id, id2));
     if (!rows2.length) return res.status(404).json({ error: "Reuni\xE3o n\xE3o encontrada" });
     const meeting = rows2[0];
     if (!canAccessMeeting(req, meeting)) {
@@ -6118,31 +6913,31 @@ router3.post("/:id/end", requireAuth2, async (req, res) => {
       actualDuration,
       notes: notes || meeting.notes,
       updatedAt: /* @__PURE__ */ new Date()
-    }).where(eq11(meetings.id, id2)).returning();
+    }).where(eq14(meetings.id, id2)).returning();
     res.json(updated);
   } catch (error) {
     res.status(500).json({ error: "Erro ao encerrar reuni\xE3o" });
   }
 });
-router3.patch("/:id/notes", requireAuth2, async (req, res) => {
+router5.patch("/:id/notes", requireAuth2, async (req, res) => {
   try {
     const id2 = parseInt(req.params.id);
-    const rows2 = await db.select().from(meetings).where(eq11(meetings.id, id2));
+    const rows2 = await db.select().from(meetings).where(eq14(meetings.id, id2));
     if (!rows2.length) return res.status(404).json({ error: "Reuni\xE3o n\xE3o encontrada" });
     const meeting = rows2[0];
     if (!canAccessMeeting(req, meeting)) {
       return res.status(403).json({ error: "Acesso negado" });
     }
-    const [updated] = await db.update(meetings).set({ notes: req.body.notes, updatedAt: /* @__PURE__ */ new Date() }).where(eq11(meetings.id, id2)).returning();
+    const [updated] = await db.update(meetings).set({ notes: req.body.notes, updatedAt: /* @__PURE__ */ new Date() }).where(eq14(meetings.id, id2)).returning();
     res.json(updated);
   } catch (error) {
     res.status(500).json({ error: "Erro ao salvar anota\xE7\xF5es" });
   }
 });
-router3.post("/:id/send-link", requireAuth2, async (req, res) => {
+router5.post("/:id/send-link", requireAuth2, async (req, res) => {
   try {
     const id2 = parseInt(req.params.id);
-    const rows2 = await db.select().from(meetings).where(eq11(meetings.id, id2));
+    const rows2 = await db.select().from(meetings).where(eq14(meetings.id, id2));
     if (!rows2.length) return res.status(404).json({ error: "Reuni\xE3o n\xE3o encontrada" });
     const meeting = rows2[0];
     if (!canAccessMeeting(req, meeting)) {
@@ -6153,7 +6948,7 @@ router3.post("/:id/send-link", requireAuth2, async (req, res) => {
     try {
       const sent = await inviteToMeetingEvent(meeting.psychologistId, meeting.googleEventId, meeting.patientEmail);
       if (sent) {
-        await db.update(meetings).set({ linkSentAt: /* @__PURE__ */ new Date(), updatedAt: /* @__PURE__ */ new Date() }).where(eq11(meetings.id, id2));
+        await db.update(meetings).set({ linkSentAt: /* @__PURE__ */ new Date(), updatedAt: /* @__PURE__ */ new Date() }).where(eq14(meetings.id, id2));
       }
       res.json({ sent });
     } catch (emailErr) {
@@ -6167,10 +6962,10 @@ router3.post("/:id/send-link", requireAuth2, async (req, res) => {
     res.status(500).json({ error: "Erro ao enviar link" });
   }
 });
-router3.delete("/:id", requireAuth2, async (req, res) => {
+router5.delete("/:id", requireAuth2, async (req, res) => {
   try {
     const id2 = parseInt(req.params.id);
-    const rows2 = await db.select().from(meetings).where(eq11(meetings.id, id2));
+    const rows2 = await db.select().from(meetings).where(eq14(meetings.id, id2));
     if (!rows2.length) return res.status(404).json({ error: "Reuni\xE3o n\xE3o encontrada" });
     const meeting = rows2[0];
     if (!canAccessMeeting(req, meeting)) {
@@ -6185,36 +6980,22 @@ router3.delete("/:id", requireAuth2, async (req, res) => {
         }
       }
     }
-    await db.update(meetings).set({ status: "cancelled", updatedAt: /* @__PURE__ */ new Date() }).where(eq11(meetings.id, id2));
+    await db.update(meetings).set({ status: "cancelled", updatedAt: /* @__PURE__ */ new Date() }).where(eq14(meetings.id, id2));
     res.json({ success: true });
   } catch (error) {
     if (isGoogleTokenExpired(error)) return handleGoogleError(res, error);
     res.status(500).json({ error: "Erro ao cancelar reuni\xE3o" });
   }
 });
-var meetings_default = router3;
+var meetings_default = router5;
 
 // server/routes/profile.ts
 init_db();
 init_schema();
-import { Router as Router4 } from "express";
-import { and as and9, eq as eq12 } from "drizzle-orm";
+import { Router as Router6 } from "express";
+import { and as and11, eq as eq15 } from "drizzle-orm";
 import multer2 from "multer";
-
-// shared/professional-title.ts
-var PROFESSIONAL_TITLES = ["psicologa", "psicanalista"];
-function isProfessionalTitle(v) {
-  return typeof v === "string" && PROFESSIONAL_TITLES.includes(v);
-}
-function professionalTitleLabel(t) {
-  return t === "psicanalista" ? "Psicanalista" : "Psic\xF3loga";
-}
-function professionalTitleLower(t) {
-  return professionalTitleLabel(t).toLowerCase();
-}
-
-// server/routes/profile.ts
-var router4 = Router4();
+var router6 = Router6();
 var avatarUpload = multer2({
   storage: multer2.memoryStorage(),
   limits: { fileSize: 4 * 1024 * 1024 },
@@ -6238,17 +7019,17 @@ function calcAge(birthDate2) {
   if (m < 0 || m === 0 && today.getDate() < birth.getDate()) age--;
   return age;
 }
-router4.use(requireAuth3);
-var ownProfile = (companyId, userId) => and9(eq12(psychologists.userId, userId), eq12(psychologists.companyId, companyId));
-router4.get("/", async (req, res) => {
+router6.use(requireAuth3);
+var ownProfile = (companyId, userId) => and11(eq15(psychologists.userId, userId), eq15(psychologists.companyId, companyId));
+router6.get("/", async (req, res) => {
   try {
     const user = req.user;
-    const [userData] = await db.select().from(users).where(eq12(users.id, user.id));
+    const [userData] = await db.select().from(users).where(eq15(users.id, user.id));
     if (!userData) return res.status(404).json({ error: "Usu\xE1rio n\xE3o encontrado." });
     const [psychData] = await db.select().from(psychologists).where(ownProfile(req.companyId, user.id));
     let specializations = [];
     if (psychData) {
-      const rows2 = await db.select({ id: specializationAreas.id, name: specializationAreas.name, category: specializationAreas.category }).from(psychologistSpecializations).innerJoin(specializationAreas, eq12(psychologistSpecializations.specializationAreaId, specializationAreas.id)).where(eq12(psychologistSpecializations.psychologistId, psychData.id));
+      const rows2 = await db.select({ id: specializationAreas.id, name: specializationAreas.name, category: specializationAreas.category }).from(psychologistSpecializations).innerJoin(specializationAreas, eq15(psychologistSpecializations.specializationAreaId, specializationAreas.id)).where(eq15(psychologistSpecializations.psychologistId, psychData.id));
       specializations = rows2;
     }
     const { password, profileImageData, ...safeUser } = userData;
@@ -6263,7 +7044,7 @@ router4.get("/", async (req, res) => {
     return res.status(500).json({ error: "Erro interno." });
   }
 });
-router4.patch("/", async (req, res) => {
+router6.patch("/", async (req, res) => {
   try {
     const user = req.user;
     const { fullName: fullName2, phone: phone2, birthDate: birthDate2, crpNumber, cpf: cpf2, bio, professionalTitle, pixKey } = req.body;
@@ -6276,7 +7057,7 @@ router4.patch("/", async (req, res) => {
     if (fullName2 !== void 0) userUpdate.fullName = fullName2;
     if (birthDate2 !== void 0) userUpdate.birthDate = birthDate2 || null;
     if (Object.keys(userUpdate).length > 0) {
-      await db.update(users).set(userUpdate).where(eq12(users.id, user.id));
+      await db.update(users).set(userUpdate).where(eq15(users.id, user.id));
     }
     const psychUpdate = {};
     if (phone2 !== void 0) psychUpdate.phone = phone2 || null;
@@ -6295,7 +7076,7 @@ router4.patch("/", async (req, res) => {
         await db.update(psychologists).set(psychUpdate).where(ownProfile(req.companyId, user.id));
       }
     }
-    const [updated] = await db.select().from(users).where(eq12(users.id, user.id));
+    const [updated] = await db.select().from(users).where(eq15(users.id, user.id));
     const [updatedPsych] = await db.select().from(psychologists).where(ownProfile(req.companyId, user.id));
     const { password, profileImageData, ...safeUser } = updated;
     return res.json({ ...safeUser, psychologist: updatedPsych || null, age: calcAge(updated.birthDate) });
@@ -6304,7 +7085,7 @@ router4.patch("/", async (req, res) => {
     return res.status(500).json({ error: "Erro interno." });
   }
 });
-router4.put("/specializations", async (req, res) => {
+router6.put("/specializations", async (req, res) => {
   try {
     const user = req.user;
     const { specializationIds } = req.body;
@@ -6313,20 +7094,20 @@ router4.put("/specializations", async (req, res) => {
     }
     const [psych] = await db.select().from(psychologists).where(ownProfile(req.companyId, user.id));
     if (!psych) return res.status(404).json({ error: "Perfil de psic\xF3loga n\xE3o encontrado." });
-    await db.delete(psychologistSpecializations).where(eq12(psychologistSpecializations.psychologistId, psych.id));
+    await db.delete(psychologistSpecializations).where(eq15(psychologistSpecializations.psychologistId, psych.id));
     if (specializationIds.length > 0) {
       await db.insert(psychologistSpecializations).values(
         specializationIds.map((id2) => ({ psychologistId: psych.id, specializationAreaId: id2 }))
       );
     }
-    const rows2 = await db.select({ id: specializationAreas.id, name: specializationAreas.name, category: specializationAreas.category }).from(psychologistSpecializations).innerJoin(specializationAreas, eq12(psychologistSpecializations.specializationAreaId, specializationAreas.id)).where(eq12(psychologistSpecializations.psychologistId, psych.id));
+    const rows2 = await db.select({ id: specializationAreas.id, name: specializationAreas.name, category: specializationAreas.category }).from(psychologistSpecializations).innerJoin(specializationAreas, eq15(psychologistSpecializations.specializationAreaId, specializationAreas.id)).where(eq15(psychologistSpecializations.psychologistId, psych.id));
     return res.json({ specializations: rows2 });
   } catch (e) {
     console.error("PUT /api/profile/specializations error:", e);
     return res.status(500).json({ error: "Erro interno." });
   }
 });
-router4.post(
+router6.post(
   "/avatar",
   (req, res, next) => {
     avatarUpload.single("avatar")(req, res, (err) => {
@@ -6343,14 +7124,14 @@ router4.post(
     try {
       const user = req.user;
       if (!req.file) return res.status(400).json({ error: "Nenhum arquivo enviado." });
-      const [existingUser] = await db.select().from(users).where(eq12(users.id, user.id));
+      const [existingUser] = await db.select().from(users).where(eq15(users.id, user.id));
       if (!existingUser) return res.status(404).json({ error: "Usu\xE1rio n\xE3o encontrado." });
       const imageUrl = `/api/users/${user.id}/photo`;
       await db.update(users).set({
         profileImage: imageUrl,
         profileImageData: req.file.buffer,
         profileImageMimeType: req.file.mimetype
-      }).where(eq12(users.id, user.id));
+      }).where(eq15(users.id, user.id));
       return res.json({ profileImage: imageUrl });
     } catch (e) {
       console.error("POST /api/profile/avatar error:", e);
@@ -6358,20 +7139,20 @@ router4.post(
     }
   }
 );
-var profile_default = router4;
+var profile_default = router6;
 
 // server/routes/specialization-areas.ts
 init_db();
 init_schema();
-import { Router as Router5 } from "express";
-import { eq as eq13 } from "drizzle-orm";
-var router5 = Router5();
+import { Router as Router7 } from "express";
+import { eq as eq16 } from "drizzle-orm";
+var router7 = Router7();
 function requireAuth4(req, res, next) {
   if (!req.isAuthenticated()) return res.status(401).json({ error: "N\xE3o autenticado." });
   next();
 }
-router5.use(requireAuth4);
-router5.get("/", async (_req, res) => {
+router7.use(requireAuth4);
+router7.get("/", async (_req, res) => {
   try {
     const areas = await db.select().from(specializationAreas).orderBy(specializationAreas.category, specializationAreas.name);
     const grouped = {};
@@ -6386,11 +7167,11 @@ router5.get("/", async (_req, res) => {
     return res.status(500).json({ error: "Erro interno." });
   }
 });
-router5.post("/", async (req, res) => {
+router7.post("/", async (req, res) => {
   try {
     const { name: name2, category } = req.body;
     if (!name2 || !name2.trim()) return res.status(400).json({ error: "Nome \xE9 obrigat\xF3rio." });
-    const [existing] = await db.select().from(specializationAreas).where(eq13(specializationAreas.name, name2.trim()));
+    const [existing] = await db.select().from(specializationAreas).where(eq16(specializationAreas.name, name2.trim()));
     if (existing) return res.json(existing);
     const [created] = await db.insert(specializationAreas).values({ name: name2.trim(), category: category || "Personalizada", isCustom: true }).returning();
     return res.status(201).json(created);
@@ -6399,22 +7180,22 @@ router5.post("/", async (req, res) => {
     return res.status(500).json({ error: "Erro interno." });
   }
 });
-var specialization_areas_default = router5;
+var specialization_areas_default = router7;
 
 // server/routes/admin-psychologists.ts
 init_db();
 init_schema();
 init_schema();
-import { Router as Router6 } from "express";
-import { eq as eq14, and as and10, ne as ne2, sql as sql7 } from "drizzle-orm";
-var router6 = Router6();
+import { Router as Router8 } from "express";
+import { eq as eq17, and as and12, ne as ne2, sql as sql8 } from "drizzle-orm";
+var router8 = Router8();
 function requireAdmin2(req, res, next) {
   if (!req.isAuthenticated()) return res.status(401).json({ error: "N\xE3o autenticado." });
   const user = req.user;
   if (user.role !== "admin") return res.status(403).json({ error: "Acesso restrito ao administrador." });
   next();
 }
-router6.use(requireAdmin2);
+router8.use(requireAdmin2);
 function calcAge2(birthDate2) {
   if (!birthDate2) return null;
   const [year, month, day2] = birthDate2.split("-").map(Number);
@@ -6433,38 +7214,38 @@ function monthsAgo(dateStr) {
   return (now.getFullYear() - start.getFullYear()) * 12 + (now.getMonth() - start.getMonth());
 }
 async function findPsych(companyId, id2) {
-  const [psych] = await db.select().from(psychologists).where(and10(eq14(psychologists.id, id2), eq14(psychologists.companyId, companyId)));
+  const [psych] = await db.select().from(psychologists).where(and12(eq17(psychologists.id, id2), eq17(psychologists.companyId, companyId)));
   return psych;
 }
 async function findUserInCompany(companyId, userId) {
   const [row] = await db.select({ user: users, membershipStatus: companyMemberships.status }).from(users).leftJoin(
     companyMemberships,
-    and10(eq14(companyMemberships.userId, users.id), eq14(companyMemberships.companyId, companyId))
-  ).where(eq14(users.id, userId));
+    and12(eq17(companyMemberships.userId, users.id), eq17(companyMemberships.companyId, companyId))
+  ).where(eq17(users.id, userId));
   if (!row) return void 0;
   const { password, ...safeUser } = row.user;
   return { ...safeUser, status: row.membershipStatus ?? "inactive" };
 }
 async function isInOtherCompany(companyId, userId) {
-  const [other] = await db.select({ id: companyMemberships.id }).from(companyMemberships).where(and10(eq14(companyMemberships.userId, userId), ne2(companyMemberships.companyId, companyId))).limit(1);
+  const [other] = await db.select({ id: companyMemberships.id }).from(companyMemberships).where(and12(eq17(companyMemberships.userId, userId), ne2(companyMemberships.companyId, companyId))).limit(1);
   return !!other;
 }
 async function setStatusInCompany(companyId, userId, status) {
-  await db.update(companyMemberships).set({ status }).where(and10(eq14(companyMemberships.userId, userId), eq14(companyMemberships.companyId, companyId)));
+  await db.update(companyMemberships).set({ status }).where(and12(eq17(companyMemberships.userId, userId), eq17(companyMemberships.companyId, companyId)));
   if (status === "active") {
-    await db.update(users).set({ status: "active" }).where(eq14(users.id, userId));
+    await db.update(users).set({ status: "active" }).where(eq17(users.id, userId));
   }
 }
 async function getSpecializationsForPsych(psychId) {
-  return db.select({ id: specializationAreas.id, name: specializationAreas.name, category: specializationAreas.category }).from(psychologistSpecializations).innerJoin(specializationAreas, eq14(psychologistSpecializations.specializationAreaId, specializationAreas.id)).where(eq14(psychologistSpecializations.psychologistId, psychId));
+  return db.select({ id: specializationAreas.id, name: specializationAreas.name, category: specializationAreas.category }).from(psychologistSpecializations).innerJoin(specializationAreas, eq17(psychologistSpecializations.specializationAreaId, specializationAreas.id)).where(eq17(psychologistSpecializations.psychologistId, psychId));
 }
-router6.get("/", async (req, res) => {
+router8.get("/", async (req, res) => {
   try {
     const { search, status, specializationId } = req.query;
-    const rows2 = await db.select({ psych: psychologists, user: users, membershipStatus: companyMemberships.status }).from(psychologists).innerJoin(users, eq14(psychologists.userId, users.id)).leftJoin(
+    const rows2 = await db.select({ psych: psychologists, user: users, membershipStatus: companyMemberships.status }).from(psychologists).innerJoin(users, eq17(psychologists.userId, users.id)).leftJoin(
       companyMemberships,
-      and10(eq14(companyMemberships.userId, users.id), eq14(companyMemberships.companyId, req.companyId))
-    ).where(eq14(psychologists.companyId, req.companyId)).orderBy(users.fullName);
+      and12(eq17(companyMemberships.userId, users.id), eq17(companyMemberships.companyId, req.companyId))
+    ).where(eq17(psychologists.companyId, req.companyId)).orderBy(users.fullName);
     let psychList = rows2.map((r) => ({ psych: r.psych, user: { ...r.user, status: r.membershipStatus ?? "inactive" } }));
     if (search) {
       const lower = search.toLowerCase();
@@ -6483,8 +7264,8 @@ router6.get("/", async (req, res) => {
         if (specializationId && !specs.some((s) => s.id === parseInt(specializationId))) {
           return null;
         }
-        const activePatientsCount = await db.select({ count: sql7`count(*)` }).from(patients).where(and10(eq14(patients.psychologistId, psych.id), eq14(patients.status, "active")));
-        const sessionsCount = await db.select({ count: sql7`count(*)` }).from(clinicalSessions).where(eq14(clinicalSessions.psychologistId, psych.id));
+        const activePatientsCount = await db.select({ count: sql8`count(*)` }).from(patients).where(and12(eq17(patients.psychologistId, psych.id), eq17(patients.status, "active")));
+        const sessionsCount = await db.select({ count: sql8`count(*)` }).from(clinicalSessions).where(eq17(clinicalSessions.psychologistId, psych.id));
         const { password, ...safeUser } = user;
         return {
           ...psych,
@@ -6503,7 +7284,7 @@ router6.get("/", async (req, res) => {
     return res.status(500).json({ error: "Erro interno." });
   }
 });
-router6.get("/:id", async (req, res) => {
+router8.get("/:id", async (req, res) => {
   try {
     const id2 = parseInt(req.params.id);
     const psych = await findPsych(req.companyId, id2);
@@ -6511,8 +7292,8 @@ router6.get("/:id", async (req, res) => {
     const user = await findUserInCompany(req.companyId, psych.userId);
     if (!user) return res.status(404).json({ error: "Usu\xE1rio n\xE3o encontrado." });
     const specs = await getSpecializationsForPsych(psych.id);
-    const activePatientsCount = await db.select({ count: sql7`count(*)` }).from(patients).where(and10(eq14(patients.psychologistId, psych.id), eq14(patients.status, "active")));
-    const sessionsCount = await db.select({ count: sql7`count(*)` }).from(clinicalSessions).where(eq14(clinicalSessions.psychologistId, psych.id));
+    const activePatientsCount = await db.select({ count: sql8`count(*)` }).from(patients).where(and12(eq17(patients.psychologistId, psych.id), eq17(patients.status, "active")));
+    const sessionsCount = await db.select({ count: sql8`count(*)` }).from(clinicalSessions).where(eq17(clinicalSessions.psychologistId, psych.id));
     return res.json({
       ...psych,
       user,
@@ -6527,7 +7308,7 @@ router6.get("/:id", async (req, res) => {
     return res.status(500).json({ error: "Erro interno." });
   }
 });
-router6.patch("/:id", async (req, res) => {
+router8.patch("/:id", async (req, res) => {
   try {
     const id2 = parseInt(req.params.id);
     const companyId = req.companyId;
@@ -6549,7 +7330,7 @@ router6.patch("/:id", async (req, res) => {
           error: "Esta psic\xF3loga tamb\xE9m atende em outra cl\xEDnica: nome, e-mail e nascimento s\xF3 podem ser alterados por ela, em Meu Perfil."
         });
       }
-      await db.update(users).set(userUpdate).where(eq14(users.id, psych.userId));
+      await db.update(users).set(userUpdate).where(eq17(users.id, psych.userId));
     }
     if (status !== void 0) {
       await setStatusInCompany(companyId, psych.userId, status === "active" ? "active" : "inactive");
@@ -6562,7 +7343,7 @@ router6.patch("/:id", async (req, res) => {
     if (professionalTitle !== void 0) psychUpdate.professionalTitle = professionalTitle;
     if (startedAtClinic !== void 0) psychUpdate.startedAtClinic = startedAtClinic || null;
     if (Object.keys(psychUpdate).length > 0) {
-      await db.update(psychologists).set(psychUpdate).where(eq14(psychologists.id, id2));
+      await db.update(psychologists).set(psychUpdate).where(eq17(psychologists.id, id2));
     }
     const updatedUser = await findUserInCompany(companyId, psych.userId);
     const updatedPsych = await findPsych(companyId, id2);
@@ -6578,7 +7359,7 @@ router6.patch("/:id", async (req, res) => {
     return res.status(500).json({ error: "Erro interno." });
   }
 });
-router6.put("/:id/specializations", async (req, res) => {
+router8.put("/:id/specializations", async (req, res) => {
   try {
     const id2 = parseInt(req.params.id);
     const { specializationIds } = req.body;
@@ -6587,7 +7368,7 @@ router6.put("/:id/specializations", async (req, res) => {
     }
     const psych = await findPsych(req.companyId, id2);
     if (!psych) return res.status(404).json({ error: "Psic\xF3loga n\xE3o encontrada." });
-    await db.delete(psychologistSpecializations).where(eq14(psychologistSpecializations.psychologistId, id2));
+    await db.delete(psychologistSpecializations).where(eq17(psychologistSpecializations.psychologistId, id2));
     if (specializationIds.length > 0) {
       await db.insert(psychologistSpecializations).values(
         specializationIds.map((sid) => ({ psychologistId: id2, specializationAreaId: sid }))
@@ -6600,7 +7381,7 @@ router6.put("/:id/specializations", async (req, res) => {
     return res.status(500).json({ error: "Erro interno." });
   }
 });
-router6.post("/:id/toggle-active", async (req, res) => {
+router8.post("/:id/toggle-active", async (req, res) => {
   try {
     const id2 = parseInt(req.params.id);
     const psych = await findPsych(req.companyId, id2);
@@ -6615,16 +7396,16 @@ router6.post("/:id/toggle-active", async (req, res) => {
     return res.status(500).json({ error: "Erro interno." });
   }
 });
-var admin_psychologists_default = router6;
+var admin_psychologists_default = router8;
 
 // server/routes/admin-access.ts
 init_db();
 init_schema();
-import { Router as Router7 } from "express";
-import { z as z10 } from "zod";
-import { and as and11, desc as desc3, eq as eq15, isNull as isNull4, ne as ne3, sql as sql8 } from "drizzle-orm";
+import { Router as Router9 } from "express";
+import { z as z13 } from "zod";
+import { and as and13, desc as desc4, eq as eq18, isNull as isNull5, ne as ne3, sql as sql9 } from "drizzle-orm";
 init_companies();
-var router7 = Router7();
+var router9 = Router9();
 var adminColumns2 = {
   id: users.id,
   fullName: users.fullName,
@@ -6633,20 +7414,20 @@ var adminColumns2 = {
   status: users.status,
   avatarUrl: users.avatarUrl
 };
-var emailSchema = z10.object({ email: z10.string().trim().email("Informe um e-mail v\xE1lido.") });
-var isCompanyAdmin = (companyId) => and11(eq15(companyMemberships.companyId, companyId), eq15(companyMemberships.role, "admin"), eq15(companyMemberships.status, "active"));
-router7.get("/admins", requireCompany, requireAdmin, async (req, res) => {
+var emailSchema = z13.object({ email: z13.string().trim().email("Informe um e-mail v\xE1lido.") });
+var isCompanyAdmin = (companyId) => and13(eq18(companyMemberships.companyId, companyId), eq18(companyMemberships.role, "admin"), eq18(companyMemberships.status, "active"));
+router9.get("/admins", requireCompany, requireAdmin, async (req, res) => {
   const companyId = req.companyId;
   try {
-    const admins = await db.select(adminColumns2).from(companyMemberships).innerJoin(users, eq15(companyMemberships.userId, users.id)).where(isCompanyAdmin(companyId)).orderBy(users.fullName);
-    const invites = await db.select({ id: accessInvites.id, email: accessInvites.email, role: accessInvites.role, createdAt: accessInvites.createdAt }).from(accessInvites).where(and11(isNull4(accessInvites.acceptedAt), eq15(accessInvites.role, "admin"), eq15(accessInvites.companyId, companyId))).orderBy(desc3(accessInvites.createdAt));
+    const admins = await db.select(adminColumns2).from(companyMemberships).innerJoin(users, eq18(companyMemberships.userId, users.id)).where(isCompanyAdmin(companyId)).orderBy(users.fullName);
+    const invites = await db.select({ id: accessInvites.id, email: accessInvites.email, role: accessInvites.role, createdAt: accessInvites.createdAt }).from(accessInvites).where(and13(isNull5(accessInvites.acceptedAt), eq18(accessInvites.role, "admin"), eq18(accessInvites.companyId, companyId))).orderBy(desc4(accessInvites.createdAt));
     res.json({ admins, invites });
   } catch (error) {
     console.error("GET /api/admin/admins:", error);
     res.status(500).json({ message: "Erro ao carregar administradores." });
   }
 });
-router7.post("/admins", requireCompany, requireAdmin, async (req, res) => {
+router9.post("/admins", requireCompany, requireAdmin, async (req, res) => {
   const parsed = emailSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0].message });
   try {
@@ -6658,28 +7439,28 @@ router7.post("/admins", requireCompany, requireAdmin, async (req, res) => {
     res.status(500).json({ message: "Erro ao adicionar administrador." });
   }
 });
-router7.delete("/admins/:userId", requireCompany, requireAdmin, async (req, res) => {
+router9.delete("/admins/:userId", requireCompany, requireAdmin, async (req, res) => {
   const userId = Number(req.params.userId);
   const companyId = req.companyId;
   if (!Number.isInteger(userId)) return res.status(400).json({ message: "Usu\xE1rio inv\xE1lido." });
   if (userId === req.user.id) return res.status(400).json({ message: "Voc\xEA n\xE3o pode remover o seu pr\xF3prio acesso de administrador." });
   try {
-    const [target] = await db.select({ id: companyMemberships.id }).from(companyMemberships).where(and11(isCompanyAdmin(companyId), eq15(companyMemberships.userId, userId)));
+    const [target] = await db.select({ id: companyMemberships.id }).from(companyMemberships).where(and13(isCompanyAdmin(companyId), eq18(companyMemberships.userId, userId)));
     if (!target) return res.status(404).json({ message: "Administrador n\xE3o encontrado." });
-    const [{ count: count4 }] = await db.select({ count: sql8`count(*)::int` }).from(companyMemberships).innerJoin(users, eq15(companyMemberships.userId, users.id)).where(and11(isCompanyAdmin(companyId), eq15(users.status, "active"), ne3(users.id, userId)));
+    const [{ count: count4 }] = await db.select({ count: sql9`count(*)::int` }).from(companyMemberships).innerJoin(users, eq18(companyMemberships.userId, users.id)).where(and13(isCompanyAdmin(companyId), eq18(users.status, "active"), ne3(users.id, userId)));
     if (count4 === 0) return res.status(400).json({ message: "A empresa precisa de pelo menos um administrador." });
-    await db.update(companyMemberships).set({ role: "psychologist" }).where(eq15(companyMemberships.id, target.id));
+    await db.update(companyMemberships).set({ role: "psychologist" }).where(eq18(companyMemberships.id, target.id));
     res.status(204).end();
   } catch (error) {
     console.error("DELETE /api/admin/admins:", error);
     res.status(500).json({ message: "Erro ao remover administrador." });
   }
 });
-router7.delete("/invites/:id", requireCompany, requireAdmin, async (req, res) => {
+router9.delete("/invites/:id", requireCompany, requireAdmin, async (req, res) => {
   const id2 = Number(req.params.id);
   if (!Number.isInteger(id2)) return res.status(400).json({ message: "Convite inv\xE1lido." });
   try {
-    const deleted = await db.delete(accessInvites).where(and11(eq15(accessInvites.id, id2), eq15(accessInvites.companyId, req.companyId), isNull4(accessInvites.acceptedAt))).returning({ id: accessInvites.id });
+    const deleted = await db.delete(accessInvites).where(and13(eq18(accessInvites.id, id2), eq18(accessInvites.companyId, req.companyId), isNull5(accessInvites.acceptedAt))).returning({ id: accessInvites.id });
     if (deleted.length === 0) return res.status(404).json({ message: "Convite n\xE3o encontrado." });
     res.status(204).end();
   } catch (error) {
@@ -6687,19 +7468,19 @@ router7.delete("/invites/:id", requireCompany, requireAdmin, async (req, res) =>
     res.status(500).json({ message: "Erro ao cancelar convite." });
   }
 });
-var admin_access_default = router7;
+var admin_access_default = router9;
 
 // server/routes/companies.ts
 init_db();
 init_schema();
-import { Router as Router8 } from "express";
-import { z as z11 } from "zod";
+import { Router as Router10 } from "express";
+import { z as z14 } from "zod";
 import multer3 from "multer";
-import { eq as eq16 } from "drizzle-orm";
+import { eq as eq19 } from "drizzle-orm";
 init_companies();
 init_storage();
-var router8 = Router8();
-router8.get("/mine", requireAuth, async (req, res) => {
+var router10 = Router10();
+router10.get("/mine", requireAuth, async (req, res) => {
   try {
     res.json(await listUserCompanies(req.user.id));
   } catch (error) {
@@ -6707,8 +7488,8 @@ router8.get("/mine", requireAuth, async (req, res) => {
     res.status(500).json({ message: "Erro ao carregar empresas." });
   }
 });
-var switchSchema = z11.object({ companyId: z11.coerce.number().int().positive() });
-router8.post("/switch", requireAuth, async (req, res) => {
+var switchSchema = z14.object({ companyId: z14.coerce.number().int().positive() });
+router10.post("/switch", requireAuth, async (req, res) => {
   const parsed = switchSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: "Empresa inv\xE1lida." });
   try {
@@ -6752,22 +7533,22 @@ var currentColumns = {
   aiEnabled: companies.aiEnabled
 };
 var withExpiry2 = (c) => ({ ...c, accessExpired: isAccessExpired(c.accessValidUntil) });
-router8.get("/current", requireCompany, async (req, res) => {
+router10.get("/current", requireCompany, async (req, res) => {
   try {
-    const [company] = await db.select(currentColumns).from(companies).where(eq16(companies.id, req.companyId));
+    const [company] = await db.select(currentColumns).from(companies).where(eq19(companies.id, req.companyId));
     res.json(withExpiry2(company));
   } catch (error) {
     console.error("GET /api/companies/current:", error);
     res.status(500).json({ message: "Erro ao carregar a empresa." });
   }
 });
-var updateSchema = z11.object({ name: companyNameSchema.optional(), cnpj: cnpjSchema.optional() });
-router8.patch("/current", requireCompany, requireAdmin, async (req, res) => {
+var updateSchema = z14.object({ name: companyNameSchema.optional(), cnpj: cnpjSchema.optional() });
+router10.patch("/current", requireCompany, requireAdmin, async (req, res) => {
   const parsed = updateSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0].message });
   if (Object.keys(parsed.data).length === 0) return res.status(400).json({ message: "Nada para alterar." });
   try {
-    const [company] = await db.update(companies).set(parsed.data).where(eq16(companies.id, req.companyId)).returning(currentColumns);
+    const [company] = await db.update(companies).set(parsed.data).where(eq19(companies.id, req.companyId)).returning(currentColumns);
     res.json(withExpiry2(company));
   } catch (error) {
     console.error("PATCH /api/companies/current:", error);
@@ -6782,7 +7563,7 @@ var logoUpload = multer3({
     cb(new Error("Apenas imagens JPEG, PNG ou WEBP s\xE3o permitidas."));
   }
 });
-router8.post(
+router10.post(
   "/current/logo",
   requireCompany,
   requireAdmin,
@@ -6800,7 +7581,7 @@ router8.post(
     try {
       const id2 = req.companyId;
       const logoUrl = `/api/companies/${id2}/logo?v=${Date.now()}`;
-      const [company] = await db.update(companies).set({ logoUrl, logoData: req.file.buffer, logoMimeType: req.file.mimetype }).where(eq16(companies.id, id2)).returning(currentColumns);
+      const [company] = await db.update(companies).set({ logoUrl, logoData: req.file.buffer, logoMimeType: req.file.mimetype }).where(eq19(companies.id, id2)).returning(currentColumns);
       res.json(withExpiry2(company));
     } catch (error) {
       console.error("POST /api/companies/current/logo:", error);
@@ -6808,20 +7589,20 @@ router8.post(
     }
   }
 );
-router8.delete("/current/logo", requireCompany, requireAdmin, async (req, res) => {
+router10.delete("/current/logo", requireCompany, requireAdmin, async (req, res) => {
   try {
-    const [company] = await db.update(companies).set({ logoUrl: null, logoData: null, logoMimeType: null }).where(eq16(companies.id, req.companyId)).returning(currentColumns);
+    const [company] = await db.update(companies).set({ logoUrl: null, logoData: null, logoMimeType: null }).where(eq19(companies.id, req.companyId)).returning(currentColumns);
     res.json(withExpiry2(company));
   } catch (error) {
     console.error("DELETE /api/companies/current/logo:", error);
     res.status(500).json({ message: "Erro ao remover o logo." });
   }
 });
-router8.get("/:id/logo", async (req, res) => {
+router10.get("/:id/logo", async (req, res) => {
   const id2 = Number(req.params.id);
   if (!Number.isInteger(id2)) return res.status(400).json({ message: "Empresa inv\xE1lida." });
   try {
-    const [row] = await db.select({ data: companies.logoData, mimeType: companies.logoMimeType }).from(companies).where(eq16(companies.id, id2));
+    const [row] = await db.select({ data: companies.logoData, mimeType: companies.logoMimeType }).from(companies).where(eq19(companies.id, id2));
     if (!row?.data) return res.status(404).json({ message: "Logo n\xE3o encontrado." });
     res.setHeader("Content-Type", row.mimeType || "image/png");
     res.setHeader("Cache-Control", "public, max-age=86400");
@@ -6831,14 +7612,14 @@ router8.get("/:id/logo", async (req, res) => {
     res.status(500).json({ message: "Erro ao exibir o logo." });
   }
 });
-var companies_default = router8;
+var companies_default = router10;
 
 // server/routes/platform.ts
 init_db();
 init_schema();
-import { Router as Router10 } from "express";
-import { z as z13 } from "zod";
-import { and as and13, asc as asc2, count, desc as desc5, eq as eq18, gte as gte4, inArray as inArray2, isNull as isNull5, lte as lte3, ne as ne4, sql as sql10 } from "drizzle-orm";
+import { Router as Router12 } from "express";
+import { z as z16 } from "zod";
+import { and as and15, asc as asc2, count, desc as desc6, eq as eq21, gte as gte5, inArray as inArray3, isNull as isNull6, lte as lte3, ne as ne4, sql as sql11 } from "drizzle-orm";
 init_asaas();
 init_billing();
 init_plans();
@@ -6847,13 +7628,13 @@ init_storage();
 // server/routes/platform-crm.ts
 init_db();
 init_schema();
-import { Router as Router9 } from "express";
-import { z as z12 } from "zod";
-import { and as and12, asc, desc as desc4, eq as eq17, ilike as ilike2, or as or3, sql as sql9 } from "drizzle-orm";
+import { Router as Router11 } from "express";
+import { z as z15 } from "zod";
+import { and as and14, asc, desc as desc5, eq as eq20, ilike as ilike2, or as or3, sql as sql10 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-var router9 = Router9();
+var router11 = Router11();
 var owners = alias(users, "crm_owner");
-async function audit(req, companyId, action, resourceId, details) {
+async function audit2(req, companyId, action, resourceId, details) {
   await db.insert(auditLogs).values({
     companyId,
     userId: req.user.id,
@@ -6865,19 +7646,19 @@ async function audit(req, companyId, action, resourceId, details) {
     details
   });
 }
-router9.get("/overview", async (_req, res) => {
+router11.get("/overview", async (_req, res) => {
   try {
     const rows2 = await db.select({
       companyId: crmLeads.companyId,
       companyName: companies.name,
       ownerUserId: crmLeads.ownerUserId,
       ownerName: owners.fullName,
-      total: sql9`count(*)::int`,
-      open: sql9`count(*) filter (where ${crmLeads.status} = 'open' and ${crmLeads.archivedAt} is null)::int`,
-      won: sql9`count(*) filter (where ${crmLeads.status} = 'won')::int`,
-      lost: sql9`count(*) filter (where ${crmLeads.status} = 'lost')::int`,
-      lastActivity: sql9`max(${crmLeads.updatedAt})::text`
-    }).from(crmLeads).innerJoin(companies, eq17(companies.id, crmLeads.companyId)).innerJoin(owners, eq17(owners.id, crmLeads.ownerUserId)).groupBy(crmLeads.companyId, companies.name, crmLeads.ownerUserId, owners.fullName).orderBy(asc(companies.name), asc(owners.fullName));
+      total: sql10`count(*)::int`,
+      open: sql10`count(*) filter (where ${crmLeads.status} = 'open' and ${crmLeads.archivedAt} is null)::int`,
+      won: sql10`count(*) filter (where ${crmLeads.status} = 'won')::int`,
+      lost: sql10`count(*) filter (where ${crmLeads.status} = 'lost')::int`,
+      lastActivity: sql10`max(${crmLeads.updatedAt})::text`
+    }).from(crmLeads).innerJoin(companies, eq20(companies.id, crmLeads.companyId)).innerJoin(owners, eq20(owners.id, crmLeads.ownerUserId)).groupBy(crmLeads.companyId, companies.name, crmLeads.ownerUserId, owners.fullName).orderBy(asc(companies.name), asc(owners.fullName));
     res.json(rows2.map((r) => ({ ...r, lastActivity: r.lastActivity ? new Date(`${r.lastActivity}Z`.replace(" ", "T")).toISOString() : null })));
   } catch (error) {
     console.error("platform crm overview:", error);
@@ -6885,24 +7666,24 @@ router9.get("/overview", async (_req, res) => {
   }
 });
 var PAGE = 50;
-router9.get("/leads", async (req, res) => {
+router11.get("/leads", async (req, res) => {
   try {
-    const q = z12.object({
-      companyId: z12.coerce.number().int().positive().optional(),
-      ownerUserId: z12.coerce.number().int().positive().optional(),
-      status: z12.enum(["open", "won", "lost"]).optional(),
-      q: z12.string().trim().max(80).optional(),
-      page: z12.coerce.number().int().min(1).max(1e3).default(1)
+    const q = z15.object({
+      companyId: z15.coerce.number().int().positive().optional(),
+      ownerUserId: z15.coerce.number().int().positive().optional(),
+      status: z15.enum(["open", "won", "lost"]).optional(),
+      q: z15.string().trim().max(80).optional(),
+      page: z15.coerce.number().int().min(1).max(1e3).default(1)
     }).parse(req.query);
     const conds = [];
-    if (q.companyId) conds.push(eq17(crmLeads.companyId, q.companyId));
-    if (q.ownerUserId) conds.push(eq17(crmLeads.ownerUserId, q.ownerUserId));
-    if (q.status) conds.push(eq17(crmLeads.status, q.status));
+    if (q.companyId) conds.push(eq20(crmLeads.companyId, q.companyId));
+    if (q.ownerUserId) conds.push(eq20(crmLeads.ownerUserId, q.ownerUserId));
+    if (q.status) conds.push(eq20(crmLeads.status, q.status));
     if (q.q) {
-      const like = `%${q.q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
-      conds.push(or3(ilike2(crmLeads.name, like), ilike2(crmLeads.email, like), ilike2(crmLeads.phone, like)));
+      const like2 = `%${q.q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+      conds.push(or3(ilike2(crmLeads.name, like2), ilike2(crmLeads.email, like2), ilike2(crmLeads.phone, like2)));
     }
-    const where = conds.length ? and12(...conds) : void 0;
+    const where = conds.length ? and14(...conds) : void 0;
     const [rows2, [{ total }]] = await Promise.all([
       db.select({
         lead: crmLeads,
@@ -6912,13 +7693,13 @@ router9.get("/leads", async (req, res) => {
         stageTone: crmStages.tone,
         pipelineName: crmPipelines.name,
         sourceLabel: crmOptions.label
-      }).from(crmLeads).innerJoin(companies, eq17(companies.id, crmLeads.companyId)).innerJoin(owners, eq17(owners.id, crmLeads.ownerUserId)).innerJoin(crmStages, eq17(crmStages.id, crmLeads.stageId)).innerJoin(crmPipelines, eq17(crmPipelines.id, crmLeads.pipelineId)).leftJoin(crmOptions, eq17(crmOptions.id, crmLeads.sourceId)).where(where).orderBy(desc4(crmLeads.updatedAt), desc4(crmLeads.id)).limit(PAGE).offset((q.page - 1) * PAGE),
-      db.select({ total: sql9`count(*)::int` }).from(crmLeads).where(where)
+      }).from(crmLeads).innerJoin(companies, eq20(companies.id, crmLeads.companyId)).innerJoin(owners, eq20(owners.id, crmLeads.ownerUserId)).innerJoin(crmStages, eq20(crmStages.id, crmLeads.stageId)).innerJoin(crmPipelines, eq20(crmPipelines.id, crmLeads.pipelineId)).leftJoin(crmOptions, eq20(crmOptions.id, crmLeads.sourceId)).where(where).orderBy(desc5(crmLeads.updatedAt), desc5(crmLeads.id)).limit(PAGE).offset((q.page - 1) * PAGE),
+      db.select({ total: sql10`count(*)::int` }).from(crmLeads).where(where)
     ]);
     const perCompany = /* @__PURE__ */ new Map();
     for (const r of rows2) perCompany.set(r.lead.companyId, (perCompany.get(r.lead.companyId) ?? 0) + 1);
     for (const [companyId, count4] of Array.from(perCompany)) {
-      await audit(req, companyId, "platform_list", 0, { count: count4, filters: { ownerUserId: q.ownerUserId, status: q.status, q: q.q ? "(busca)" : void 0, page: q.page } });
+      await audit2(req, companyId, "platform_list", 0, { count: count4, filters: { ownerUserId: q.ownerUserId, status: q.status, q: q.q ? "(busca)" : void 0, page: q.page } });
     }
     res.json({
       total,
@@ -6947,25 +7728,25 @@ router9.get("/leads", async (req, res) => {
       }))
     });
   } catch (error) {
-    if (error instanceof z12.ZodError) return res.status(400).json({ message: "Filtro inv\xE1lido." });
+    if (error instanceof z15.ZodError) return res.status(400).json({ message: "Filtro inv\xE1lido." });
     console.error("platform crm leads:", error);
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel carregar os leads." });
   }
 });
-router9.get("/leads/:id", async (req, res) => {
+router11.get("/leads/:id", async (req, res) => {
   try {
     const id2 = Number(req.params.id);
     if (!Number.isInteger(id2) || id2 <= 0) return res.status(404).json({ message: "Lead n\xE3o encontrado." });
-    const [row] = await db.select({ lead: crmLeads, companyName: companies.name, ownerName: owners.fullName, stageName: crmStages.name, pipelineName: crmPipelines.name, sourceLabel: crmOptions.label }).from(crmLeads).innerJoin(companies, eq17(companies.id, crmLeads.companyId)).innerJoin(owners, eq17(owners.id, crmLeads.ownerUserId)).innerJoin(crmStages, eq17(crmStages.id, crmLeads.stageId)).innerJoin(crmPipelines, eq17(crmPipelines.id, crmLeads.pipelineId)).leftJoin(crmOptions, eq17(crmOptions.id, crmLeads.sourceId)).where(eq17(crmLeads.id, id2));
+    const [row] = await db.select({ lead: crmLeads, companyName: companies.name, ownerName: owners.fullName, stageName: crmStages.name, pipelineName: crmPipelines.name, sourceLabel: crmOptions.label }).from(crmLeads).innerJoin(companies, eq20(companies.id, crmLeads.companyId)).innerJoin(owners, eq20(owners.id, crmLeads.ownerUserId)).innerJoin(crmStages, eq20(crmStages.id, crmLeads.stageId)).innerJoin(crmPipelines, eq20(crmPipelines.id, crmLeads.pipelineId)).leftJoin(crmOptions, eq20(crmOptions.id, crmLeads.sourceId)).where(eq20(crmLeads.id, id2));
     if (!row) return res.status(404).json({ message: "Lead n\xE3o encontrado." });
     const lead = row.lead;
     const [events, tasks, tags, lostReason] = await Promise.all([
-      db.select({ e: crmLeadEvents, userName: users.fullName }).from(crmLeadEvents).leftJoin(users, eq17(users.id, crmLeadEvents.userId)).where(eq17(crmLeadEvents.leadId, id2)).orderBy(desc4(crmLeadEvents.createdAt)).limit(200),
-      db.select().from(crmTasks).where(eq17(crmTasks.leadId, id2)).orderBy(asc(crmTasks.dueAt)),
-      db.select({ name: crmTags.name, tone: crmTags.tone }).from(crmLeadTags).innerJoin(crmTags, eq17(crmTags.id, crmLeadTags.tagId)).where(eq17(crmLeadTags.leadId, id2)),
-      lead.lostReasonId ? db.select({ label: crmOptions.label }).from(crmOptions).where(eq17(crmOptions.id, lead.lostReasonId)) : Promise.resolve([])
+      db.select({ e: crmLeadEvents, userName: users.fullName }).from(crmLeadEvents).leftJoin(users, eq20(users.id, crmLeadEvents.userId)).where(eq20(crmLeadEvents.leadId, id2)).orderBy(desc5(crmLeadEvents.createdAt)).limit(200),
+      db.select().from(crmTasks).where(eq20(crmTasks.leadId, id2)).orderBy(asc(crmTasks.dueAt)),
+      db.select({ name: crmTags.name, tone: crmTags.tone }).from(crmLeadTags).innerJoin(crmTags, eq20(crmTags.id, crmLeadTags.tagId)).where(eq20(crmLeadTags.leadId, id2)),
+      lead.lostReasonId ? db.select({ label: crmOptions.label }).from(crmOptions).where(eq20(crmOptions.id, lead.lostReasonId)) : Promise.resolve([])
     ]);
-    await audit(req, lead.companyId, "platform_view", id2, { owner: lead.ownerUserId });
+    await audit2(req, lead.companyId, "platform_view", id2, { owner: lead.ownerUserId });
     res.json({
       id: lead.id,
       companyId: lead.companyId,
@@ -6997,14 +7778,14 @@ router9.get("/leads/:id", async (req, res) => {
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel carregar o lead." });
   }
 });
-var platform_crm_default = router9;
+var platform_crm_default = router11;
 
 // server/routes/platform.ts
 init_companies();
 init_subscriptions();
-var router10 = Router10();
-router10.use(requirePlatformAdmin);
-router10.use("/crm", platform_crm_default);
+var router12 = Router12();
+router12.use(requirePlatformAdmin);
+router12.use("/crm", platform_crm_default);
 var companyColumns = {
   id: companies.id,
   name: companies.name,
@@ -7042,11 +7823,11 @@ var parseId = (raw) => {
   const id2 = Number(raw);
   return Number.isInteger(id2) && id2 > 0 ? id2 : null;
 };
-router10.get("/companies", async (_req, res) => {
+router12.get("/companies", async (_req, res) => {
   try {
     const list = await db.select(companyColumns).from(companies).orderBy(asc2(companies.name));
-    const members = await db.select({ companyId: companyMemberships.companyId, role: companyMemberships.role, total: count() }).from(companyMemberships).where(eq18(companyMemberships.status, "active")).groupBy(companyMemberships.companyId, companyMemberships.role);
-    const pending = await db.select({ companyId: accessInvites.companyId, total: count() }).from(accessInvites).where(isNull5(accessInvites.acceptedAt)).groupBy(accessInvites.companyId);
+    const members = await db.select({ companyId: companyMemberships.companyId, role: companyMemberships.role, total: count() }).from(companyMemberships).where(eq21(companyMemberships.status, "active")).groupBy(companyMemberships.companyId, companyMemberships.role);
+    const pending = await db.select({ companyId: accessInvites.companyId, total: count() }).from(accessInvites).where(isNull6(accessInvites.acceptedAt)).groupBy(accessInvites.companyId);
     res.json(
       list.map((c) => {
         const rows2 = members.filter((m) => m.companyId === c.id);
@@ -7063,12 +7844,12 @@ router10.get("/companies", async (_req, res) => {
     res.status(500).json({ message: "Erro ao carregar empresas." });
   }
 });
-var createSchema2 = z13.object({
+var createSchema2 = z16.object({
   name: companyNameSchema,
   cnpj: cnpjSchema.optional(),
-  adminEmail: z13.string().trim().email("Informe um e-mail v\xE1lido.").optional().or(z13.literal(""))
+  adminEmail: z16.string().trim().email("Informe um e-mail v\xE1lido.").optional().or(z16.literal(""))
 });
-router10.post("/companies", async (req, res) => {
+router12.post("/companies", async (req, res) => {
   const parsed = createSchema2.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0].message });
   const { name: name2, cnpj, adminEmail } = parsed.data;
@@ -7082,15 +7863,15 @@ router10.post("/companies", async (req, res) => {
     res.status(500).json({ message: "Erro ao criar empresa." });
   }
 });
-var updateSchema2 = z13.object({
+var updateSchema2 = z16.object({
   name: companyNameSchema.optional(),
   cnpj: cnpjSchema.optional(),
-  status: z13.enum(["active", "suspended"]).optional(),
+  status: z16.enum(["active", "suspended"]).optional(),
   // Last day of access (inclusive); null removes the expiry
   accessValidUntil: dateSchema("Data de validade inv\xE1lida.").nullable().optional(),
-  aiEnabled: z13.boolean().optional(),
-  plan: z13.enum(SUBSCRIPTION_PLANS, { message: "Plano inv\xE1lido." }).nullable().optional(),
-  monthlyPrice: z13.number({ invalid_type_error: "Valor mensal inv\xE1lido." }).min(0, "Valor mensal inv\xE1lido.").max(9999999999e-2, "Valor mensal inv\xE1lido.").nullable().optional(),
+  aiEnabled: z16.boolean().optional(),
+  plan: z16.enum(SUBSCRIPTION_PLANS, { message: "Plano inv\xE1lido." }).nullable().optional(),
+  monthlyPrice: z16.number({ invalid_type_error: "Valor mensal inv\xE1lido." }).min(0, "Valor mensal inv\xE1lido.").max(9999999999e-2, "Valor mensal inv\xE1lido.").nullable().optional(),
   subscriptionStartedAt: dateSchema("Data de in\xEDcio inv\xE1lida.").nullable().optional()
 }).refine((v) => Object.keys(v).length > 0, "Nada para alterar.");
 var eventFor = {
@@ -7102,7 +7883,7 @@ var eventFor = {
   aiEnabled: () => "ai_toggled",
   status: (to) => to === "suspended" ? "suspended" : "reactivated"
 };
-router10.patch("/companies/:id", async (req, res) => {
+router12.patch("/companies/:id", async (req, res) => {
   const id2 = parseId(req.params.id);
   if (!id2) return res.status(400).json({ message: "Empresa inv\xE1lida." });
   const parsed = updateSchema2.safeParse(req.body);
@@ -7113,7 +7894,7 @@ router10.patch("/companies/:id", async (req, res) => {
     ...monthlyPrice !== void 0 ? { monthlyPrice: monthlyPrice === null ? null : monthlyPrice.toFixed(2) } : {}
   };
   try {
-    const [current] = await db.select(subscriptionColumns).from(companies).where(eq18(companies.id, id2));
+    const [current] = await db.select(subscriptionColumns).from(companies).where(eq21(companies.id, id2));
     if (!current) return res.status(404).json({ message: "Empresa n\xE3o encontrada." });
     const newPrice = values.monthlyPrice;
     if (current.billingProvider === "asaas" && current.asaasSubscriptionId && newPrice != null && Number(newPrice) !== Number(current.monthlyPrice)) {
@@ -7128,9 +7909,9 @@ router10.patch("/companies/:id", async (req, res) => {
       }
     }
     const updated = await db.transaction(async (tx) => {
-      const [before] = await tx.select(subscriptionColumns).from(companies).where(eq18(companies.id, id2)).for("update");
+      const [before] = await tx.select(subscriptionColumns).from(companies).where(eq21(companies.id, id2)).for("update");
       if (!before) return void 0;
-      const [after] = await tx.update(companies).set(values).where(eq18(companies.id, id2)).returning(subscriptionColumns);
+      const [after] = await tx.update(companies).set(values).where(eq21(companies.id, id2)).returning(subscriptionColumns);
       const from = withSubscription(before);
       const to = withSubscription(after);
       for (const field of Object.keys(eventFor)) {
@@ -7146,11 +7927,11 @@ router10.patch("/companies/:id", async (req, res) => {
     res.status(500).json({ message: "Erro ao atualizar empresa." });
   }
 });
-router10.get("/companies/:id", async (req, res) => {
+router12.get("/companies/:id", async (req, res) => {
   const id2 = parseId(req.params.id);
   if (!id2) return res.status(400).json({ message: "Empresa inv\xE1lida." });
   try {
-    const [company] = await db.select(companyColumns).from(companies).where(eq18(companies.id, id2));
+    const [company] = await db.select(companyColumns).from(companies).where(eq21(companies.id, id2));
     if (!company) return res.status(404).json({ message: "Empresa n\xE3o encontrada." });
     const members = await db.select({
       id: users.id,
@@ -7159,22 +7940,22 @@ router10.get("/companies/:id", async (req, res) => {
       avatarUrl: users.avatarUrl,
       role: companyMemberships.role,
       status: companyMemberships.status
-    }).from(companyMemberships).innerJoin(users, eq18(companyMemberships.userId, users.id)).where(eq18(companyMemberships.companyId, id2)).orderBy(asc2(users.fullName));
-    const invites = await db.select({ id: accessInvites.id, email: accessInvites.email, role: accessInvites.role, createdAt: accessInvites.createdAt }).from(accessInvites).where(and13(eq18(accessInvites.companyId, id2), isNull5(accessInvites.acceptedAt))).orderBy(asc2(accessInvites.createdAt));
+    }).from(companyMemberships).innerJoin(users, eq21(companyMemberships.userId, users.id)).where(eq21(companyMemberships.companyId, id2)).orderBy(asc2(users.fullName));
+    const invites = await db.select({ id: accessInvites.id, email: accessInvites.email, role: accessInvites.role, createdAt: accessInvites.createdAt }).from(accessInvites).where(and15(eq21(accessInvites.companyId, id2), isNull6(accessInvites.acceptedAt))).orderBy(asc2(accessInvites.createdAt));
     res.json({ company: withExpiry3(company), members, invites });
   } catch (error) {
     console.error("GET /api/platform/companies/:id:", error);
     res.status(500).json({ message: "Erro ao carregar empresa." });
   }
 });
-var emailSchema2 = z13.object({ email: z13.string().trim().email("Informe um e-mail v\xE1lido.") });
-router10.post("/companies/:id/admins", async (req, res) => {
+var emailSchema2 = z16.object({ email: z16.string().trim().email("Informe um e-mail v\xE1lido.") });
+router12.post("/companies/:id/admins", async (req, res) => {
   const id2 = parseId(req.params.id);
   if (!id2) return res.status(400).json({ message: "Empresa inv\xE1lida." });
   const parsed = emailSchema2.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0].message });
   try {
-    const [company] = await db.select({ id: companies.id }).from(companies).where(eq18(companies.id, id2));
+    const [company] = await db.select({ id: companies.id }).from(companies).where(eq21(companies.id, id2));
     if (!company) return res.status(404).json({ message: "Empresa n\xE3o encontrada." });
     const result = await addCompanyAdmin(id2, parsed.data.email, req.user.id);
     if (result.type === "conflict") return res.status(409).json({ message: result.message });
@@ -7184,12 +7965,12 @@ router10.post("/companies/:id/admins", async (req, res) => {
     res.status(500).json({ message: "Erro ao adicionar administrador." });
   }
 });
-router10.delete("/companies/:id/invites/:inviteId", async (req, res) => {
+router12.delete("/companies/:id/invites/:inviteId", async (req, res) => {
   const id2 = parseId(req.params.id);
   const inviteId = parseId(req.params.inviteId);
   if (!id2 || !inviteId) return res.status(400).json({ message: "Convite inv\xE1lido." });
   try {
-    const deleted = await db.delete(accessInvites).where(and13(eq18(accessInvites.id, inviteId), eq18(accessInvites.companyId, id2), isNull5(accessInvites.acceptedAt))).returning({ id: accessInvites.id });
+    const deleted = await db.delete(accessInvites).where(and15(eq21(accessInvites.id, inviteId), eq21(accessInvites.companyId, id2), isNull6(accessInvites.acceptedAt))).returning({ id: accessInvites.id });
     if (deleted.length === 0) return res.status(404).json({ message: "Convite n\xE3o encontrado." });
     res.status(204).end();
   } catch (error) {
@@ -7197,14 +7978,14 @@ router10.delete("/companies/:id/invites/:inviteId", async (req, res) => {
     res.status(500).json({ message: "Erro ao cancelar convite." });
   }
 });
-var hasActiveMembership = sql10`EXISTS (
+var hasActiveMembership = sql11`EXISTS (
   SELECT 1 FROM company_memberships m WHERE m.user_id = "users"."id" AND m.status = 'active'
 )`;
 async function findUnlinkedAccount(id2) {
-  const [account] = await db.select({ id: users.id, fullName: users.fullName, email: users.email, linked: hasActiveMembership }).from(users).where(eq18(users.id, id2));
+  const [account] = await db.select({ id: users.id, fullName: users.fullName, email: users.email, linked: hasActiveMembership }).from(users).where(eq21(users.id, id2));
   return account;
 }
-router10.get("/unlinked-accounts", async (req, res) => {
+router12.get("/unlinked-accounts", async (req, res) => {
   const inactive = req.query.status === "inactive";
   try {
     const rows2 = await db.select({
@@ -7215,24 +7996,24 @@ router10.get("/unlinked-accounts", async (req, res) => {
       avatarUrl: users.avatarUrl,
       status: users.status,
       createdAt: users.createdAt,
-      viaGoogle: sql10`${users.googleId} IS NOT NULL`,
+      viaGoogle: sql11`${users.googleId} IS NOT NULL`,
       // The company they last belonged to, when every membership was deactivated
-      lastCompanyName: sql10`(
+      lastCompanyName: sql11`(
           SELECT c.name FROM company_memberships m JOIN companies c ON c.id = m.company_id
           WHERE m.user_id = "users"."id" ORDER BY m.created_at DESC LIMIT 1
         )`
-    }).from(users).where(and13(sql10`NOT ${hasActiveMembership}`, inactive ? ne4(users.status, "active") : eq18(users.status, "active"))).orderBy(desc5(users.id));
+    }).from(users).where(and15(sql11`NOT ${hasActiveMembership}`, inactive ? ne4(users.status, "active") : eq21(users.status, "active"))).orderBy(desc6(users.id));
     res.json(rows2.filter((u) => !isPlatformAdmin(u.email)));
   } catch (error) {
     console.error("GET /api/platform/unlinked-accounts:", error);
     res.status(500).json({ message: "Erro ao carregar contas." });
   }
 });
-var linkSchema = z13.object({
-  companyId: z13.number().int().positive("Escolha a cl\xEDnica."),
-  role: z13.enum(["admin", "psychologist", "receptionist"], { message: "Escolha o papel." })
+var linkSchema = z16.object({
+  companyId: z16.number().int().positive("Escolha a cl\xEDnica."),
+  role: z16.enum(["admin", "psychologist", "receptionist"], { message: "Escolha o papel." })
 });
-router10.post("/unlinked-accounts/:id/link", async (req, res) => {
+router12.post("/unlinked-accounts/:id/link", async (req, res) => {
   const id2 = parseId(req.params.id);
   if (!id2) return res.status(400).json({ message: "Conta inv\xE1lida." });
   const parsed = linkSchema.safeParse(req.body);
@@ -7241,13 +8022,13 @@ router10.post("/unlinked-accounts/:id/link", async (req, res) => {
   try {
     const account = await findUnlinkedAccount(id2);
     if (!account) return res.status(404).json({ message: "Conta n\xE3o encontrada." });
-    const [company] = await db.select({ id: companies.id, name: companies.name, status: companies.status }).from(companies).where(eq18(companies.id, companyId));
+    const [company] = await db.select({ id: companies.id, name: companies.name, status: companies.status }).from(companies).where(eq21(companies.id, companyId));
     if (!company) return res.status(404).json({ message: "Empresa n\xE3o encontrada." });
     if (company.status !== "active") return res.status(409).json({ message: "Esta empresa est\xE1 suspensa." });
-    const [member] = await db.select({ id: companyMemberships.id }).from(companyMemberships).where(and13(eq18(companyMemberships.userId, id2), eq18(companyMemberships.companyId, companyId), eq18(companyMemberships.status, "active")));
+    const [member] = await db.select({ id: companyMemberships.id }).from(companyMemberships).where(and15(eq21(companyMemberships.userId, id2), eq21(companyMemberships.companyId, companyId), eq21(companyMemberships.status, "active")));
     if (member) return res.status(409).json({ message: "Esta conta j\xE1 faz parte desta empresa." });
     await upsertMembership(id2, companyId, role);
-    await db.update(users).set({ status: "active" }).where(eq18(users.id, id2));
+    await db.update(users).set({ status: "active" }).where(eq21(users.id, id2));
     if (role === "psychologist") await ensurePsychologistProfileFor(companyId, id2);
     await storage.createAuditLog(companyId, {
       userId: req.user.id,
@@ -7265,7 +8046,7 @@ router10.post("/unlinked-accounts/:id/link", async (req, res) => {
     res.status(500).json({ message: "Erro ao vincular conta." });
   }
 });
-router10.post("/unlinked-accounts/:id/deactivate", async (req, res) => {
+router12.post("/unlinked-accounts/:id/deactivate", async (req, res) => {
   const id2 = parseId(req.params.id);
   if (!id2) return res.status(400).json({ message: "Conta inv\xE1lida." });
   try {
@@ -7273,21 +8054,21 @@ router10.post("/unlinked-accounts/:id/deactivate", async (req, res) => {
     if (!account) return res.status(404).json({ message: "Conta n\xE3o encontrada." });
     if (account.linked) return res.status(409).json({ message: "Esta conta faz parte de uma empresa." });
     if (isPlatformAdmin(account.email)) return res.status(409).json({ message: "N\xE3o \xE9 poss\xEDvel desativar um super admin." });
-    await db.update(users).set({ status: "inactive" }).where(eq18(users.id, id2));
-    await db.execute(sql10`DELETE FROM session WHERE sess->'passport'->>'user' = ${String(id2)}`);
+    await db.update(users).set({ status: "inactive" }).where(eq21(users.id, id2));
+    await db.execute(sql11`DELETE FROM session WHERE sess->'passport'->>'user' = ${String(id2)}`);
     res.status(204).end();
   } catch (error) {
     console.error("POST /api/platform/unlinked-accounts/:id/deactivate:", error);
     res.status(500).json({ message: "Erro ao desativar conta." });
   }
 });
-router10.post("/unlinked-accounts/:id/reactivate", async (req, res) => {
+router12.post("/unlinked-accounts/:id/reactivate", async (req, res) => {
   const id2 = parseId(req.params.id);
   if (!id2) return res.status(400).json({ message: "Conta inv\xE1lida." });
   try {
     const account = await findUnlinkedAccount(id2);
     if (!account) return res.status(404).json({ message: "Conta n\xE3o encontrada." });
-    await db.update(users).set({ status: "active" }).where(eq18(users.id, id2));
+    await db.update(users).set({ status: "active" }).where(eq21(users.id, id2));
     res.status(204).end();
   } catch (error) {
     console.error("POST /api/platform/unlinked-accounts/:id/reactivate:", error);
@@ -7303,18 +8084,18 @@ function parsePeriod(query) {
   if (from > to) return { error: { field: "to", message: "A data final deve ser depois da inicial." } };
   return { from, to };
 }
-var sumAmount = sql10`sum(${subscriptionPayments.amount})`;
+var sumAmount = sql11`sum(${subscriptionPayments.amount})`;
 async function loadSubscribers(onlyId) {
   const today = todaySaoPaulo();
-  const list = await db.select(subscriptionColumns).from(companies).where(onlyId ? eq18(companies.id, onlyId) : void 0).orderBy(asc2(companies.name));
+  const list = await db.select(subscriptionColumns).from(companies).where(onlyId ? eq21(companies.id, onlyId) : void 0).orderBy(asc2(companies.name));
   if (list.length === 0) return [];
   const ids = list.map((c) => c.id);
   const totals = await db.select({
     companyId: subscriptionPayments.companyId,
     total: sumAmount,
     count: count(),
-    last: sql10`max(${subscriptionPayments.paidAt})::text`
-  }).from(subscriptionPayments).where(inArray2(subscriptionPayments.companyId, ids)).groupBy(subscriptionPayments.companyId);
+    last: sql11`max(${subscriptionPayments.paidAt})::text`
+  }).from(subscriptionPayments).where(inArray3(subscriptionPayments.companyId, ids)).groupBy(subscriptionPayments.companyId);
   const members = await db.select({
     companyId: companyMemberships.companyId,
     role: companyMemberships.role,
@@ -7324,7 +8105,7 @@ async function loadSubscribers(onlyId) {
     email: users.email,
     lastLoginAt: users.lastLoginAt,
     lastSeenAt: users.lastSeenAt
-  }).from(companyMemberships).innerJoin(users, eq18(companyMemberships.userId, users.id)).where(and13(inArray2(companyMemberships.companyId, ids), eq18(companyMemberships.status, "active"))).orderBy(asc2(users.fullName));
+  }).from(companyMemberships).innerJoin(users, eq21(companyMemberships.userId, users.id)).where(and15(inArray3(companyMemberships.companyId, ids), eq21(companyMemberships.status, "active"))).orderBy(asc2(users.fullName));
   return list.map((c) => {
     const paid = totals.find((t) => t.companyId === c.id);
     const own = members.filter((m) => m.companyId === c.id);
@@ -7373,7 +8154,7 @@ var serializePayment = ({ createdById, createdByName, amount, ...p }) => ({
   amount: Number(amount),
   createdBy: createdById ? { id: createdById, fullName: createdByName ?? "" } : null
 });
-router10.get("/overview", async (req, res) => {
+router12.get("/overview", async (req, res) => {
   const period = parsePeriod(req.query);
   if (period.error) return res.status(400).json(period.error);
   const { from, to } = period;
@@ -7384,11 +8165,11 @@ router10.get("/overview", async (req, res) => {
     const active = list.filter((c) => c.status === "active" && !c.accessExpired);
     const withinMonth = (c) => !!c.accessValidUntil && daysBetween(today, c.accessValidUntil) <= 30;
     const [sums] = await db.select({
-      period: sql10`sum(${subscriptionPayments.amount}) FILTER (WHERE ${subscriptionPayments.paidAt} BETWEEN ${from} AND ${to})`,
+      period: sql11`sum(${subscriptionPayments.amount}) FILTER (WHERE ${subscriptionPayments.paidAt} BETWEEN ${from} AND ${to})`,
       total: sumAmount
     }).from(subscriptionPayments);
     const months = lastTwelveMonths(today);
-    const byMonth = await db.select({ month: sql10`to_char(${subscriptionPayments.paidAt}, 'YYYY-MM')`, amount: sumAmount }).from(subscriptionPayments).where(gte4(subscriptionPayments.paidAt, `${months[0]}-01`)).groupBy(sql10`1`);
+    const byMonth = await db.select({ month: sql11`to_char(${subscriptionPayments.paidAt}, 'YYYY-MM')`, amount: sumAmount }).from(subscriptionPayments).where(gte5(subscriptionPayments.paidAt, `${months[0]}-01`)).groupBy(sql11`1`);
     const mrrCents = active.reduce((acc, c) => acc + Math.round((c.monthlyPrice ?? 0) * 100), 0);
     res.json({
       companies: {
@@ -7417,7 +8198,7 @@ router10.get("/overview", async (req, res) => {
     res.status(500).json({ message: "Erro ao carregar o painel." });
   }
 });
-router10.get("/subscribers", async (_req, res) => {
+router12.get("/subscribers", async (_req, res) => {
   try {
     res.json((await loadSubscribers()).map((s) => s.row));
   } catch (error) {
@@ -7425,13 +8206,13 @@ router10.get("/subscribers", async (_req, res) => {
     res.status(500).json({ message: "Erro ao carregar assinantes." });
   }
 });
-router10.get("/companies/:id/subscription", async (req, res) => {
+router12.get("/companies/:id/subscription", async (req, res) => {
   const id2 = parseId(req.params.id);
   if (!id2) return res.status(400).json({ message: "Empresa inv\xE1lida." });
   try {
     const [subscriber] = await loadSubscribers(id2);
     if (!subscriber) return res.status(404).json({ message: "Empresa n\xE3o encontrada." });
-    const payments = await db.select(paymentColumns).from(subscriptionPayments).leftJoin(users, eq18(subscriptionPayments.createdBy, users.id)).where(eq18(subscriptionPayments.companyId, id2)).orderBy(desc5(subscriptionPayments.paidAt), desc5(subscriptionPayments.id));
+    const payments = await db.select(paymentColumns).from(subscriptionPayments).leftJoin(users, eq21(subscriptionPayments.createdBy, users.id)).where(eq21(subscriptionPayments.companyId, id2)).orderBy(desc6(subscriptionPayments.paidAt), desc6(subscriptionPayments.id));
     const events = await db.select({
       id: subscriptionEvents.id,
       type: subscriptionEvents.type,
@@ -7439,8 +8220,8 @@ router10.get("/companies/:id/subscription", async (req, res) => {
       createdAt: subscriptionEvents.createdAt,
       userId: subscriptionEvents.userId,
       userName: users.fullName
-    }).from(subscriptionEvents).leftJoin(users, eq18(subscriptionEvents.userId, users.id)).where(eq18(subscriptionEvents.companyId, id2)).orderBy(desc5(subscriptionEvents.createdAt), desc5(subscriptionEvents.id));
-    const [tracking] = await db.select({ since: sql10`min(${users.lastSeenAt})` }).from(users);
+    }).from(subscriptionEvents).leftJoin(users, eq21(subscriptionEvents.userId, users.id)).where(eq21(subscriptionEvents.companyId, id2)).orderBy(desc6(subscriptionEvents.createdAt), desc6(subscriptionEvents.id));
+    const [tracking] = await db.select({ since: sql11`min(${users.lastSeenAt})` }).from(users);
     res.json({
       company: { ...subscriber.row, createdAt: subscriber.createdAt },
       admins: subscriber.admins,
@@ -7455,16 +8236,16 @@ router10.get("/companies/:id/subscription", async (req, res) => {
     res.status(500).json({ message: "Erro ao carregar a assinatura." });
   }
 });
-var paymentSchema = z13.object({
-  amount: z13.number({ required_error: "Informe o valor.", invalid_type_error: "Informe o valor." }).positive("O valor deve ser maior que zero.").max(9999999999e-2, "Valor muito alto."),
+var paymentSchema = z16.object({
+  amount: z16.number({ required_error: "Informe o valor.", invalid_type_error: "Informe o valor." }).positive("O valor deve ser maior que zero.").max(9999999999e-2, "Valor muito alto."),
   paidAt: dateSchema("Data do pagamento inv\xE1lida."),
-  referenceMonth: z13.string({ required_error: "Informe o m\xEAs de refer\xEAncia.", invalid_type_error: "M\xEAs de refer\xEAncia inv\xE1lido." }).regex(/^\d{4}-(0[1-9]|1[0-2])$/, "M\xEAs de refer\xEAncia inv\xE1lido."),
-  monthsCovered: z13.number({ invalid_type_error: "Quantidade de meses inv\xE1lida." }).int("Quantidade de meses inv\xE1lida.").min(1, "Quantidade de meses inv\xE1lida.").max(36, "No m\xE1ximo 36 meses por pagamento.").default(1),
-  method: z13.enum(SUBSCRIPTION_PAYMENT_METHODS, { message: "Forma de pagamento inv\xE1lida." }),
-  notes: z13.string({ invalid_type_error: "Observa\xE7\xE3o inv\xE1lida." }).trim().max(500, "Observa\xE7\xE3o muito longa (m\xE1x. 500 caracteres).").nullable().optional(),
-  extendValidity: z13.boolean({ invalid_type_error: "Op\xE7\xE3o de validade inv\xE1lida." }).default(true)
+  referenceMonth: z16.string({ required_error: "Informe o m\xEAs de refer\xEAncia.", invalid_type_error: "M\xEAs de refer\xEAncia inv\xE1lido." }).regex(/^\d{4}-(0[1-9]|1[0-2])$/, "M\xEAs de refer\xEAncia inv\xE1lido."),
+  monthsCovered: z16.number({ invalid_type_error: "Quantidade de meses inv\xE1lida." }).int("Quantidade de meses inv\xE1lida.").min(1, "Quantidade de meses inv\xE1lida.").max(36, "No m\xE1ximo 36 meses por pagamento.").default(1),
+  method: z16.enum(SUBSCRIPTION_PAYMENT_METHODS, { message: "Forma de pagamento inv\xE1lida." }),
+  notes: z16.string({ invalid_type_error: "Observa\xE7\xE3o inv\xE1lida." }).trim().max(500, "Observa\xE7\xE3o muito longa (m\xE1x. 500 caracteres).").nullable().optional(),
+  extendValidity: z16.boolean({ invalid_type_error: "Op\xE7\xE3o de validade inv\xE1lida." }).default(true)
 });
-router10.post("/companies/:id/payments", async (req, res) => {
+router12.post("/companies/:id/payments", async (req, res) => {
   const id2 = parseId(req.params.id);
   if (!id2) return res.status(400).json({ message: "Empresa inv\xE1lida." });
   const parsed = paymentSchema.safeParse(req.body);
@@ -7493,12 +8274,12 @@ router10.post("/companies/:id/payments", async (req, res) => {
     res.status(500).json({ message: "Erro ao registrar pagamento." });
   }
 });
-router10.delete("/companies/:id/payments/:paymentId", async (req, res) => {
+router12.delete("/companies/:id/payments/:paymentId", async (req, res) => {
   const id2 = parseId(req.params.id);
   const paymentId = parseId(req.params.paymentId);
   if (!id2 || !paymentId) return res.status(400).json({ message: "Pagamento inv\xE1lido." });
   try {
-    const [deleted] = await db.delete(subscriptionPayments).where(and13(eq18(subscriptionPayments.id, paymentId), eq18(subscriptionPayments.companyId, id2))).returning();
+    const [deleted] = await db.delete(subscriptionPayments).where(and15(eq21(subscriptionPayments.id, paymentId), eq21(subscriptionPayments.companyId, id2))).returning();
     if (!deleted) return res.status(404).json({ message: "Pagamento n\xE3o encontrado." });
     await recordSubscriptionEvent(
       id2,
@@ -7521,18 +8302,18 @@ router10.delete("/companies/:id/payments/:paymentId", async (req, res) => {
     res.status(500).json({ message: "Erro ao remover pagamento." });
   }
 });
-router10.get("/payments", async (req, res) => {
+router12.get("/payments", async (req, res) => {
   const period = parsePeriod(req.query);
   if (period.error) return res.status(400).json(period.error);
   try {
-    const rows2 = await db.select({ ...paymentColumns, companyId: companies.id, companyName: companies.name }).from(subscriptionPayments).innerJoin(companies, eq18(subscriptionPayments.companyId, companies.id)).leftJoin(users, eq18(subscriptionPayments.createdBy, users.id)).where(and13(gte4(subscriptionPayments.paidAt, period.from), lte3(subscriptionPayments.paidAt, period.to))).orderBy(desc5(subscriptionPayments.paidAt), desc5(subscriptionPayments.id));
+    const rows2 = await db.select({ ...paymentColumns, companyId: companies.id, companyName: companies.name }).from(subscriptionPayments).innerJoin(companies, eq21(subscriptionPayments.companyId, companies.id)).leftJoin(users, eq21(subscriptionPayments.createdBy, users.id)).where(and15(gte5(subscriptionPayments.paidAt, period.from), lte3(subscriptionPayments.paidAt, period.to))).orderBy(desc6(subscriptionPayments.paidAt), desc6(subscriptionPayments.id));
     res.json(rows2.map(({ companyId, companyName, ...p }) => ({ ...serializePayment(p), company: { id: companyId, name: companyName } })));
   } catch (error) {
     console.error("GET /api/platform/payments:", error);
     res.status(500).json({ message: "Erro ao carregar pagamentos." });
   }
 });
-router10.get("/admins", async (_req, res) => {
+router12.get("/admins", async (_req, res) => {
   try {
     const rows2 = await db.select({
       id: users.id,
@@ -7546,7 +8327,7 @@ router10.get("/admins", async (_req, res) => {
       accessValidUntil: companies.accessValidUntil,
       lastLoginAt: users.lastLoginAt,
       lastSeenAt: users.lastSeenAt
-    }).from(companyMemberships).innerJoin(users, eq18(companyMemberships.userId, users.id)).innerJoin(companies, eq18(companyMemberships.companyId, companies.id)).where(and13(eq18(companyMemberships.role, "admin"), eq18(companyMemberships.status, "active"))).orderBy(asc2(users.fullName), asc2(users.id), asc2(companies.name));
+    }).from(companyMemberships).innerJoin(users, eq21(companyMemberships.userId, users.id)).innerJoin(companies, eq21(companyMemberships.companyId, companies.id)).where(and15(eq21(companyMemberships.role, "admin"), eq21(companyMemberships.status, "active"))).orderBy(asc2(users.fullName), asc2(users.id), asc2(companies.name));
     const admins = /* @__PURE__ */ new Map();
     for (const r of rows2) {
       let admin = admins.get(r.id);
@@ -7570,17 +8351,17 @@ router10.get("/admins", async (_req, res) => {
   }
 });
 var EMAIL_RETENTION_DAYS = 180;
-router10.get("/emails", async (req, res) => {
-  const q = z13.object({
-    status: z13.enum(["sent", "failed"]).optional(),
-    kind: z13.enum(EMAIL_KINDS).optional(),
-    days: z13.coerce.number().int().min(1).max(EMAIL_RETENTION_DAYS).default(30)
+router12.get("/emails", async (req, res) => {
+  const q = z16.object({
+    status: z16.enum(["sent", "failed"]).optional(),
+    kind: z16.enum(EMAIL_KINDS).optional(),
+    days: z16.coerce.number().int().min(1).max(EMAIL_RETENTION_DAYS).default(30)
   }).safeParse(req.query);
   if (!q.success) return res.status(400).json({ message: "Filtro inv\xE1lido." });
   const { status, kind, days } = q.data;
   try {
-    await db.delete(emailLog).where(sql10`${emailLog.createdAt} < now() - make_interval(days => ${EMAIL_RETENTION_DAYS})`);
-    const since = sql10`${emailLog.createdAt} >= now() - make_interval(days => ${days})`;
+    await db.delete(emailLog).where(sql11`${emailLog.createdAt} < now() - make_interval(days => ${EMAIL_RETENTION_DAYS})`);
+    const since = sql11`${emailLog.createdAt} >= now() - make_interval(days => ${days})`;
     const rows2 = await db.select({
       id: emailLog.id,
       kind: emailLog.kind,
@@ -7591,10 +8372,10 @@ router10.get("/emails", async (req, res) => {
       createdAt: emailLog.createdAt,
       companyId: emailLog.companyId,
       companyName: companies.name
-    }).from(emailLog).leftJoin(companies, eq18(emailLog.companyId, companies.id)).where(and13(since, status ? eq18(emailLog.status, status) : void 0, kind ? eq18(emailLog.kind, kind) : void 0)).orderBy(desc5(emailLog.createdAt), desc5(emailLog.id)).limit(500);
+    }).from(emailLog).leftJoin(companies, eq21(emailLog.companyId, companies.id)).where(and15(since, status ? eq21(emailLog.status, status) : void 0, kind ? eq21(emailLog.kind, kind) : void 0)).orderBy(desc6(emailLog.createdAt), desc6(emailLog.id)).limit(500);
     const [totals] = await db.select({
-      sent: sql10`count(*) filter (where ${emailLog.status} = 'sent')`.mapWith(Number),
-      failed: sql10`count(*) filter (where ${emailLog.status} = 'failed')`.mapWith(Number)
+      sent: sql11`count(*) filter (where ${emailLog.status} = 'sent')`.mapWith(Number),
+      failed: sql11`count(*) filter (where ${emailLog.status} = 'failed')`.mapWith(Number)
     }).from(emailLog).where(since);
     res.json({
       days,
@@ -7606,7 +8387,7 @@ router10.get("/emails", async (req, res) => {
     res.status(500).json({ message: "Erro ao carregar o hist\xF3rico de e-mails." });
   }
 });
-router10.get("/asaas/status", async (_req, res) => {
+router12.get("/asaas/status", async (_req, res) => {
   const environment = asaasEnvironment();
   let connected = false;
   let accountStatus = null;
@@ -7622,7 +8403,7 @@ router10.get("/asaas/status", async (_req, res) => {
     error = "Chave ou endere\xE7o do Asaas n\xE3o configurados.";
   }
   try {
-    const [last] = await db.select({ event: asaasWebhookEvents.event, receivedAt: asaasWebhookEvents.receivedAt }).from(asaasWebhookEvents).orderBy(desc5(asaasWebhookEvents.receivedAt)).limit(1);
+    const [last] = await db.select({ event: asaasWebhookEvents.event, receivedAt: asaasWebhookEvents.receivedAt }).from(asaasWebhookEvents).orderBy(desc6(asaasWebhookEvents.receivedAt)).limit(1);
     res.json({
       environment,
       configured: isAsaasConfigured(),
@@ -7637,7 +8418,7 @@ router10.get("/asaas/status", async (_req, res) => {
     res.status(500).json({ message: "Erro ao consultar o Asaas." });
   }
 });
-router10.post("/companies/:id/activate-asaas", async (req, res) => {
+router12.post("/companies/:id/activate-asaas", async (req, res) => {
   const id2 = parseId(req.params.id);
   if (!id2) return res.status(400).json({ message: "Empresa inv\xE1lida." });
   const parsed = activationSchema.safeParse(req.body ?? {});
@@ -7651,7 +8432,7 @@ router10.post("/companies/:id/activate-asaas", async (req, res) => {
     res.status(500).json({ message: "Erro ao ativar a cobran\xE7a pelo Asaas." });
   }
 });
-router10.post("/companies/:id/unlink-asaas", async (req, res) => {
+router12.post("/companies/:id/unlink-asaas", async (req, res) => {
   const id2 = parseId(req.params.id);
   if (!id2) return res.status(400).json({ message: "Empresa inv\xE1lida." });
   try {
@@ -7663,22 +8444,22 @@ router10.post("/companies/:id/unlink-asaas", async (req, res) => {
     res.status(500).json({ message: "Erro ao voltar para a cobran\xE7a manual." });
   }
 });
-var platform_default = router10;
+var platform_default = router12;
 
 // server/routes/agent.ts
 init_db();
 init_schema();
-import { Router as Router11 } from "express";
+import { Router as Router13 } from "express";
 import multer4 from "multer";
-import { inArray as inArray4 } from "drizzle-orm";
+import { inArray as inArray5 } from "drizzle-orm";
 import { toFile } from "groq-sdk";
-import { z as z14 } from "zod";
+import { z as z17 } from "zod";
 
 // server/agent/context.ts
 init_db();
 init_schema();
 init_storage();
-import { eq as eq19 } from "drizzle-orm";
+import { eq as eq22 } from "drizzle-orm";
 var TZ = "America/Sao_Paulo";
 function todayInBrazil(now = /* @__PURE__ */ new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
@@ -7692,7 +8473,7 @@ function describeNow(now) {
 async function agentContext(req) {
   const companyId = req.companyId;
   const user = req.user;
-  const [company] = await db.select({ name: companies.name }).from(companies).where(eq19(companies.id, companyId));
+  const [company] = await db.select({ name: companies.name }).from(companies).where(eq22(companies.id, companyId));
   const own = user.role === "psychologist" ? await storage.getPsychologistByUserId(companyId, user.id) : void 0;
   const now = /* @__PURE__ */ new Date();
   return {
@@ -7715,7 +8496,7 @@ async function agentContext(req) {
 init_db();
 init_schema();
 init_storage();
-import { and as and17, eq as eq25, inArray as inArray3 } from "drizzle-orm";
+import { and as and19, eq as eq27, inArray as inArray4 } from "drizzle-orm";
 
 // server/lib/room-bookings.ts
 init_storage();
@@ -7756,16 +8537,16 @@ async function createRoomBookingChecked(companyId, data) {
 init_db();
 init_schema();
 init_storage();
-import { eq as eq20 } from "drizzle-orm";
+import { eq as eq23 } from "drizzle-orm";
 var stores = {
   appointment: {
     table: calendarEvents,
-    find: async (id2) => (await db.select().from(calendarEvents).where(eq20(calendarEvents.appointmentId, id2)))[0],
+    find: async (id2) => (await db.select().from(calendarEvents).where(eq23(calendarEvents.appointmentId, id2)))[0],
     insert: (id2, googleEventId, userId) => db.insert(calendarEvents).values({ appointmentId: id2, googleEventId, userId })
   },
   booking: {
     table: roomBookingEvents,
-    find: async (id2) => (await db.select().from(roomBookingEvents).where(eq20(roomBookingEvents.bookingId, id2)))[0],
+    find: async (id2) => (await db.select().from(roomBookingEvents).where(eq23(roomBookingEvents.bookingId, id2)))[0],
     insert: (id2, googleEventId, userId) => db.insert(roomBookingEvents).values({ bookingId: id2, googleEventId, userId })
   }
 };
@@ -7779,9 +8560,9 @@ async function drop(kind, id2) {
   const row = await store.find(id2);
   if (!row) return;
   await deleteCalendarEvent(row.userId, row.googleEventId);
-  await db.delete(store.table).where(eq20(store.table.id, row.id));
+  await db.delete(store.table).where(eq23(store.table.id, row.id));
 }
-async function upsert(kind, id2, companyId, psychologistId, event) {
+async function upsert2(kind, id2, companyId, psychologistId, event) {
   const store = stores[kind];
   const userId = (await storage.getPsychologist(companyId, psychologistId))?.userId;
   const existing = await store.find(id2);
@@ -7792,7 +8573,7 @@ async function upsert(kind, id2, companyId, psychologistId, event) {
   }
   const current = existing && existing.userId === userId ? existing : void 0;
   if (current && await updateCalendarEvent(userId, current.googleEventId, event)) {
-    await db.update(store.table).set({ lastSynced: /* @__PURE__ */ new Date() }).where(eq20(store.table.id, current.id));
+    await db.update(store.table).set({ lastSynced: /* @__PURE__ */ new Date() }).where(eq23(store.table.id, current.id));
     console.log(`Google Calendar: ${kind} ${id2} atualizado na agenda do usu\xE1rio ${userId}`);
     return "synced";
   }
@@ -7801,7 +8582,7 @@ async function upsert(kind, id2, companyId, psychologistId, event) {
     console.error(`Google Calendar: n\xE3o foi poss\xEDvel criar o evento (${kind} ${id2}, usu\xE1rio ${userId})`);
     return "failed";
   }
-  if (current) await db.update(store.table).set({ googleEventId, lastSynced: /* @__PURE__ */ new Date() }).where(eq20(store.table.id, current.id));
+  if (current) await db.update(store.table).set({ googleEventId, lastSynced: /* @__PURE__ */ new Date() }).where(eq23(store.table.id, current.id));
   else await store.insert(id2, googleEventId, userId);
   console.log(`Google Calendar: ${kind} ${id2} criado na agenda do usu\xE1rio ${userId}`);
   return "synced";
@@ -7820,7 +8601,7 @@ function syncAppointmentToCalendar(companyId, appointment) {
     const room = await storage.getRoom(companyId, appointment.roomId);
     const type = appointment.sessionType ? ` (${appointment.sessionType})` : "";
     const pending = appointment.status === "pending-confirmation" ? " \u2013 a confirmar" : "";
-    return upsert("appointment", appointment.id, companyId, appointment.psychologistId, {
+    return upsert2("appointment", appointment.id, companyId, appointment.psychologistId, {
       summary: `Consulta: ${appointment.patientName}${type}${pending}`,
       description: "Consulta agendada no ConsultaPsi.",
       location: room?.name ?? (appointment.roomId === 0 ? "Online" : void 0),
@@ -7830,7 +8611,7 @@ function syncAppointmentToCalendar(companyId, appointment) {
 }
 async function removeAppointmentFromCalendar(appointmentId) {
   await safely(`a consulta ${appointmentId}`, () => drop("appointment", appointmentId));
-  await db.delete(calendarEvents).where(eq20(calendarEvents.appointmentId, appointmentId));
+  await db.delete(calendarEvents).where(eq23(calendarEvents.appointmentId, appointmentId));
 }
 var fromAppointment = (b) => /^(Appointment with|Agendamento online com) /.test(b.purpose ?? "");
 function syncRoomBookingToCalendar(companyId, booking) {
@@ -7838,7 +8619,7 @@ function syncRoomBookingToCalendar(companyId, booking) {
     if (fromAppointment(booking)) return "skipped";
     const room = await storage.getRoom(companyId, booking.roomId);
     const roomName = room?.name ?? "Sala";
-    return upsert("booking", booking.id, companyId, booking.psychologistId, {
+    return upsert2("booking", booking.id, companyId, booking.psychologistId, {
       summary: `Reserva: ${roomName}`,
       description: booking.purpose ? `Reserva de sala no ConsultaPsi.
 Finalidade: ${booking.purpose}` : "Reserva de sala no ConsultaPsi.",
@@ -7949,7 +8730,7 @@ function range(args) {
   if ((day(to).getTime() - day(from).getTime()) / 864e5 > MAX_RANGE_DAYS) throw new OperationError("Use um per\xEDodo de at\xE9 um ano.");
   return { from, to };
 }
-function isoDay(v, field = "data") {
+function isoDay2(v, field = "data") {
   const s = String(v ?? "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))) throw new OperationError(`${field} deve estar no formato AAAA-MM-DD.`);
   return s;
@@ -8323,7 +9104,7 @@ var readOperations = [
 
 // shared/packages.ts
 var MAX_PACKAGE_SESSIONS = 31;
-var MONTH_NAMES = [
+var MONTH_NAMES2 = [
   "Janeiro",
   "Fevereiro",
   "Mar\xE7o",
@@ -8350,7 +9131,7 @@ var minutesBetween = (start, end) => {
 };
 var monthLabel = (month) => {
   const [y, m] = month.split("-").map(Number);
-  return `${MONTH_NAMES[m - 1]}/${y}`;
+  return `${MONTH_NAMES2[m - 1]}/${y}`;
 };
 function shiftMonth(month, delta) {
   const [y, m] = month.split("-").map(Number);
@@ -8411,7 +9192,7 @@ var DEFAULT_MESSAGES = {
 function fillMessage(body, vars) {
   return body.replace(/\{([a-z_]+)\}/g, (m, name2) => name2 in vars ? vars[name2] : m);
 }
-function toWhatsAppNumber(phone2) {
+function toWhatsAppNumber2(phone2) {
   let digits3 = phone2.replace(/\D/g, "");
   if (digits3.length === 10 || digits3.length === 11) digits3 = `55${digits3}`;
   return digits3.length >= 12 && digits3.length <= 15 ? digits3 : null;
@@ -8421,7 +9202,7 @@ var whatsappLink = (phone2, text5) => `https://wa.me/${phone2 ?? ""}?text=${enco
 // server/lib/appointment-packages.ts
 init_db();
 init_schema();
-import { and as and14, eq as eq21, gte as gte5, lte as lte4, ne as ne5, notInArray } from "drizzle-orm";
+import { and as and16, eq as eq24, gte as gte6, lte as lte4, ne as ne5, notInArray } from "drizzle-orm";
 var ONLINE_ROOM_ID2 = 0;
 var hhmm2 = (t) => t.slice(0, 5);
 var overlaps = (aStart, aEnd, bStart, bEnd) => aStart < bEnd && aEnd > bStart;
@@ -8444,26 +9225,26 @@ async function findPackageConflicts(companyId, data, {
   const dates = data.items.map((i) => i.date).sort();
   const [from, to] = [dates[0], dates[dates.length - 1]];
   const busy = await db.select({ date: appointments.date, startTime: appointments.startTime, endTime: appointments.endTime }).from(appointments).where(
-    and14(
-      eq21(appointments.companyId, companyId),
-      eq21(appointments.psychologistId, data.psychologistId),
+    and16(
+      eq24(appointments.companyId, companyId),
+      eq24(appointments.psychologistId, data.psychologistId),
       ne5(appointments.status, "canceled"),
       excludeAppointmentId != null ? ne5(appointments.id, excludeAppointmentId) : void 0,
-      gte5(appointments.date, from),
+      gte6(appointments.date, from),
       lte4(appointments.date, to)
     )
   );
   const online = data.roomId === ONLINE_ROOM_ID2;
   const bookings = online ? [] : await db.select({ date: roomBookings.date, startTime: roomBookings.startTime, endTime: roomBookings.endTime }).from(roomBookings).where(
-    and14(
-      eq21(roomBookings.companyId, companyId),
-      eq21(roomBookings.roomId, data.roomId),
-      gte5(roomBookings.date, from),
+    and16(
+      eq24(roomBookings.companyId, companyId),
+      eq24(roomBookings.roomId, data.roomId),
+      gte6(roomBookings.date, from),
       lte4(roomBookings.date, to),
       excludeBookingIds.length ? notInArray(roomBookings.id, excludeBookingIds) : void 0
     )
   );
-  const [room] = online ? [] : await db.select({ name: rooms.name }).from(rooms).where(and14(eq21(rooms.id, data.roomId), eq21(rooms.companyId, companyId)));
+  const [room] = online ? [] : await db.select({ name: rooms.name }).from(rooms).where(and16(eq24(rooms.id, data.roomId), eq24(rooms.companyId, companyId)));
   const roomName = room?.name ?? "A sala";
   const conflicts = [];
   data.items.forEach((it, index3) => {
@@ -8486,7 +9267,7 @@ async function findPackageConflicts(companyId, data, {
 // server/lib/appointment-schedule.ts
 init_db();
 init_schema();
-import { and as and16, asc as asc3, eq as eq24 } from "drizzle-orm";
+import { and as and18, asc as asc3, eq as eq26 } from "drizzle-orm";
 
 // shared/appointment-status.ts
 var MISSED = "missed";
@@ -8501,70 +9282,7 @@ init_companies();
 // server/lib/auto-reminders.ts
 init_db();
 init_schema();
-import { and as and15, eq as eq23, gte as gte6, isNull as isNull6, lte as lte5, notInArray as notInArray2, or as or4, sql as sql11 } from "drizzle-orm";
-
-// server/lib/patient-phone.ts
-init_db();
-init_patient_schema();
-import { eq as eq22 } from "drizzle-orm";
-var normalizeName = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
-async function patientIndex(companyId) {
-  const rows2 = await db.select({
-    id: patients.id,
-    fullName: patients.fullName,
-    phone: patients.phone,
-    psychologistId: patients.psychologistId,
-    cpf: patients.cpf,
-    birthDate: patients.birthDate,
-    legalGuardianName: patients.legalGuardianName,
-    legalGuardianCpf: patients.legalGuardianCpf,
-    sessionPrice: patients.sessionPrice
-  }).from(patients).where(eq22(patients.companyId, companyId));
-  const byName = /* @__PURE__ */ new Map();
-  for (const p of rows2) {
-    const k = normalizeName(p.fullName);
-    byName.set(k, [...byName.get(k) ?? [], p]);
-  }
-  return byName;
-}
-function findPatient(appt, byName) {
-  let found = byName.get(normalizeName(appt.patientName)) ?? [];
-  if (found.length > 1) {
-    const own = found.filter((p) => p.psychologistId === appt.psychologistId);
-    if (own.length > 0) found = own;
-  }
-  if (found.length === 0) return { patient: null, issue: "not_found" };
-  if (found.length > 1) return { patient: null, issue: "ambiguous" };
-  return { patient: found[0], issue: null };
-}
-function findPhone(appt, byName) {
-  let found = byName.get(normalizeName(appt.patientName)) ?? [];
-  if (found.length === 0) return { patientId: null, phone: null, issue: "not_found" };
-  if (found.length > 1) {
-    const own = found.filter((p) => p.psychologistId === appt.psychologistId);
-    if (own.length > 0) found = own;
-  }
-  const phones = Array.from(new Set(found.map((p) => formatPhoneNumber(p.phone ?? "")).filter((p) => !!p)));
-  const patientId = found.length === 1 ? found[0].id : null;
-  if (phones.length === 1) return { patientId: found[0].id, phone: phones[0], issue: null };
-  if (phones.length > 1) return { patientId, phone: null, issue: "ambiguous" };
-  return { patientId, phone: null, issue: found.some((p) => p.phone?.trim()) ? "invalid" : "no_phone" };
-}
-function toWhatsAppNumber2(digits3) {
-  const m = digits3.match(/^55(\d{2})(\d{8,9})$/);
-  if (!m) return digits3;
-  const ddd = Number(m[1]);
-  let local = m[2];
-  if (local.length === 8 && /^[6-9]/.test(local)) local = `9${local}`;
-  if (local.length !== 9 || !local.startsWith("9")) return digits3;
-  return ddd >= 31 ? `55${m[1]}${local.slice(1)}` : `55${m[1]}${local}`;
-}
-var PHONE_ISSUE_TEXT = {
-  not_found: "Paciente n\xE3o encontrado no cadastro de pacientes",
-  no_phone: "Cadastro do paciente sem telefone",
-  invalid: "Telefone do cadastro incompleto",
-  ambiguous: "Mais de um paciente com esse nome e telefones diferentes"
-};
+import { and as and17, eq as eq25, gte as gte7, isNull as isNull7, lte as lte5, notInArray as notInArray2, or as or4, sql as sql12 } from "drizzle-orm";
 
 // server/services/twilio.ts
 import { createHmac as createHmac2, timingSafeEqual as timingSafeEqual2 } from "crypto";
@@ -8624,17 +9342,17 @@ async function runAutoReminders(now = /* @__PURE__ */ new Date()) {
   if (!summary2.configured) return summary2;
   const today = spDate(now);
   const clinics = await db.select({ id: companies.id, name: companies.name, leadHours: companies.reminderLeadHours, billingStatus: companies.billingStatus }).from(companies).where(
-    and15(
-      eq23(companies.whatsappAutoReminders, true),
-      eq23(companies.status, "active"),
-      or4(isNull6(companies.accessValidUntil), gte6(companies.accessValidUntil, today))
+    and17(
+      eq25(companies.whatsappAutoReminders, true),
+      eq25(companies.status, "active"),
+      or4(isNull7(companies.accessValidUntil), gte7(companies.accessValidUntil, today))
     )
   );
   summary2.clinics = clinics.length;
   let budget = MAX_PER_RUN;
-  for (const clinic of clinics) {
+  for (const clinic2 of clinics) {
     if (budget <= 0) break;
-    const lead = clinic.leadHours * 36e5;
+    const lead = clinic2.leadHours * 36e5;
     const until = spDate(new Date(now.getTime() + lead));
     const rows2 = await db.select({
       id: appointments.id,
@@ -8646,16 +9364,16 @@ async function runAutoReminders(now = /* @__PURE__ */ new Date()) {
       roomId: appointments.roomId,
       psychologistName: users.fullName,
       roomName: rooms.name
-    }).from(appointments).leftJoin(psychologists, eq23(psychologists.id, appointments.psychologistId)).leftJoin(users, eq23(users.id, psychologists.userId)).leftJoin(rooms, and15(eq23(rooms.id, appointments.roomId), eq23(rooms.companyId, clinic.id))).leftJoin(
+    }).from(appointments).leftJoin(psychologists, eq25(psychologists.id, appointments.psychologistId)).leftJoin(users, eq25(users.id, psychologists.userId)).leftJoin(rooms, and17(eq25(rooms.id, appointments.roomId), eq25(rooms.companyId, clinic2.id))).leftJoin(
       whatsappMessages,
-      and15(eq23(whatsappMessages.appointmentId, appointments.id), eq23(whatsappMessages.kind, REMINDER_KIND))
+      and17(eq25(whatsappMessages.appointmentId, appointments.id), eq25(whatsappMessages.kind, REMINDER_KIND))
     ).where(
-      and15(
-        eq23(appointments.companyId, clinic.id),
-        gte6(appointments.date, today),
+      and17(
+        eq25(appointments.companyId, clinic2.id),
+        gte7(appointments.date, today),
         lte5(appointments.date, until),
         notInArray2(appointments.status, SKIP_STATUSES),
-        or4(isNull6(whatsappMessages.id), eq23(whatsappMessages.status, "skipped"))
+        or4(isNull7(whatsappMessages.id), eq25(whatsappMessages.status, "skipped"))
       )
     ).orderBy(appointments.date, appointments.startTime);
     const due = rows2.filter((a) => {
@@ -8663,27 +9381,27 @@ async function runAutoReminders(now = /* @__PURE__ */ new Date()) {
       return ms > 0 && ms <= lead;
     });
     if (due.length === 0) continue;
-    const byName = await patientIndex(clinic.id);
-    const [custom] = await db.select({ body: messageTemplates.body }).from(messageTemplates).where(and15(eq23(messageTemplates.companyId, clinic.id), eq23(messageTemplates.key, REMINDER_KIND)));
+    const byName = await patientIndex(clinic2.id);
+    const [custom] = await db.select({ body: messageTemplates.body }).from(messageTemplates).where(and17(eq25(messageTemplates.companyId, clinic2.id), eq25(messageTemplates.key, REMINDER_KIND)));
     const freeText = custom?.body ?? DEFAULT_MESSAGES.appointment_reminder;
-    let trialLeft = await trialWhatsappLeft(clinic.id, clinic.billingStatus);
+    let trialLeft = await trialWhatsappLeft(clinic2.id, clinic2.billingStatus);
     if (trialLeft <= 0) {
-      console.warn(`auto reminders: clinic ${clinic.id} \u2014 ${TRIAL_WHATSAPP_LIMIT_TEXT}`);
+      console.warn(`auto reminders: clinic ${clinic2.id} \u2014 ${TRIAL_WHATSAPP_LIMIT_TEXT}`);
       continue;
     }
     for (const a of due) {
       if (budget <= 0 || trialLeft <= 0) break;
       const found = findPhone(a, byName);
       const issue = found.issue;
-      const phone2 = found.phone ? toWhatsAppNumber2(found.phone) : null;
-      const [claimed] = await db.insert(whatsappMessages).values({ companyId: clinic.id, appointmentId: a.id, kind: REMINDER_KIND, toPhone: phone2, status: "sending" }).onConflictDoUpdate({
+      const phone2 = found.phone ? toWhatsAppNumber(found.phone) : null;
+      const [claimed] = await db.insert(whatsappMessages).values({ companyId: clinic2.id, appointmentId: a.id, kind: REMINDER_KIND, toPhone: phone2, status: "sending" }).onConflictDoUpdate({
         target: [whatsappMessages.appointmentId, whatsappMessages.kind],
         set: { status: "sending", toPhone: phone2, error: null, updatedAt: /* @__PURE__ */ new Date() },
-        where: eq23(whatsappMessages.status, "skipped")
+        where: eq25(whatsappMessages.status, "skipped")
       }).returning({ id: whatsappMessages.id });
       if (!claimed) continue;
       if (!phone2) {
-        await db.update(whatsappMessages).set({ status: "skipped", error: PHONE_ISSUE_TEXT[issue ?? "no_phone"], updatedAt: /* @__PURE__ */ new Date() }).where(eq23(whatsappMessages.id, claimed.id));
+        await db.update(whatsappMessages).set({ status: "skipped", error: PHONE_ISSUE_TEXT[issue ?? "no_phone"], updatedAt: /* @__PURE__ */ new Date() }).where(eq25(whatsappMessages.id, claimed.id));
         summary2.skipped++;
         continue;
       }
@@ -8699,7 +9417,7 @@ async function runAutoReminders(now = /* @__PURE__ */ new Date()) {
         to: phone2,
         // Approved template (production): {{1}} first name, {{2}} clinic, {{3}} day, {{4}} time
         contentSid,
-        contentVariables: { "1": firstName, "2": clinic.name, "3": day2, "4": time3 },
+        contentVariables: { "1": firstName, "2": clinic2.name, "3": day2, "4": time3 },
         // Without a template (Sandbox): the clinic's own reminder text
         body: contentSid ? void 0 : fillMessage(freeText, {
           paciente: firstName,
@@ -8710,14 +9428,14 @@ async function runAutoReminders(now = /* @__PURE__ */ new Date()) {
           horario: time3,
           horario_fim: String(a.endTime).slice(0, 5),
           sala: a.roomId === 0 ? "Online" : a.roomName ?? "",
-          clinica: clinic.name,
-          quem_envia: clinic.name
+          clinica: clinic2.name,
+          quem_envia: clinic2.name
         }),
         statusCallback: `${getAppUrl()}/api/twilio/status`
       });
       await db.update(whatsappMessages).set(
         result.ok ? { status: "sent", twilioSid: result.sid, error: null, updatedAt: /* @__PURE__ */ new Date() } : { status: "failed", error: result.error.slice(0, 500), updatedAt: /* @__PURE__ */ new Date() }
-      ).where(eq23(whatsappMessages.id, claimed.id));
+      ).where(eq25(whatsappMessages.id, claimed.id));
       if (result.ok) summary2.sent++;
       else summary2.failed++;
     }
@@ -8727,20 +9445,20 @@ async function runAutoReminders(now = /* @__PURE__ */ new Date()) {
 async function updateMessageStatus(sid, status, errorCode) {
   const known = ["sent", "delivered", "read", "failed", "undelivered"];
   if (!known.includes(status)) return;
-  const order = sql11`array_position(ARRAY['sending','sent','delivered','read']::text[], ${whatsappMessages.status})`;
+  const order = sql12`array_position(ARRAY['sending','sent','delivered','read']::text[], ${whatsappMessages.status})`;
   await db.update(whatsappMessages).set({ status, error: errorCode ? `Twilio ${errorCode}` : null, updatedAt: /* @__PURE__ */ new Date() }).where(
-    and15(
-      eq23(whatsappMessages.twilioSid, sid),
+    and17(
+      eq25(whatsappMessages.twilioSid, sid),
       ["failed", "undelivered"].includes(status) ? void 0 : or4(
-        sql11`${order} IS NULL`,
-        sql11`${order} < array_position(ARRAY['sending','sent','delivered','read']::text[], ${status})`
+        sql12`${order} IS NULL`,
+        sql12`${order} < array_position(ARRAY['sending','sent','delivered','read']::text[], ${status})`
       )
     )
   );
 }
 
 // server/lib/appointment-schedule.ts
-var STAFF_ROLES = ["admin", "receptionist"];
+var STAFF_ROLES2 = ["admin", "receptionist"];
 var minutes = (t) => {
   const [h2, m] = t.split(":").map(Number);
   return h2 * 60 + m;
@@ -8767,16 +9485,16 @@ async function appointmentProblem(companyId, data) {
 }
 var bookingPurpose = (patientName) => `Appointment with ${patientName}`;
 function bookingWhere(companyId, a) {
-  return and16(
-    eq24(roomBookings.companyId, companyId),
-    eq24(roomBookings.roomId, a.roomId),
-    eq24(roomBookings.psychologistId, a.psychologistId),
-    eq24(roomBookings.date, a.date),
-    eq24(roomBookings.startTime, a.startTime),
-    eq24(roomBookings.purpose, bookingPurpose(a.patientName))
+  return and18(
+    eq26(roomBookings.companyId, companyId),
+    eq26(roomBookings.roomId, a.roomId),
+    eq26(roomBookings.psychologistId, a.psychologistId),
+    eq26(roomBookings.date, a.date),
+    eq26(roomBookings.startTime, a.startTime),
+    eq26(roomBookings.purpose, bookingPurpose(a.patientName))
   );
 }
-var isStaff = (req) => STAFF_ROLES.includes(req.user.role);
+var isStaff = (req) => STAFF_ROLES2.includes(req.user.role);
 async function loadAppointmentFor(req, id2) {
   if (!Number.isInteger(id2)) return null;
   const appt = await storage.getAppointment(req.companyId, id2);
@@ -8811,7 +9529,7 @@ async function checkScheduleChange(req, appt, input, mode) {
   if (unchanged) return fail3(400, "Escolha uma data, hor\xE1rio ou sala diferente da atual.", "date");
   if (mode === "reschedule" && data.date < todaySaoPaulo()) return fail3(400, "Essa data j\xE1 passou.", "date");
   if (appt.packageId) {
-    const [first] = await db.select({ date: appointments.date }).from(appointments).where(and16(eq24(appointments.companyId, companyId), eq24(appointments.packageId, appt.packageId))).orderBy(asc3(appointments.date)).limit(1);
+    const [first] = await db.select({ date: appointments.date }).from(appointments).where(and18(eq26(appointments.companyId, companyId), eq26(appointments.packageId, appt.packageId))).orderBy(asc3(appointments.date)).limit(1);
     const last = packageLastDate((first?.date ?? appt.date).slice(0, 7));
     if (data.date > last) {
       return fail3(
@@ -8837,13 +9555,13 @@ async function checkScheduleChange(req, appt, input, mode) {
   return { ok: true, data };
 }
 async function moveAppointment(tx, companyId, appt, data, extra = {}) {
-  const [updated] = await tx.update(appointments).set({ date: data.date, startTime: data.startTime, endTime: data.endTime, roomId: data.roomId, ...extra }).where(and16(eq24(appointments.companyId, companyId), eq24(appointments.id, appt.id))).returning();
+  const [updated] = await tx.update(appointments).set({ date: data.date, startTime: data.startTime, endTime: data.endTime, roomId: data.roomId, ...extra }).where(and18(eq26(appointments.companyId, companyId), eq26(appointments.id, appt.id))).returning();
   const [booking] = appt.roomId === ONLINE_ROOM_ID2 ? [] : await tx.select({ id: roomBookings.id }).from(roomBookings).where(bookingWhere(companyId, appt)).limit(1);
   const toOnline = data.roomId === ONLINE_ROOM_ID2;
   if (booking && toOnline) {
-    await tx.delete(roomBookings).where(eq24(roomBookings.id, booking.id));
+    await tx.delete(roomBookings).where(eq26(roomBookings.id, booking.id));
   } else if (booking) {
-    await tx.update(roomBookings).set({ roomId: data.roomId, date: data.date, startTime: data.startTime, endTime: data.endTime }).where(eq24(roomBookings.id, booking.id));
+    await tx.update(roomBookings).set({ roomId: data.roomId, date: data.date, startTime: data.startTime, endTime: data.endTime }).where(eq26(roomBookings.id, booking.id));
   } else if (!toOnline) {
     await tx.insert(roomBookings).values({
       companyId,
@@ -8856,8 +9574,8 @@ async function moveAppointment(tx, companyId, appt, data, extra = {}) {
     });
   }
   if (data.date !== appt.date || data.startTime !== appt.startTime) {
-    await tx.delete(appointmentReminders).where(eq24(appointmentReminders.appointmentId, appt.id));
-    await tx.delete(whatsappMessages).where(and16(eq24(whatsappMessages.appointmentId, appt.id), eq24(whatsappMessages.kind, REMINDER_KIND)));
+    await tx.delete(appointmentReminders).where(eq26(appointmentReminders.appointmentId, appt.id));
+    await tx.delete(whatsappMessages).where(and18(eq26(whatsappMessages.appointmentId, appt.id), eq26(whatsappMessages.kind, REMINDER_KIND)));
   }
   return updated;
 }
@@ -8900,7 +9618,7 @@ var scheduleParams = {
   online: { type: "boolean", description: "true para consulta online" }
 };
 async function newSchedule(ctx, appt, a) {
-  const date3 = a.data ? isoDay(a.data) : appt.date;
+  const date3 = a.data ? isoDay2(a.data) : appt.date;
   const startTime = a.inicio ? clock(a.inicio, "inicio") : hhmm(appt.startTime);
   const endTime = endFrom(startTime, a, minutesOf(hhmm(appt.startTime), hhmm(appt.endTime)));
   const said = a.online !== void 0 || a.sala_id !== void 0 && a.sala_id !== null && a.sala_id !== "" || !!a.sala;
@@ -8937,7 +9655,7 @@ var agendaOperations = [
       observacoes: { type: "string", description: "Observa\xE7\xF5es administrativas (nada cl\xEDnico)" }
     },
     prepare: async (ctx, a) => {
-      const date3 = isoDay(a.data);
+      const date3 = isoDay2(a.data);
       if (date3 < ctx.today) throw new OperationError("Essa data j\xE1 passou. Para registrar uma sess\xE3o passada, use a tela da agenda.");
       const startTime = clock(a.inicio, "inicio");
       const endTime = endFrom(startTime, a, 50);
@@ -9151,7 +9869,7 @@ var agendaOperations = [
       tipo: { type: "string", description: "Tipo de sess\xE3o" }
     },
     prepare: async (ctx, a) => {
-      const dates = Array.from(new Set(String(a.datas).split(/[,\s;]+/).filter(Boolean).map((d) => isoDay(d, "datas")))).sort();
+      const dates = Array.from(new Set(String(a.datas).split(/[,\s;]+/).filter(Boolean).map((d) => isoDay2(d, "datas")))).sort();
       if (!dates.length) throw new OperationError("Informe as datas do pacote.");
       const startTime = clock(a.inicio, "inicio");
       const endTime = endFrom(startTime, a, 50);
@@ -9217,7 +9935,7 @@ var agendaOperations = [
       const p = pkg.body;
       if (p.status === "canceled") throw new OperationError("Este pacote foi cancelado; crie um novo pacote.");
       const last = (p.appointments ?? []).filter((s) => s.status !== "canceled").pop() ?? (p.appointments ?? []).pop();
-      const date3 = isoDay(a.data);
+      const date3 = isoDay2(a.data);
       const startTime = a.inicio ? clock(a.inicio, "inicio") : hhmm(last?.startTime ?? "09:00");
       return {
         request: { method: "POST", path: `/api/appointment-packages/${p.id}/sessions`, body: { date: date3, startTime } },
@@ -9277,7 +9995,7 @@ var agendaOperations = [
       const res = await callRoute(ctx.auth, { method: "GET", path: `/api/whatsapp/appointments/${appt.id}/reminder` });
       if (!res.ok) throw new OperationError(routeError(res));
       const r = res.body;
-      const number = r.phone ? toWhatsAppNumber(r.phone) : null;
+      const number = r.phone ? toWhatsAppNumber2(r.phone) : null;
       const preview = String(r.message ?? "").replace(/\s+/g, " ").slice(0, 160);
       return {
         request: { method: "POST", path: `/api/whatsapp/appointments/${appt.id}/reminder-sent` },
@@ -9314,8 +10032,8 @@ var agendaOperations = [
       mensagem: { type: "string", description: "Texto antes dos hor\xE1rios (opcional)" }
     },
     prepare: async (ctx, a) => {
-      const from = isoDay(a.de, "de");
-      const to = isoDay(a.ate, "ate");
+      const from = isoDay2(a.de, "de");
+      const to = isoDay2(a.ate, "ate");
       if (from > to) throw new OperationError("A data inicial \xE9 depois da final.");
       const psychologistId = await resolvePsychologist(ctx, a);
       const res = await callRoute(ctx.auth, {
@@ -9345,7 +10063,7 @@ var agendaOperations = [
 init_storage();
 var ROOM_KEYS = ["/api/rooms", "/api/room-bookings"];
 var BOOKING_ROLES = ["admin", "psychologist"];
-var hasFeature2 = (ctx, f) => ctx.features.includes("*") || ctx.features.includes(f);
+var hasFeature2 = (ctx, f2) => ctx.features.includes("*") || ctx.features.includes(f2);
 var yesNo = (v) => v === void 0 ? void 0 : v ? "Sim" : "N\xE3o";
 var money = (v) => v === void 0 ? void 0 : `R$ ${Number(v).toFixed(2).replace(".", ",")}`;
 async function ownBooking(ctx, id2) {
@@ -9617,9 +10335,9 @@ var STATUS_PT2 = { active: "ativo", inactive: "inativo", discharged: "alta" };
 var STATUS_EN = { ativo: "active", inativo: "inactive", alta: "discharged" };
 var MEETING_STATUS = { scheduled: "agendada", active: "em andamento", ended: "encerrada", cancelled: "cancelada" };
 var DISPATCH_STATUS = { sent: "enviado", opened: "aberto", answered: "respondido", expired: "expirado" };
-var digits = (v) => String(v ?? "").replace(/\D/g, "");
+var digits2 = (v) => String(v ?? "").replace(/\D/g, "");
 var maskCpf = (v) => {
-  const d = digits(v);
+  const d = digits2(v);
   return d.length === 11 ? `***.***.**${d[8]}-${d.slice(9)}` : void 0;
 };
 var ownsPatient = (ctx, p) => ctx.role === "admin" || p.psychologistId === (ctx.ownPsychologistId ?? -1) || p.createdBy === ctx.userId;
@@ -9657,12 +10375,12 @@ var PATIENT_PARAMS = {
   cpf_responsavel: { type: "string", description: "CPF do respons\xE1vel legal" }
 };
 function cpfOf(v, field) {
-  const d = digits(v);
+  const d = digits2(v);
   if (d.length !== 11) throw new OperationError(`${field} precisa ter 11 d\xEDgitos.`);
   return d;
 }
 function phoneOf(v, field) {
-  const d = digits(v);
+  const d = digits2(v);
   if (d.length < 10 || d.length > 13) throw new OperationError(`${field} precisa ter DDD e n\xFAmero.`);
   return String(v).trim();
 }
@@ -9680,7 +10398,7 @@ function patientBody(ctx, a) {
     b.email = String(a.email).trim().toLowerCase();
   }
   if (a.nascimento !== void 0) {
-    const d = isoDay(a.nascimento, "nascimento");
+    const d = isoDay2(a.nascimento, "nascimento");
     if (d > ctx.today || d < "1900-01-01") throw new OperationError("Data de nascimento inv\xE1lida.");
     b.birthDate = d;
   }
@@ -9713,7 +10431,7 @@ var patientRows = (b) => rows(
 );
 async function cpfTaken(ctx, cpf2, exceptId) {
   const all = await storage.listPatients(ctx.companyId, false);
-  return all.some((p) => p.id !== exceptId && digits(p.cpf) === cpf2);
+  return all.some((p) => p.id !== exceptId && digits2(p.cpf) === cpf2);
 }
 var meetingWhen = (v) => {
   const d = new Date(v);
@@ -10033,7 +10751,7 @@ var peopleWrites = [
     },
     prepare: async (ctx, a) => {
       const p = await resolvePatient(ctx, a);
-      const date3 = isoDay(a.data);
+      const date3 = isoDay2(a.data);
       const time3 = clock(a.inicio, "inicio");
       const when2 = brazilInstant(date3, time3);
       if (new Date(when2).getTime() < Date.now()) throw new OperationError("Esse hor\xE1rio j\xE1 passou.");
@@ -10084,7 +10802,7 @@ var peopleWrites = [
       const now = meetingWhen(m.scheduledAt);
       const body = {};
       if (a.data !== void 0 || a.inicio !== void 0) {
-        const date3 = a.data !== void 0 ? isoDay(a.data) : now.date;
+        const date3 = a.data !== void 0 ? isoDay2(a.data) : now.date;
         const time3 = a.inicio !== void 0 ? clock(a.inicio, "inicio") : now.time;
         const when2 = brazilInstant(date3, time3);
         if (new Date(when2).getTime() < Date.now()) throw new OperationError("Esse hor\xE1rio j\xE1 passou.");
@@ -10237,7 +10955,7 @@ async function txBody(ctx, a) {
   }
   if (a.valor !== void 0) b.amount = amountOf(a.valor);
   if (a.categoria !== void 0) b.category = String(a.categoria).trim().slice(0, 60);
-  if (a.data !== void 0) b.date = isoDay(a.data);
+  if (a.data !== void 0) b.date = isoDay2(a.data);
   if (a.consulta_id !== void 0) {
     if (!await storage.getAppointment(ctx.companyId, Number(a.consulta_id))) throw new OperationError("Consulta n\xE3o encontrada.");
     b.relatedAppointmentId = Number(a.consulta_id);
@@ -10351,8 +11069,8 @@ var financeReads = [
       const q = new URLSearchParams({
         ...a.psicologa_id ? { psychologistId: String(a.psicologa_id) } : {},
         ...status ? { status } : {},
-        ...a.de ? { periodStart: isoDay(a.de, "de") } : {},
-        ...a.ate ? { periodEnd: isoDay(a.ate, "ate") } : {}
+        ...a.de ? { periodStart: isoDay2(a.de, "de") } : {},
+        ...a.ate ? { periodEnd: isoDay2(a.ate, "ate") } : {}
       });
       const res = await callRoute(ctx.auth, { method: "GET", path: `/api/admin/commissions?${q}` });
       if (!res.ok) throw new OperationError(routeError(res));
@@ -10571,7 +11289,7 @@ var financeWrites = [
     prepare: async (ctx, a) => {
       const c = await payout(ctx, a.repasse_id);
       if (c.status !== "pending") throw new OperationError(`Esse repasse est\xE1 ${PAYOUT_STATUS[c.status] ?? c.status}.`);
-      const date3 = a.data !== void 0 ? isoDay(a.data) : ctx.today;
+      const date3 = a.data !== void 0 ? isoDay2(a.data) : ctx.today;
       if (date3 > ctx.today) throw new OperationError("A data do pagamento n\xE3o pode ser no futuro.");
       const names = await psychologistNames(ctx.companyId);
       const method = String(a.forma).trim().slice(0, 60);
@@ -10793,7 +11511,7 @@ var profileWrites = [
 var catalog = [...readOperations, ...agendaOperations, ...roomOperations, ...roomWrites, ...peopleReads, ...peopleWrites, ...financeReads, ...financeWrites, ...profileReads, ...profileWrites];
 var byKey = new Map(catalog.map((op) => [op.key, op]));
 function operationsFor(ctx) {
-  const has = (f) => !f || ctx.features.includes("*") || ctx.features.includes(f);
+  const has = (f2) => !f2 || ctx.features.includes("*") || ctx.features.includes(f2);
   return catalog.filter((op) => (!op.roles || op.roles.includes(ctx.role)) && has(op.feature));
 }
 function findOperation(ctx, key2) {
@@ -10965,7 +11683,7 @@ function presentAction(action) {
   };
 }
 async function ownAction(ctx, id2) {
-  const [action] = await db.select().from(agentActions).where(and17(eq25(agentActions.id, id2), eq25(agentActions.companyId, ctx.companyId), eq25(agentActions.userId, ctx.userId)));
+  const [action] = await db.select().from(agentActions).where(and19(eq27(agentActions.id, id2), eq27(agentActions.companyId, ctx.companyId), eq27(agentActions.userId, ctx.userId)));
   if (!action) throw new ActionError("A\xE7\xE3o n\xE3o encontrada.", 404);
   if (action.status !== "pending") throw new ActionError("Esta a\xE7\xE3o j\xE1 foi resolvida.", 409);
   if (presentAction(action).status === "expired") {
@@ -10975,12 +11693,12 @@ async function ownAction(ctx, id2) {
   return action;
 }
 async function resolve(id2, status, result, from = "pending") {
-  const [row] = await db.update(agentActions).set({ status, result, resolvedAt: status === "processing" ? null : /* @__PURE__ */ new Date() }).where(and17(eq25(agentActions.id, id2), eq25(agentActions.status, from))).returning();
+  const [row] = await db.update(agentActions).set({ status, result, resolvedAt: status === "processing" ? null : /* @__PURE__ */ new Date() }).where(and19(eq27(agentActions.id, id2), eq27(agentActions.status, from))).returning();
   return row;
 }
 async function note(action, content) {
   const [message] = await db.insert(agentMessages).values({ conversationId: action.conversationId, role: "assistant", content, actionId: action.id }).returning();
-  await db.update(agentConversations).set({ updatedAt: /* @__PURE__ */ new Date() }).where(eq25(agentConversations.id, action.conversationId));
+  await db.update(agentConversations).set({ updatedAt: /* @__PURE__ */ new Date() }).where(eq27(agentConversations.id, action.conversationId));
   return message;
 }
 var when = (p) => `${p.date.split("-").reverse().join("/")} das ${p.startTime.slice(0, 5)} \xE0s ${p.endTime.slice(0, 5)}`;
@@ -10992,19 +11710,19 @@ async function confirmAction(ctx, id2) {
     if (action.type === "room_booking.create") {
       const p = action.payload;
       const booking = await storage.createRoomBooking(ctx.companyId, await checkBooking(ctx, p));
-      await audit2(ctx, "agent_room_booking_create", booking.id, p);
+      await audit3(ctx, "agent_room_booking_create", booking.id, p);
       await syncRoomBookingToCalendar(ctx.companyId, booking);
       const done = await finish("confirmed", { bookingId: booking.id });
       return { action: presentAction(done ?? action), message: await note(action, `Reserva feita: ${p.roomName} para ${p.psychologistName}, ${when(p)}.`) };
     }
     if (action.type === "room_booking.cancel") {
       const p = action.payload;
-      const inPayout = await db.select({ id: commissionItems.id }).from(commissionItems).where(inArray3(commissionItems.bookingId, [p.bookingId]));
+      const inPayout = await db.select({ id: commissionItems.id }).from(commissionItems).where(inArray4(commissionItems.bookingId, [p.bookingId]));
       if (inPayout.length) throw new BookingError("Esta reserva j\xE1 entrou em um repasse e n\xE3o pode ser cancelada por aqui.", 409);
       if (!await storage.getRoomBooking(ctx.companyId, p.bookingId)) throw new BookingError("Essa reserva n\xE3o existe mais.", 409);
       await removeRoomBookingFromCalendar(p.bookingId);
       if (!await storage.deleteRoomBooking(ctx.companyId, p.bookingId)) throw new BookingError("Essa reserva n\xE3o existe mais.", 409);
-      await audit2(ctx, "agent_room_booking_cancel", p.bookingId, p);
+      await audit3(ctx, "agent_room_booking_cancel", p.bookingId, p);
       const done = await finish("confirmed", { bookingId: p.bookingId });
       return { action: presentAction(done ?? action), message: await note(action, `Reserva cancelada: ${p.roomName}, ${when(p)}.`) };
     }
@@ -11052,7 +11770,7 @@ async function auditOperation(ctx, action, p, body) {
     details: { actionId: action.id, request: p.request ?? null, args: p.args }
   });
 }
-async function audit2(ctx, action, bookingId, details) {
+async function audit3(ctx, action, bookingId, details) {
   await storage.createAuditLog(ctx.companyId, {
     userId: ctx.userId,
     action,
@@ -11068,7 +11786,7 @@ async function audit2(ctx, action, bookingId, details) {
 // server/agent/runner.ts
 init_db();
 init_schema();
-import { and as and18, asc as asc4, desc as desc6, eq as eq26, gt, gte as gte7, sql as sql12 } from "drizzle-orm";
+import { and as and20, asc as asc4, desc as desc7, eq as eq28, gt, gte as gte8, sql as sql13 } from "drizzle-orm";
 
 // server/agent/prompt.ts
 var ROLE_NAMES = { admin: "administrador(a)", psychologist: "psic\xF3loga", receptionist: "recepcionista" };
@@ -11209,7 +11927,7 @@ var complete = async ({ messages, tools }, timeoutMs) => {
   }
 };
 async function currentConversation(ctx, create) {
-  const [conv] = await db.select().from(agentConversations).where(and18(eq26(agentConversations.userId, ctx.userId), eq26(agentConversations.companyId, ctx.companyId))).orderBy(desc6(agentConversations.updatedAt), desc6(agentConversations.id)).limit(1);
+  const [conv] = await db.select().from(agentConversations).where(and20(eq28(agentConversations.userId, ctx.userId), eq28(agentConversations.companyId, ctx.companyId))).orderBy(desc7(agentConversations.updatedAt), desc7(agentConversations.id)).limit(1);
   if (conv || !create) return conv;
   return newConversation(ctx);
 }
@@ -11218,10 +11936,10 @@ async function newConversation(ctx) {
   return conv;
 }
 async function messagesLastHour(ctx) {
-  const [row] = await db.select({ n: sql12`count(*)` }).from(agentMessages).innerJoin(agentConversations, eq26(agentConversations.id, agentMessages.conversationId)).where(
-    and18(
-      eq26(agentConversations.userId, ctx.userId),
-      eq26(agentMessages.role, "user"),
+  const [row] = await db.select({ n: sql13`count(*)` }).from(agentMessages).innerJoin(agentConversations, eq28(agentConversations.id, agentMessages.conversationId)).where(
+    and20(
+      eq28(agentConversations.userId, ctx.userId),
+      eq28(agentMessages.role, "user"),
       gt(agentMessages.createdAt, new Date(Date.now() - 60 * 60 * 1e3))
     )
   );
@@ -11232,7 +11950,7 @@ async function save(conversationId, values) {
   return row;
 }
 async function history(conversationId) {
-  const rows2 = (await db.select().from(agentMessages).where(eq26(agentMessages.conversationId, conversationId)).orderBy(desc6(agentMessages.id)).limit(HISTORY)).reverse();
+  const rows2 = (await db.select().from(agentMessages).where(eq28(agentMessages.conversationId, conversationId)).orderBy(desc7(agentMessages.id)).limit(HISTORY)).reverse();
   const first = rows2.findIndex((m) => m.role === "user");
   return (first < 0 ? [] : rows2.slice(first)).map(toChat);
 }
@@ -11275,7 +11993,7 @@ async function runAgent(ctx, conversationId, text5, viaAudio) {
       }
     }
   } catch (error) {
-    await db.delete(agentMessages).where(and18(eq26(agentMessages.conversationId, conversationId), gte7(agentMessages.id, userMessage.id)));
+    await db.delete(agentMessages).where(and20(eq28(agentMessages.conversationId, conversationId), gte8(agentMessages.id, userMessage.id)));
     throw error;
   }
   reply ??= await save(conversationId, {
@@ -11283,18 +12001,18 @@ async function runAgent(ctx, conversationId, text5, viaAudio) {
     content: "N\xE3o consegui concluir esse pedido. Pode tentar de um jeito mais simples?",
     actionId
   });
-  await db.update(agentConversations).set({ updatedAt: /* @__PURE__ */ new Date() }).where(eq26(agentConversations.id, conversationId));
+  await db.update(agentConversations).set({ updatedAt: /* @__PURE__ */ new Date() }).where(eq28(agentConversations.id, conversationId));
   return { userMessage, reply };
 }
 async function visibleMessages(conversationId) {
-  const rows2 = await db.select().from(agentMessages).where(eq26(agentMessages.conversationId, conversationId)).orderBy(asc4(agentMessages.id));
+  const rows2 = await db.select().from(agentMessages).where(eq28(agentMessages.conversationId, conversationId)).orderBy(asc4(agentMessages.id));
   return rows2.filter(
     (m) => m.role === "user" || m.role === "assistant" && m.content.trim() && !m.toolCalls?.length
   );
 }
 
 // server/routes/agent.ts
-var router11 = Router11();
+var router13 = Router13();
 var HOURLY_LIMIT = Number(process.env.AGENT_HOURLY_LIMIT) || 40;
 var STT_MODEL = process.env.GROQ_STT_MODEL || "whisper-large-v3-turbo";
 var AUDIO_TYPES = [
@@ -11315,7 +12033,7 @@ var upload2 = multer4({
 });
 async function present(messages) {
   const ids = Array.from(new Set(messages.map((m) => m.actionId).filter((id2) => !!id2)));
-  const actions = ids.length ? await db.select().from(agentActions).where(inArray4(agentActions.id, ids)) : [];
+  const actions = ids.length ? await db.select().from(agentActions).where(inArray5(agentActions.id, ids)) : [];
   const byId = new Map(actions.map((a) => [a.id, presentAction(a)]));
   return messages.map((m) => ({
     id: m.id,
@@ -11332,11 +12050,11 @@ function aiError(res, error, context) {
   console.error(context, error);
   return res.status(500).json({ message: "Erro no assistente. Tente de novo." });
 }
-router11.get("/status", (req, res) => {
+router13.get("/status", (req, res) => {
   res.json({ enabled: aiAllowed(req) });
 });
-router11.use(requireAi);
-router11.get("/conversation", async (req, res) => {
+router13.use(requireAi);
+router13.get("/conversation", async (req, res) => {
   try {
     const ctx = await agentContext(req);
     const conv = await currentConversation(ctx, false);
@@ -11345,7 +12063,7 @@ router11.get("/conversation", async (req, res) => {
     aiError(res, error, "GET /api/agent/conversation:");
   }
 });
-router11.post("/conversation/new", async (req, res) => {
+router13.post("/conversation/new", async (req, res) => {
   try {
     const conv = await newConversation(await agentContext(req));
     res.status(201).json({ conversationId: conv.id, messages: [] });
@@ -11353,11 +12071,11 @@ router11.post("/conversation/new", async (req, res) => {
     aiError(res, error, "POST /api/agent/conversation/new:");
   }
 });
-var messageSchema = z14.object({
-  text: z14.string().trim().min(1, "Escreva uma mensagem.").max(2e3, "Mensagem muito longa (m\xE1ximo de 2000 caracteres)."),
-  viaAudio: z14.boolean().optional()
+var messageSchema = z17.object({
+  text: z17.string().trim().min(1, "Escreva uma mensagem.").max(2e3, "Mensagem muito longa (m\xE1ximo de 2000 caracteres)."),
+  viaAudio: z17.boolean().optional()
 });
-router11.post("/messages", aiTrialQuota, async (req, res) => {
+router13.post("/messages", aiTrialQuota, async (req, res) => {
   if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "O assistente n\xE3o est\xE1 configurado." });
   const parsed = messageSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0].message });
@@ -11374,7 +12092,7 @@ router11.post("/messages", aiTrialQuota, async (req, res) => {
     aiError(res, error, "POST /api/agent/messages:");
   }
 });
-router11.post("/transcribe", aiTrialQuota, (req, res) => {
+router13.post("/transcribe", aiTrialQuota, (req, res) => {
   if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "O assistente n\xE3o est\xE1 configurado." });
   upload2.single("audio")(req, res, async (err) => {
     if (err) {
@@ -11409,7 +12127,7 @@ var parseId2 = (raw) => {
   return Number.isInteger(id2) && id2 > 0 ? id2 : null;
 };
 for (const verb of ["confirm", "cancel"]) {
-  router11.post(`/actions/:id/${verb}`, async (req, res) => {
+  router13.post(`/actions/:id/${verb}`, async (req, res) => {
     const id2 = parseId2(req.params.id);
     if (!id2) return res.status(400).json({ message: "A\xE7\xE3o inv\xE1lida." });
     try {
@@ -11424,17 +12142,17 @@ for (const verb of ["confirm", "cancel"]) {
     }
   });
 }
-var agent_default = router11;
+var agent_default = router13;
 
 // server/routes/whatsapp.ts
 init_db();
 init_schema();
-import { Router as Router12 } from "express";
-import { z as z15 } from "zod";
-import { and as and19, eq as eq27, notInArray as notInArray3 } from "drizzle-orm";
+import { Router as Router14 } from "express";
+import { z as z18 } from "zod";
+import { and as and21, eq as eq29, notInArray as notInArray3 } from "drizzle-orm";
 init_storage();
-var router12 = Router12();
-router12.use(requireAuth, requireCompany);
+var router14 = Router14();
+router14.use(requireAuth, requireCompany);
 var STAFF = ["admin", "receptionist"];
 var TZ3 = "America/Sao_Paulo";
 var dateKey = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ3 }).format(d);
@@ -11448,14 +12166,14 @@ var displayPhone = (digits3) => {
   const m = local.match(/^(\d{2})(\d{4,5})(\d{4})$/);
   return m ? `(${m[1]}) ${m[2]}-${m[3]}` : `+${digits3}`;
 };
-async function ownPsychologistId(req) {
+async function ownPsychologistId2(req) {
   const user = req.user;
   if (STAFF.includes(user.role)) return null;
   const profile = await storage.getPsychologistByUserId(req.companyId, user.id);
   return profile?.id ?? -1;
 }
 async function templateBody(companyId, key2) {
-  const [row] = await db.select({ body: messageTemplates.body }).from(messageTemplates).where(and19(eq27(messageTemplates.companyId, companyId), eq27(messageTemplates.key, key2)));
+  const [row] = await db.select({ body: messageTemplates.body }).from(messageTemplates).where(and21(eq29(messageTemplates.companyId, companyId), eq29(messageTemplates.key, key2)));
   return row?.body ?? null;
 }
 var appointmentColumns = {
@@ -11476,13 +12194,13 @@ var appointmentColumns = {
   autoAt: whatsappMessages.updatedAt
 };
 function appointmentQuery(companyId) {
-  return db.select(appointmentColumns).from(appointments).leftJoin(psychologists, eq27(psychologists.id, appointments.psychologistId)).leftJoin(users, eq27(users.id, psychologists.userId)).leftJoin(rooms, and19(eq27(rooms.id, appointments.roomId), eq27(rooms.companyId, companyId))).leftJoin(appointmentReminders, eq27(appointmentReminders.appointmentId, appointments.id)).leftJoin(whatsappMessages, and19(eq27(whatsappMessages.appointmentId, appointments.id), eq27(whatsappMessages.kind, REMINDER_KIND))).$dynamic();
+  return db.select(appointmentColumns).from(appointments).leftJoin(psychologists, eq29(psychologists.id, appointments.psychologistId)).leftJoin(users, eq29(users.id, psychologists.userId)).leftJoin(rooms, and21(eq29(rooms.id, appointments.roomId), eq29(rooms.companyId, companyId))).leftJoin(appointmentReminders, eq29(appointmentReminders.appointmentId, appointments.id)).leftJoin(whatsappMessages, and21(eq29(whatsappMessages.appointmentId, appointments.id), eq29(whatsappMessages.kind, REMINDER_KIND))).$dynamic();
 }
 async function buildItems(req, rows2) {
   const companyId = req.companyId;
   const user = req.user;
   if (rows2.length === 0) return [];
-  const [company] = await db.select({ name: companies.name }).from(companies).where(eq27(companies.id, companyId));
+  const [company] = await db.select({ name: companies.name }).from(companies).where(eq29(companies.id, companyId));
   const body = await templateBody(companyId, "appointment_reminder") ?? DEFAULT_MESSAGES.appointment_reminder;
   const byName = await patientIndex(companyId);
   const senderIds = Array.from(new Set(rows2.map((r) => r.reminderSentBy).filter((id2) => !!id2)));
@@ -11532,16 +12250,16 @@ async function buildItems(req, rows2) {
     };
   });
 }
-router12.get("/reminders", async (req, res) => {
+router14.get("/reminders", async (req, res) => {
   try {
     const date3 = typeof req.query.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date) ? req.query.date : tomorrowKey();
-    const own = await ownPsychologistId(req);
+    const own = await ownPsychologistId2(req);
     const rows2 = await appointmentQuery(req.companyId).where(
-      and19(
-        eq27(appointments.companyId, req.companyId),
-        eq27(appointments.date, date3),
+      and21(
+        eq29(appointments.companyId, req.companyId),
+        eq29(appointments.date, date3),
         notInArray3(appointments.status, ["canceled", "missed", "missed-notice"]),
-        own === null ? void 0 : eq27(appointments.psychologistId, own)
+        own === null ? void 0 : eq29(appointments.psychologistId, own)
       )
     ).orderBy(appointments.startTime, appointments.patientName);
     res.json({ date: date3, tomorrow: tomorrowKey(), items: await buildItems(req, rows2) });
@@ -11553,17 +12271,17 @@ router12.get("/reminders", async (req, res) => {
 async function findAppointment(req) {
   const id2 = Number(req.params.id);
   if (!Number.isInteger(id2)) return null;
-  const own = await ownPsychologistId(req);
+  const own = await ownPsychologistId2(req);
   const [row] = await appointmentQuery(req.companyId).where(
-    and19(
-      eq27(appointments.id, id2),
-      eq27(appointments.companyId, req.companyId),
-      own === null ? void 0 : eq27(appointments.psychologistId, own)
+    and21(
+      eq29(appointments.id, id2),
+      eq29(appointments.companyId, req.companyId),
+      own === null ? void 0 : eq29(appointments.psychologistId, own)
     )
   );
   return row ?? null;
 }
-router12.get("/appointments/:id/reminder", async (req, res) => {
+router14.get("/appointments/:id/reminder", async (req, res) => {
   try {
     const row = await findAppointment(req);
     if (!row) return res.status(404).json({ message: "Consulta n\xE3o encontrada." });
@@ -11574,7 +12292,7 @@ router12.get("/appointments/:id/reminder", async (req, res) => {
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel montar o lembrete." });
   }
 });
-router12.post("/appointments/:id/reminder-sent", async (req, res) => {
+router14.post("/appointments/:id/reminder-sent", async (req, res) => {
   try {
     const row = await findAppointment(req);
     if (!row) return res.status(404).json({ message: "Consulta n\xE3o encontrada." });
@@ -11587,8 +12305,8 @@ router12.post("/appointments/:id/reminder-sent", async (req, res) => {
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel registrar o lembrete." });
   }
 });
-router12.get("/auto-settings", async (req, res) => {
-  const [row] = await db.select({ enabled: companies.whatsappAutoReminders, leadHours: companies.reminderLeadHours }).from(companies).where(eq27(companies.id, req.companyId));
+router14.get("/auto-settings", async (req, res) => {
+  const [row] = await db.select({ enabled: companies.whatsappAutoReminders, leadHours: companies.reminderLeadHours }).from(companies).where(eq29(companies.id, req.companyId));
   res.json({
     enabled: !!row?.enabled,
     leadHours: row?.leadHours ?? 24,
@@ -11597,15 +12315,15 @@ router12.get("/auto-settings", async (req, res) => {
     approvedTemplate: !!process.env.TWILIO_REMINDER_CONTENT_SID
   });
 });
-var autoSettingsSchema = z15.object({
-  enabled: z15.boolean(),
-  leadHours: z15.number().refine((h2) => LEAD_HOURS.includes(h2), "Anteced\xEAncia inv\xE1lida.")
+var autoSettingsSchema = z18.object({
+  enabled: z18.boolean(),
+  leadHours: z18.number().refine((h2) => LEAD_HOURS.includes(h2), "Anteced\xEAncia inv\xE1lida.")
 });
-router12.put("/auto-settings", requireAdmin, async (req, res) => {
+router14.put("/auto-settings", requireAdmin, async (req, res) => {
   const parsed = autoSettingsSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0].message });
   try {
-    await db.update(companies).set({ whatsappAutoReminders: parsed.data.enabled, reminderLeadHours: parsed.data.leadHours }).where(eq27(companies.id, req.companyId));
+    await db.update(companies).set({ whatsappAutoReminders: parsed.data.enabled, reminderLeadHours: parsed.data.leadHours }).where(eq29(companies.id, req.companyId));
     res.json({ ...parsed.data, leadOptions: LEAD_HOURS, twilioConfigured: isTwilioConfigured(), approvedTemplate: !!process.env.TWILIO_REMINDER_CONTENT_SID });
   } catch (error) {
     console.error("whatsapp auto-settings error:", error);
@@ -11613,14 +12331,14 @@ router12.put("/auto-settings", requireAdmin, async (req, res) => {
   }
 });
 var isKey = (k) => MESSAGE_KEYS.includes(k);
-router12.get("/templates/:key", async (req, res) => {
+router14.get("/templates/:key", async (req, res) => {
   const key2 = req.params.key;
   if (!isKey(key2)) return res.status(404).json({ message: "Modelo n\xE3o encontrado." });
   const body = await templateBody(req.companyId, key2);
   res.json({ key: key2, body: body ?? DEFAULT_MESSAGES[key2], isDefault: body === null, defaultBody: DEFAULT_MESSAGES[key2] });
 });
-var templateSchema = z15.object({ body: z15.string().max(MESSAGE_MAX_LENGTH, `Use no m\xE1ximo ${MESSAGE_MAX_LENGTH} caracteres.`) });
-router12.put("/templates/:key", requireAdmin, async (req, res) => {
+var templateSchema = z18.object({ body: z18.string().max(MESSAGE_MAX_LENGTH, `Use no m\xE1ximo ${MESSAGE_MAX_LENGTH} caracteres.`) });
+router14.put("/templates/:key", requireAdmin, async (req, res) => {
   const key2 = req.params.key;
   if (!isKey(key2)) return res.status(404).json({ message: "Modelo n\xE3o encontrado." });
   const parsed = templateSchema.safeParse(req.body);
@@ -11629,7 +12347,7 @@ router12.put("/templates/:key", requireAdmin, async (req, res) => {
   const body = parsed.data.body.replace(/\r\n/g, "\n").trim();
   try {
     if (!body || body === DEFAULT_MESSAGES[key2]) {
-      await db.delete(messageTemplates).where(and19(eq27(messageTemplates.companyId, companyId), eq27(messageTemplates.key, key2)));
+      await db.delete(messageTemplates).where(and21(eq29(messageTemplates.companyId, companyId), eq29(messageTemplates.key, key2)));
       return res.json({ key: key2, body: DEFAULT_MESSAGES[key2], isDefault: true, defaultBody: DEFAULT_MESSAGES[key2] });
     }
     const updatedBy = req.user.id;
@@ -11640,13 +12358,13 @@ router12.put("/templates/:key", requireAdmin, async (req, res) => {
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel salvar o modelo." });
   }
 });
-var whatsapp_default = router12;
+var whatsapp_default = router14;
 
 // server/routes/twilio.ts
-import { Router as Router13 } from "express";
+import { Router as Router15 } from "express";
 import { timingSafeEqual as timingSafeEqual3 } from "crypto";
 init_email();
-var router13 = Router13();
+var router15 = Router15();
 function hasCronSecret(req) {
   const secret = process.env.CRON_SECRET;
   if (!secret) return false;
@@ -11666,9 +12384,9 @@ var runReminders = async (req, res) => {
     res.status(500).json({ message: "Falha ao enviar lembretes" });
   }
 };
-router13.get("/cron/whatsapp-reminders", runReminders);
-router13.post("/cron/whatsapp-reminders", runReminders);
-router13.post("/twilio/status", async (req, res) => {
+router15.get("/cron/whatsapp-reminders", runReminders);
+router15.post("/cron/whatsapp-reminders", runReminders);
+router15.post("/twilio/status", async (req, res) => {
   const params = Object.fromEntries(Object.entries(req.body ?? {}).map(([k, v]) => [k, String(v)]));
   const url = `${getAppUrl()}/api/twilio/status`;
   if (!isValidTwilioSignature(url, params, req.header("X-Twilio-Signature"))) {
@@ -11684,78 +12402,25 @@ router13.post("/twilio/status", async (req, res) => {
     res.status(500).end();
   }
 });
-var twilio_default = router13;
+var twilio_default = router15;
 
 // server/routes/health-receipts.ts
 init_db();
 init_schema();
-import { Router as Router14 } from "express";
-import { z as z17 } from "zod";
-import { and as and20, asc as asc5, eq as eq28, gte as gte8, lte as lte6 } from "drizzle-orm";
-
-// server/lib/billing-parties.ts
-init_storage();
-import { z as z16 } from "zod";
-var STAFF_ROLES2 = ["admin", "receptionist"];
-var digits2 = (s) => (s ?? "").replace(/\D/g, "");
-var validCpf = (s) => digits2(s).length === 11;
-async function ownPsychologistId2(req) {
-  const user = req.user;
-  if (STAFF_ROLES2.includes(user.role)) return null;
-  const profile = await storage.getPsychologistByUserId(req.companyId, user.id);
-  return profile?.id ?? -1;
-}
-function ageOn(birthDate2, on) {
-  if (!birthDate2) return null;
-  const [by, bm, bd] = birthDate2.split("-").map(Number);
-  const [y, m, d] = on.split("-").map(Number);
-  return y - by - (m < bm || m === bm && d < bd ? 1 : 0);
-}
-function parties(p, sessionDate) {
-  const age = ageOn(p.birthDate, sessionDate);
-  const guardianPays = !!p.legalGuardianName?.trim() && (age === null || age < 18);
-  const beneficiary = { name: p.fullName, cpf: digits2(p.cpf) || null };
-  const payer = guardianPays ? { name: p.legalGuardianName.trim(), cpf: digits2(p.legalGuardianCpf) || null, isGuardian: true } : { ...beneficiary, isGuardian: false };
-  return { payer, beneficiary, minor: age !== null && age < 18 };
-}
-var monthSchema = z16.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
-function monthRange(month) {
-  const [y, m] = month.split("-").map(Number);
-  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, "0")}` };
-}
-var MONTH_NAMES2 = [
-  "janeiro",
-  "fevereiro",
-  "mar\xE7o",
-  "abril",
-  "maio",
-  "junho",
-  "julho",
-  "agosto",
-  "setembro",
-  "outubro",
-  "novembro",
-  "dezembro"
-];
-function monthName(month, withYear = false) {
-  const [y, m] = month.split("-").map(Number);
-  const name2 = MONTH_NAMES2[m - 1] ?? month;
-  return withYear ? `${name2}/${y}` : name2;
-}
-
-// server/routes/health-receipts.ts
-var router14 = Router14();
-router14.use(requireAuth, requireCompany);
+import { Router as Router16 } from "express";
+import { z as z19 } from "zod";
+import { and as and22, asc as asc5, eq as eq30, gte as gte9, lte as lte6 } from "drizzle-orm";
+var router16 = Router16();
+router16.use(requireAuth, requireCompany);
 async function loadSessions(companyId, from, to, psychologistId, appointmentId) {
   const conds = [
-    eq28(appointments.companyId, companyId),
-    eq28(appointments.status, "completed"),
-    gte8(appointments.date, from),
+    eq30(appointments.companyId, companyId),
+    eq30(appointments.status, "completed"),
+    gte9(appointments.date, from),
     lte6(appointments.date, to)
   ];
-  if (psychologistId !== null) conds.push(eq28(appointments.psychologistId, psychologistId));
-  if (appointmentId !== void 0) conds.push(eq28(appointments.id, appointmentId));
+  if (psychologistId !== null) conds.push(eq30(appointments.psychologistId, psychologistId));
+  if (appointmentId !== void 0) conds.push(eq30(appointments.id, appointmentId));
   return db.select({
     id: appointments.id,
     date: appointments.date,
@@ -11770,7 +12435,7 @@ async function loadSessions(companyId, from, to, psychologistId, appointmentId) 
     receiptAmount: healthReceipts.amount,
     receiptPayerCpf: healthReceipts.payerCpf,
     issuedAt: healthReceipts.issuedAt
-  }).from(appointments).leftJoin(psychologists, eq28(psychologists.id, appointments.psychologistId)).leftJoin(users, eq28(users.id, psychologists.userId)).leftJoin(healthReceipts, eq28(healthReceipts.appointmentId, appointments.id)).where(and20(...conds)).orderBy(asc5(appointments.date), asc5(appointments.startTime));
+  }).from(appointments).leftJoin(psychologists, eq30(psychologists.id, appointments.psychologistId)).leftJoin(users, eq30(users.id, psychologists.userId)).leftJoin(healthReceipts, eq30(healthReceipts.appointmentId, appointments.id)).where(and22(...conds)).orderBy(asc5(appointments.date), asc5(appointments.startTime));
 }
 function buildItem(s, byName) {
   const { patient, issue } = findPatient(s, byName);
@@ -11796,19 +12461,19 @@ function buildItem(s, byName) {
       id: s.psychologistId,
       name: s.psychologistName ?? "",
       crp: s.crp ?? null,
-      cpf: digits2(s.psychologistCpf) || null
+      cpf: digits(s.psychologistCpf) || null
     },
     suggestedAmount: s.sessionRate ? Number(s.sessionRate) : null,
     receipt: s.receiptId ? { amount: Number(s.receiptAmount), payerCpf: s.receiptPayerCpf, issuedAt: s.issuedAt } : null,
     issues
   };
 }
-router14.get("/", async (req, res) => {
+router16.get("/", async (req, res) => {
   const month = monthSchema.safeParse(req.query.month);
   if (!month.success) return res.status(400).json({ message: "M\xEAs inv\xE1lido (use AAAA-MM)" });
   try {
     const companyId = req.companyId;
-    const own = await ownPsychologistId2(req);
+    const own = await ownPsychologistId(req);
     const filter = own ?? (req.query.psychologistId ? Number(req.query.psychologistId) || null : null);
     const { from, to } = monthRange(month.data);
     const [sessions, byName] = await Promise.all([loadSessions(companyId, from, to, filter), patientIndex(companyId)]);
@@ -11830,18 +12495,18 @@ router14.get("/", async (req, res) => {
     res.status(500).json({ message: "Erro ao carregar os recibos" });
   }
 });
-var markSchema = z17.object({
-  appointmentId: z17.number().int().positive(),
-  amount: z17.number().positive().max(1e5)
+var markSchema = z19.object({
+  appointmentId: z19.number().int().positive(),
+  amount: z19.number().positive().max(1e5)
 });
 async function reachableSession(req, appointmentId) {
-  const own = await ownPsychologistId2(req);
-  const [appt] = await db.select({ date: appointments.date }).from(appointments).where(and20(eq28(appointments.companyId, req.companyId), eq28(appointments.id, appointmentId)));
+  const own = await ownPsychologistId(req);
+  const [appt] = await db.select({ date: appointments.date }).from(appointments).where(and22(eq30(appointments.companyId, req.companyId), eq30(appointments.id, appointmentId)));
   if (!appt) return null;
   const [s] = await loadSessions(req.companyId, appt.date, appt.date, own, appointmentId);
   return s ?? null;
 }
-router14.post("/", async (req, res) => {
+router16.post("/", async (req, res) => {
   const body = markSchema.safeParse(req.body);
   if (!body.success) return res.status(400).json({ message: "Dados inv\xE1lidos" });
   try {
@@ -11868,14 +12533,14 @@ router14.post("/", async (req, res) => {
     res.status(500).json({ message: "Erro ao marcar o recibo" });
   }
 });
-router14.delete("/:appointmentId", async (req, res) => {
+router16.delete("/:appointmentId", async (req, res) => {
   const appointmentId = Number(req.params.appointmentId);
   if (!Number.isInteger(appointmentId) || appointmentId <= 0) return res.status(400).json({ message: "Sess\xE3o inv\xE1lida" });
   try {
-    const own = await ownPsychologistId2(req);
-    const conds = [eq28(healthReceipts.companyId, req.companyId), eq28(healthReceipts.appointmentId, appointmentId)];
-    if (own !== null) conds.push(eq28(healthReceipts.psychologistId, own));
-    const deleted = await db.delete(healthReceipts).where(and20(...conds)).returning({ id: healthReceipts.id });
+    const own = await ownPsychologistId(req);
+    const conds = [eq30(healthReceipts.companyId, req.companyId), eq30(healthReceipts.appointmentId, appointmentId)];
+    if (own !== null) conds.push(eq30(healthReceipts.psychologistId, own));
+    const deleted = await db.delete(healthReceipts).where(and22(...conds)).returning({ id: healthReceipts.id });
     if (deleted.length === 0) return res.status(404).json({ message: "Recibo n\xE3o encontrado" });
     res.status(204).end();
   } catch (error) {
@@ -11883,21 +12548,21 @@ router14.delete("/:appointmentId", async (req, res) => {
     res.status(500).json({ message: "Erro ao desfazer o recibo" });
   }
 });
-var health_receipts_default = router14;
+var health_receipts_default = router16;
 
 // server/routes/monthly-closing.ts
 init_db();
 init_schema();
-import { Router as Router15 } from "express";
-import { z as z18 } from "zod";
-import { and as and22, asc as asc6, eq as eq30, gte as gte9, inArray as inArray6, lte as lte7, notInArray as notInArray4 } from "drizzle-orm";
+import { Router as Router17 } from "express";
+import { z as z20 } from "zod";
+import { and as and24, asc as asc6, eq as eq32, gte as gte10, inArray as inArray7, lte as lte7, notInArray as notInArray4 } from "drizzle-orm";
 init_storage();
 init_companies();
 
 // server/lib/session-settle.ts
 init_db();
 init_schema();
-import { and as and21, eq as eq29, inArray as inArray5 } from "drizzle-orm";
+import { and as and23, eq as eq31, inArray as inArray6 } from "drizzle-orm";
 init_companies();
 var UNCONFIRMED = ["scheduled", "first-session"];
 var nowSaoPaulo = () => new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hour12: false }).format(/* @__PURE__ */ new Date());
@@ -11923,10 +12588,10 @@ async function settlePastSessions(companyId, rows2) {
     if (next === MISSED) missed.push(r.id);
   }
   if (completed.length) {
-    await db.update(appointments).set({ status: "completed" }).where(and21(eq29(appointments.companyId, companyId), inArray5(appointments.id, completed)));
+    await db.update(appointments).set({ status: "completed" }).where(and23(eq31(appointments.companyId, companyId), inArray6(appointments.id, completed)));
   }
   if (missed.length) {
-    await db.update(appointments).set({ status: MISSED }).where(and21(eq29(appointments.companyId, companyId), inArray5(appointments.id, missed)));
+    await db.update(appointments).set({ status: MISSED }).where(and23(eq31(appointments.companyId, companyId), inArray6(appointments.id, missed)));
   }
   const done = new Set(completed);
   const miss = new Set(missed);
@@ -11938,18 +12603,18 @@ async function settlePastSessions(companyId, rows2) {
 }
 
 // server/routes/monthly-closing.ts
-var router15 = Router15();
-router15.use(requireAuth, requireCompany);
+var router17 = Router17();
+router17.use(requireAuth, requireCompany);
 var brl2 = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 var cents = (n) => Math.round(n * 100) / 100;
 async function loadSessions2(companyId, from, to, psychologistId) {
   const conds = [
-    eq30(appointments.companyId, companyId),
-    gte9(appointments.date, from),
+    eq32(appointments.companyId, companyId),
+    gte10(appointments.date, from),
     lte7(appointments.date, to),
     notInArray4(appointments.status, ["canceled", "cancelled"])
   ];
-  if (psychologistId !== null) conds.push(eq30(appointments.psychologistId, psychologistId));
+  if (psychologistId !== null) conds.push(eq32(appointments.psychologistId, psychologistId));
   const rows2 = await db.select({
     id: appointments.id,
     date: appointments.date,
@@ -11963,7 +12628,7 @@ async function loadSessions2(companyId, from, to, psychologistId) {
     psychologistUserId: psychologists.userId,
     rate: psychologists.hourlyRate,
     pixKey: psychologists.pixKey
-  }).from(appointments).leftJoin(psychologists, eq30(psychologists.id, appointments.psychologistId)).leftJoin(users, eq30(users.id, psychologists.userId)).where(and22(...conds)).orderBy(asc6(appointments.date), asc6(appointments.startTime));
+  }).from(appointments).leftJoin(psychologists, eq32(psychologists.id, appointments.psychologistId)).leftJoin(users, eq32(users.id, psychologists.userId)).where(and24(...conds)).orderBy(asc6(appointments.date), asc6(appointments.startTime));
   await settlePastSessions(companyId, rows2);
   return rows2;
 }
@@ -11980,7 +12645,7 @@ async function buildMonth(req, month, psychologistFilter2) {
   const [sessions, byName, charges] = await Promise.all([
     loadSessions2(companyId, from, to, psychologistFilter2),
     patientIndex(companyId),
-    db.select().from(monthlyCharges).where(and22(eq30(monthlyCharges.companyId, companyId), eq30(monthlyCharges.month, month)))
+    db.select().from(monthlyCharges).where(and24(eq32(monthlyCharges.companyId, companyId), eq32(monthlyCharges.month, month)))
   ]);
   const today = todaySaoPaulo();
   const now = nowSaoPaulo();
@@ -12077,12 +12742,12 @@ function publicRow(r) {
   return rest;
 }
 async function psychologistFilter(req) {
-  const own = await ownPsychologistId2(req);
+  const own = await ownPsychologistId(req);
   if (own !== null) return own;
   const q = Number(req.query.psychologistId ?? req.body?.psychologistId);
   return Number.isInteger(q) && q > 0 ? q : null;
 }
-router15.get("/", async (req, res) => {
+router17.get("/", async (req, res) => {
   const month = monthSchema.safeParse(req.query.month);
   if (!month.success) return res.status(400).json({ message: "M\xEAs inv\xE1lido (use AAAA-MM)" });
   try {
@@ -12098,7 +12763,7 @@ router15.get("/", async (req, res) => {
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel carregar o fechamento do m\xEAs." });
   }
 });
-router15.get("/patient/:patientId", async (req, res) => {
+router17.get("/patient/:patientId", async (req, res) => {
   const patientId = Number(req.params.patientId);
   if (!Number.isInteger(patientId)) return res.status(400).json({ message: "Paciente inv\xE1lido" });
   try {
@@ -12118,7 +12783,7 @@ router15.get("/patient/:patientId", async (req, res) => {
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel carregar o fechamento do paciente." });
   }
 });
-router15.post("/close", async (req, res) => {
+router17.post("/close", async (req, res) => {
   const month = monthSchema.safeParse(req.body?.month);
   if (!month.success) return res.status(400).json({ message: "M\xEAs inv\xE1lido (use AAAA-MM)" });
   try {
@@ -12129,7 +12794,7 @@ router15.post("/close", async (req, res) => {
       (r) => r.days.filter((d) => d.kind === "to_confirm" && d.status !== "pending-confirmation").map((d) => d.appointmentId)
     );
     if (ids.length > 0) {
-      await db.update(appointments).set({ status: "completed" }).where(and22(eq30(appointments.companyId, companyId), inArray6(appointments.id, ids)));
+      await db.update(appointments).set({ status: "completed" }).where(and24(eq32(appointments.companyId, companyId), inArray7(appointments.id, ids)));
     }
     const after = await buildMonth(req, month.data, filter);
     const ready = after.rows.filter((r) => r.amount > 0 && r.charge?.status !== "paid").length;
@@ -12139,13 +12804,13 @@ router15.post("/close", async (req, res) => {
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel fechar o m\xEAs." });
   }
 });
-var pairSchema = z18.object({
+var pairSchema = z20.object({
   month: monthSchema,
-  psychologistId: z18.number().int().positive(),
-  patientId: z18.number().int().positive()
+  psychologistId: z20.number().int().positive(),
+  patientId: z20.number().int().positive()
 });
 async function reachableRow(req, month, psychologistId, patientId) {
-  const own = await ownPsychologistId2(req);
+  const own = await ownPsychologistId(req);
   if (own !== null && own !== psychologistId) return null;
   const data = await buildMonth(req, month, psychologistId);
   const row = data.rows.find((r) => r.patientId === patientId) ?? null;
@@ -12162,7 +12827,7 @@ function summary(sessions, missed) {
   if (missed > 0) parts.push(`${missed} ${missed === 1 ? "falta sem aviso" : "faltas sem aviso"}`);
   return parts.join(" e ") || "nenhuma sess\xE3o";
 }
-router15.get("/message", async (req, res) => {
+router17.get("/message", async (req, res) => {
   const parsed = pairSchema.safeParse({
     month: req.query.month,
     psychologistId: Number(req.query.psychologistId),
@@ -12175,7 +12840,7 @@ router15.get("/message", async (req, res) => {
     if (!found) return res.status(404).json({ message: "Paciente n\xE3o encontrado neste m\xEAs." });
     const { row } = found;
     const companyId = req.companyId;
-    const [company] = await db.select({ name: companies.name }).from(companies).where(eq30(companies.id, companyId));
+    const [company] = await db.select({ name: companies.name }).from(companies).where(eq32(companies.id, companyId));
     const body = await templateBody(companyId, "monthly_charge") ?? DEFAULT_MESSAGES.monthly_charge;
     const amount = row.charge?.status === "paid" ? row.charge.amount : row.amount;
     const billed = row.days.filter((d) => BILLABLE.includes(d.kind)).map((d) => d.date);
@@ -12208,7 +12873,7 @@ router15.get("/message", async (req, res) => {
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel montar a mensagem." });
   }
 });
-async function audit3(req, patientId, chargeId, action, details) {
+async function audit4(req, patientId, chargeId, action, details) {
   const user = req.user;
   await storage.createAuditLog(req.companyId, {
     userId: user.id,
@@ -12224,11 +12889,11 @@ async function audit3(req, patientId, chargeId, action, details) {
 async function upsertCharge(companyId, row, month) {
   const billed = row.days.filter((d) => BILLABLE.includes(d.kind)).map((d) => d.date);
   const [existing] = await db.select().from(monthlyCharges).where(
-    and22(
-      eq30(monthlyCharges.companyId, companyId),
-      eq30(monthlyCharges.psychologistId, row.psychologistId),
-      eq30(monthlyCharges.patientId, row.patientId),
-      eq30(monthlyCharges.month, month)
+    and24(
+      eq32(monthlyCharges.companyId, companyId),
+      eq32(monthlyCharges.psychologistId, row.psychologistId),
+      eq32(monthlyCharges.patientId, row.patientId),
+      eq32(monthlyCharges.month, month)
     )
   );
   if (existing) return existing;
@@ -12244,16 +12909,16 @@ async function upsertCharge(companyId, row, month) {
   }).onConflictDoNothing().returning();
   if (created) return created;
   const [again] = await db.select().from(monthlyCharges).where(
-    and22(
-      eq30(monthlyCharges.companyId, companyId),
-      eq30(monthlyCharges.psychologistId, row.psychologistId),
-      eq30(monthlyCharges.patientId, row.patientId),
-      eq30(monthlyCharges.month, month)
+    and24(
+      eq32(monthlyCharges.companyId, companyId),
+      eq32(monthlyCharges.psychologistId, row.psychologistId),
+      eq32(monthlyCharges.patientId, row.patientId),
+      eq32(monthlyCharges.month, month)
     )
   );
   return again;
 }
-router15.post("/charged", async (req, res) => {
+router17.post("/charged", async (req, res) => {
   const parsed = pairSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: "Dados inv\xE1lidos." });
   try {
@@ -12271,8 +12936,8 @@ router15.post("/charged", async (req, res) => {
       sessionsCount: found.row.sessionsCount,
       chargedMissedCount: found.row.chargedMissedCount,
       updatedAt: /* @__PURE__ */ new Date()
-    }).where(eq30(monthlyCharges.id, charge.id));
-    await audit3(req, patientId, charge.id, "charge", { month, amount: found.row.amount });
+    }).where(eq32(monthlyCharges.id, charge.id));
+    await audit4(req, patientId, charge.id, "charge", { month, amount: found.row.amount });
     res.json({ ok: true, status: "charged" });
   } catch (error) {
     console.error("monthly-closing charged error:", error instanceof Error ? error.message : error);
@@ -12281,10 +12946,10 @@ router15.post("/charged", async (req, res) => {
 });
 var PAY_METHODS = ["pix", "dinheiro", "cartao", "transferencia", "outro"];
 var paidSchema = pairSchema.extend({
-  paidAt: z18.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  method: z18.enum(PAY_METHODS).default("pix")
+  paidAt: z20.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  method: z20.enum(PAY_METHODS).default("pix")
 });
-router15.post("/paid", async (req, res) => {
+router17.post("/paid", async (req, res) => {
   const parsed = paidSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: "Confira a data e a forma de pagamento." });
   try {
@@ -12320,35 +12985,35 @@ router15.post("/paid", async (req, res) => {
         paidBy: user.id,
         transactionId: income.id,
         updatedAt: /* @__PURE__ */ new Date()
-      }).where(eq30(monthlyCharges.id, charge.id));
+      }).where(eq32(monthlyCharges.id, charge.id));
     });
-    await audit3(req, patientId, charge.id, "paid", { month, amount: row.amount, method });
+    await audit4(req, patientId, charge.id, "paid", { month, amount: row.amount, method });
     res.json({ ok: true });
   } catch (error) {
     console.error("monthly-closing paid error:", error instanceof Error ? error.message : error);
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel marcar como recebido." });
   }
 });
-router15.post("/undo-paid", async (req, res) => {
+router17.post("/undo-paid", async (req, res) => {
   const parsed = pairSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: "Dados inv\xE1lidos." });
   try {
     const companyId = req.companyId;
     const { month, psychologistId, patientId } = parsed.data;
-    const own = await ownPsychologistId2(req);
+    const own = await ownPsychologistId(req);
     if (own !== null && own !== psychologistId) return res.status(404).json({ message: "Cobran\xE7a n\xE3o encontrada." });
     const [charge] = await db.select().from(monthlyCharges).where(
-      and22(
-        eq30(monthlyCharges.companyId, companyId),
-        eq30(monthlyCharges.psychologistId, psychologistId),
-        eq30(monthlyCharges.patientId, patientId),
-        eq30(monthlyCharges.month, month)
+      and24(
+        eq32(monthlyCharges.companyId, companyId),
+        eq32(monthlyCharges.psychologistId, psychologistId),
+        eq32(monthlyCharges.patientId, patientId),
+        eq32(monthlyCharges.month, month)
       )
     );
     if (!charge || charge.status !== "paid") return res.status(404).json({ message: "Este m\xEAs n\xE3o est\xE1 marcado como recebido." });
     await db.transaction(async (tx) => {
       if (charge.transactionId) {
-        await tx.delete(transactions).where(and22(eq30(transactions.companyId, companyId), eq30(transactions.id, charge.transactionId)));
+        await tx.delete(transactions).where(and24(eq32(transactions.companyId, companyId), eq32(transactions.id, charge.transactionId)));
       }
       await tx.update(monthlyCharges).set({
         status: charge.chargedAt ? "charged" : "open",
@@ -12357,43 +13022,43 @@ router15.post("/undo-paid", async (req, res) => {
         paidBy: null,
         transactionId: null,
         updatedAt: /* @__PURE__ */ new Date()
-      }).where(eq30(monthlyCharges.id, charge.id));
+      }).where(eq32(monthlyCharges.id, charge.id));
     });
-    await audit3(req, patientId, charge.id, "undo_paid", { month, amount: Number(charge.amount) });
+    await audit4(req, patientId, charge.id, "undo_paid", { month, amount: Number(charge.amount) });
     res.json({ ok: true });
   } catch (error) {
     console.error("monthly-closing undo error:", error instanceof Error ? error.message : error);
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel desfazer o recebimento." });
   }
 });
-var monthly_closing_default = router15;
+var monthly_closing_default = router17;
 
 // server/routes/appointment-packages.ts
 init_db();
 init_schema();
-import { Router as Router16 } from "express";
-import { z as z19 } from "zod";
-import { and as and23, asc as asc7, eq as eq31, inArray as inArray7 } from "drizzle-orm";
+import { Router as Router18 } from "express";
+import { z as z21 } from "zod";
+import { and as and25, asc as asc7, eq as eq33, inArray as inArray8 } from "drizzle-orm";
 init_storage();
 init_companies();
-var router16 = Router16();
-router16.use(requireAuth, requireCompany);
+var router18 = Router18();
+router18.use(requireAuth, requireCompany);
 var STAFF2 = ["admin", "receptionist"];
-var itemSchema = z19.object({
-  date: z19.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inv\xE1lida."),
-  startTime: z19.string().min(4),
-  endTime: z19.string().min(4)
+var itemSchema = z21.object({
+  date: z21.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inv\xE1lida."),
+  startTime: z21.string().min(4),
+  endTime: z21.string().min(4)
 });
-var packageSchema = z19.object({
-  patientName: z19.string().trim().min(1, "Informe o nome do paciente.").max(200),
-  psychologistId: z19.coerce.number().int().min(0),
-  roomId: z19.coerce.number().int().min(0),
-  sessionType: z19.string().trim().max(80).nullish(),
-  status: z19.enum(["scheduled", "confirmed"]).default("scheduled"),
-  notes: z19.string().trim().max(500).nullish(),
-  label: z19.string().trim().min(1).max(60),
-  totalPrice: z19.coerce.number().min(0).max(1e6).nullish(),
-  items: z19.array(itemSchema).min(1, "Escolha pelo menos uma data.").max(MAX_PACKAGE_SESSIONS, `No m\xE1ximo ${MAX_PACKAGE_SESSIONS} sess\xF5es por pacote.`)
+var packageSchema = z21.object({
+  patientName: z21.string().trim().min(1, "Informe o nome do paciente.").max(200),
+  psychologistId: z21.coerce.number().int().min(0),
+  roomId: z21.coerce.number().int().min(0),
+  sessionType: z21.string().trim().max(80).nullish(),
+  status: z21.enum(["scheduled", "confirmed"]).default("scheduled"),
+  notes: z21.string().trim().max(500).nullish(),
+  label: z21.string().trim().min(1).max(60),
+  totalPrice: z21.coerce.number().min(0).max(1e6).nullish(),
+  items: z21.array(itemSchema).min(1, "Escolha pelo menos uma data.").max(MAX_PACKAGE_SESSIONS, `No m\xE1ximo ${MAX_PACKAGE_SESSIONS} sess\xF5es por pacote.`)
 });
 var brDate3 = (iso2) => iso2.split("-").reverse().join("/");
 var tooLateMessage = (last) => `As datas do pacote podem ir at\xE9 ${MAX_PACKAGE_MONTHS_AHEAD} meses depois do m\xEAs do pacote (at\xE9 ${brDate3(last)}).`;
@@ -12432,7 +13097,7 @@ async function prepare(req) {
   if (late !== -1) return { status: 400, body: { message: tooLateMessage(last), field: "items", conflicts: [{ index: late, reasons: ["Depois do limite do pacote"] }] } };
   return { data: { ...data, items }, self };
 }
-router16.post("/preview", async (req, res) => {
+router18.post("/preview", async (req, res) => {
   try {
     const prepared = await prepare(req);
     if ("status" in prepared) return res.status(prepared.status).json(prepared.body);
@@ -12444,7 +13109,7 @@ router16.post("/preview", async (req, res) => {
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel conferir as datas. Tente novamente." });
   }
 });
-router16.post("/", async (req, res) => {
+router18.post("/", async (req, res) => {
   try {
     const prepared = await prepare(req);
     if ("status" in prepared) return res.status(prepared.status).json(prepared.body);
@@ -12518,7 +13183,7 @@ router16.post("/", async (req, res) => {
   }
 });
 async function loadPackage(req, id2) {
-  const [pkg] = await db.select().from(appointmentPackages).where(and23(eq31(appointmentPackages.id, id2), eq31(appointmentPackages.companyId, req.companyId)));
+  const [pkg] = await db.select().from(appointmentPackages).where(and25(eq33(appointmentPackages.id, id2), eq33(appointmentPackages.companyId, req.companyId)));
   if (!pkg) return null;
   const user = req.user;
   if (!STAFF2.includes(user.role)) {
@@ -12527,8 +13192,8 @@ async function loadPackage(req, id2) {
   }
   return pkg;
 }
-var sessionsOf = (companyId, packageId) => db.select().from(appointments).where(and23(eq31(appointments.companyId, companyId), eq31(appointments.packageId, packageId))).orderBy(asc7(appointments.date), asc7(appointments.startTime));
-router16.get("/:id", async (req, res) => {
+var sessionsOf = (companyId, packageId) => db.select().from(appointments).where(and25(eq33(appointments.companyId, companyId), eq33(appointments.packageId, packageId))).orderBy(asc7(appointments.date), asc7(appointments.startTime));
+router18.get("/:id", async (req, res) => {
   try {
     const pkg = await loadPackage(req, Number(req.params.id));
     if (!pkg) return res.status(404).json({ message: "Pacote n\xE3o encontrado." });
@@ -12538,11 +13203,11 @@ router16.get("/:id", async (req, res) => {
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel carregar o pacote." });
   }
 });
-var addSessionSchema = z19.object({
-  date: z19.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inv\xE1lida."),
-  startTime: z19.string().min(4, "Informe o hor\xE1rio.")
+var addSessionSchema = z21.object({
+  date: z21.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inv\xE1lida."),
+  startTime: z21.string().min(4, "Informe o hor\xE1rio.")
 });
-router16.post("/:id/sessions", async (req, res) => {
+router18.post("/:id/sessions", async (req, res) => {
   try {
     const companyId = req.companyId;
     const pkg = await loadPackage(req, Number(req.params.id));
@@ -12610,7 +13275,7 @@ router16.post("/:id/sessions", async (req, res) => {
         sessionsCount: sessions.length + 1,
         label: packageLabel([...sessions.map((a) => a.date), item.date]),
         ...price != null && pkg.totalPrice ? { totalPrice: (Number(pkg.totalPrice) + price).toFixed(2) } : {}
-      }).where(eq31(appointmentPackages.id, pkg.id)).returning();
+      }).where(eq33(appointmentPackages.id, pkg.id)).returning();
       return { created: created2, updated: updated2 };
     });
     const googleCalendar = await syncAppointmentToCalendar(companyId, created);
@@ -12620,7 +13285,7 @@ router16.post("/:id/sessions", async (req, res) => {
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel adicionar a sess\xE3o. Tente novamente." });
   }
 });
-router16.post("/:id/cancel", async (req, res) => {
+router18.post("/:id/cancel", async (req, res) => {
   try {
     const companyId = req.companyId;
     const pkg = await loadPackage(req, Number(req.params.id));
@@ -12630,12 +13295,12 @@ router16.post("/:id/cancel", async (req, res) => {
       (a) => a.date >= today && !["canceled", "cancelled", "completed"].includes(a.status)
     );
     const canceled = await db.transaction(async (tx) => {
-      const rows2 = upcoming.length ? await tx.update(appointments).set({ status: "canceled" }).where(and23(eq31(appointments.companyId, companyId), inArray7(appointments.id, upcoming.map((a) => a.id)))).returning() : [];
+      const rows2 = upcoming.length ? await tx.update(appointments).set({ status: "canceled" }).where(and25(eq33(appointments.companyId, companyId), inArray8(appointments.id, upcoming.map((a) => a.id)))).returning() : [];
       for (const a of rows2) {
         if (a.roomId === ONLINE_ROOM_ID2) continue;
         await tx.delete(roomBookings).where(bookingWhere(companyId, a));
       }
-      await tx.update(appointmentPackages).set({ status: "canceled" }).where(eq31(appointmentPackages.id, pkg.id));
+      await tx.update(appointmentPackages).set({ status: "canceled" }).where(eq33(appointmentPackages.id, pkg.id));
       return rows2;
     });
     for (const a of canceled) await syncAppointmentToCalendar(companyId, a);
@@ -12645,22 +13310,22 @@ router16.post("/:id/cancel", async (req, res) => {
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel cancelar as sess\xF5es. Tente novamente." });
   }
 });
-var appointment_packages_default = router16;
+var appointment_packages_default = router18;
 
 // server/routes/appointment-durations.ts
 init_db();
 init_schema();
-import { Router as Router17 } from "express";
-import { eq as eq32 } from "drizzle-orm";
-var router17 = Router17();
-router17.use(requireAuth, requireCompany);
+import { Router as Router19 } from "express";
+import { eq as eq34 } from "drizzle-orm";
+var router19 = Router19();
+router19.use(requireAuth, requireCompany);
 var STAFF3 = ["admin", "receptionist"];
 async function customOf(companyId) {
-  const [c] = await db.select({ list: companies.appointmentDurations }).from(companies).where(eq32(companies.id, companyId));
+  const [c] = await db.select({ list: companies.appointmentDurations }).from(companies).where(eq34(companies.id, companyId));
   return (Array.isArray(c?.list) ? c.list : []).filter((n) => typeof n === "number" && validDuration(n));
 }
 var answer = (custom) => ({ durations: mergeDurations(DEFAULT_DURATIONS, custom), custom: mergeDurations(custom) });
-router17.get("/", async (req, res) => {
+router19.get("/", async (req, res) => {
   try {
     res.json(answer(await customOf(req.companyId)));
   } catch (error) {
@@ -12668,7 +13333,7 @@ router17.get("/", async (req, res) => {
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel carregar as dura\xE7\xF5es." });
   }
 });
-router17.post("/", async (req, res) => {
+router19.post("/", async (req, res) => {
   try {
     const minutes2 = Number(req.body?.minutes);
     if (!validDuration(minutes2)) {
@@ -12680,14 +13345,14 @@ router17.post("/", async (req, res) => {
       return res.status(400).json({ field: "minutes", message: `A cl\xEDnica j\xE1 tem ${MAX_CUSTOM_DURATIONS} dura\xE7\xF5es extras. Remova uma antes de adicionar outra.` });
     }
     const next = mergeDurations(custom, [minutes2]);
-    await db.update(companies).set({ appointmentDurations: next }).where(eq32(companies.id, req.companyId));
+    await db.update(companies).set({ appointmentDurations: next }).where(eq34(companies.id, req.companyId));
     res.status(201).json(answer(next));
   } catch (error) {
     console.error("POST /api/appointment-durations:", error);
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel salvar a dura\xE7\xE3o." });
   }
 });
-router17.delete("/:minutes", async (req, res) => {
+router19.delete("/:minutes", async (req, res) => {
   try {
     if (!STAFF3.includes(req.user.role)) {
       return res.status(403).json({ message: "S\xF3 a administra\xE7\xE3o ou a recep\xE7\xE3o removem dura\xE7\xF5es da cl\xEDnica." });
@@ -12696,7 +13361,7 @@ router17.delete("/:minutes", async (req, res) => {
     const custom = await customOf(req.companyId);
     const next = custom.filter((n) => n !== minutes2);
     if (next.length !== custom.length) {
-      await db.update(companies).set({ appointmentDurations: next }).where(eq32(companies.id, req.companyId));
+      await db.update(companies).set({ appointmentDurations: next }).where(eq34(companies.id, req.companyId));
     }
     res.json(answer(next));
   } catch (error) {
@@ -12704,14 +13369,14 @@ router17.delete("/:minutes", async (req, res) => {
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel remover a dura\xE7\xE3o." });
   }
 });
-var appointment_durations_default = router17;
+var appointment_durations_default = router19;
 
 // server/routes/crm.ts
 init_db();
 init_schema();
-import { Router as Router18 } from "express";
-import { z as z20 } from "zod";
-import { and as and25, asc as asc9, desc as desc7, eq as eq34, ilike as ilike3, isNotNull, isNull as isNull8, ne as ne6, or as or5, sql as sql14 } from "drizzle-orm";
+import { Router as Router20 } from "express";
+import { z as z22 } from "zod";
+import { and as and27, asc as asc9, desc as desc8, eq as eq36, ilike as ilike3, isNotNull, isNull as isNull9, ne as ne6, or as or5, sql as sql15 } from "drizzle-orm";
 
 // shared/crm.ts
 var CRM_TONES = ["info", "lavender", "sage", "sand", "success", "warning", "danger", "neutral"];
@@ -12762,7 +13427,7 @@ var phoneDigits = (phone2) => (phone2 ?? "").replace(/\D/g, "");
 // server/lib/crm.ts
 init_db();
 init_schema();
-import { and as and24, asc as asc8, eq as eq33, inArray as inArray8, isNull as isNull7, sql as sql13 } from "drizzle-orm";
+import { and as and26, asc as asc8, eq as eq35, inArray as inArray9, isNull as isNull8, sql as sql14 } from "drizzle-orm";
 var CrmError = class extends Error {
   constructor(message, status = 400, field) {
     super(message);
@@ -12775,7 +13440,7 @@ function viewerOf(req) {
   return { companyId: req.companyId, userId: user.id, role: user.role };
 }
 async function isMember(companyId, userId) {
-  const [m] = await db.select({ id: companyMemberships.id }).from(companyMemberships).where(and24(eq33(companyMemberships.companyId, companyId), eq33(companyMemberships.userId, userId)));
+  const [m] = await db.select({ id: companyMemberships.id }).from(companyMemberships).where(and26(eq35(companyMemberships.companyId, companyId), eq35(companyMemberships.userId, userId)));
   return !!m;
 }
 async function readScope(req) {
@@ -12792,22 +13457,22 @@ var writeScope = (req) => {
   const viewer = viewerOf(req);
   return { ...viewer, ownerId: viewer.userId, readOnly: false };
 };
-var ownedBy = (table, scope) => and24(eq33(table.companyId, scope.companyId), eq33(table.ownerUserId, scope.ownerId));
+var ownedBy = (table, scope) => and26(eq35(table.companyId, scope.companyId), eq35(table.ownerUserId, scope.ownerId));
 async function loadLead(req, id2, mode) {
   if (!Number.isInteger(id2) || id2 <= 0) return null;
   const viewer = viewerOf(req);
-  const [lead] = await db.select().from(crmLeads).where(and24(eq33(crmLeads.id, id2), eq33(crmLeads.companyId, viewer.companyId)));
+  const [lead] = await db.select().from(crmLeads).where(and26(eq35(crmLeads.id, id2), eq35(crmLeads.companyId, viewer.companyId)));
   if (!lead) return null;
   if (lead.ownerUserId === viewer.userId) return lead;
   if (mode === "read" && viewer.role === "admin") return lead;
   return null;
 }
 async function ensureCrmDefaults(companyId, userId) {
-  const [any] = await db.select({ id: crmPipelines.id }).from(crmPipelines).where(and24(eq33(crmPipelines.companyId, companyId), eq33(crmPipelines.ownerUserId, userId))).limit(1);
+  const [any] = await db.select({ id: crmPipelines.id }).from(crmPipelines).where(and26(eq35(crmPipelines.companyId, companyId), eq35(crmPipelines.ownerUserId, userId))).limit(1);
   if (any) return;
   await db.transaction(async (tx) => {
-    await tx.execute(sql13`SELECT pg_advisory_xact_lock(hashtext(${`crm_defaults:${companyId}:${userId}`}))`);
-    const [again] = await tx.select({ id: crmPipelines.id }).from(crmPipelines).where(and24(eq33(crmPipelines.companyId, companyId), eq33(crmPipelines.ownerUserId, userId))).limit(1);
+    await tx.execute(sql14`SELECT pg_advisory_xact_lock(hashtext(${`crm_defaults:${companyId}:${userId}`}))`);
+    const [again] = await tx.select({ id: crmPipelines.id }).from(crmPipelines).where(and26(eq35(crmPipelines.companyId, companyId), eq35(crmPipelines.ownerUserId, userId))).limit(1);
     if (again) return;
     const [pipeline] = await tx.insert(crmPipelines).values({ companyId, ownerUserId: userId, name: DEFAULT_PIPELINE.name, position: 0, isDefault: true, cardFields: DEFAULT_CARD_FIELDS }).returning();
     await tx.insert(crmStages).values(
@@ -12829,7 +13494,7 @@ async function loadSettings(scope) {
     db.select().from(crmCustomFields).where(ownedBy(crmCustomFields, scope)).orderBy(asc8(crmCustomFields.position), asc8(crmCustomFields.id))
   ]);
   const pipelineIds = pipelines.map((p) => p.id);
-  const stages = pipelineIds.length ? await db.select().from(crmStages).where(and24(eq33(crmStages.companyId, scope.companyId), inArray8(crmStages.pipelineId, pipelineIds))).orderBy(asc8(crmStages.position), asc8(crmStages.id)) : [];
+  const stages = pipelineIds.length ? await db.select().from(crmStages).where(and26(eq35(crmStages.companyId, scope.companyId), inArray9(crmStages.pipelineId, pipelineIds))).orderBy(asc8(crmStages.position), asc8(crmStages.id)) : [];
   return {
     ownerUserId: scope.ownerId,
     readOnly: scope.readOnly,
@@ -12856,41 +13521,41 @@ async function loadSettings(scope) {
     fields: fields.map(fieldDto)
   };
 }
-var fieldDto = (f) => ({
-  id: f.id,
-  pipelineId: f.pipelineId,
-  label: f.label,
-  type: f.type,
-  options: Array.isArray(f.options) ? f.options : [],
-  required: f.required,
-  showOnCard: f.showOnCard,
-  position: f.position,
-  archivedAt: iso(f.archivedAt)
+var fieldDto = (f2) => ({
+  id: f2.id,
+  pipelineId: f2.pipelineId,
+  label: f2.label,
+  type: f2.type,
+  options: Array.isArray(f2.options) ? f2.options : [],
+  required: f2.required,
+  showOnCard: f2.showOnCard,
+  position: f2.position,
+  archivedAt: iso(f2.archivedAt)
 });
 async function ownPipeline(scope, id2) {
-  const [p] = await db.select().from(crmPipelines).where(and24(eq33(crmPipelines.id, id2), ownedBy(crmPipelines, scope)));
+  const [p] = await db.select().from(crmPipelines).where(and26(eq35(crmPipelines.id, id2), ownedBy(crmPipelines, scope)));
   return p ?? null;
 }
 async function ownStage(scope, id2) {
-  const [row] = await db.select({ stage: crmStages }).from(crmStages).innerJoin(crmPipelines, eq33(crmPipelines.id, crmStages.pipelineId)).where(and24(eq33(crmStages.id, id2), ownedBy(crmPipelines, scope)));
+  const [row] = await db.select({ stage: crmStages }).from(crmStages).innerJoin(crmPipelines, eq35(crmPipelines.id, crmStages.pipelineId)).where(and26(eq35(crmStages.id, id2), ownedBy(crmPipelines, scope)));
   return row?.stage ?? null;
 }
 async function ownOption(scope, id2, type) {
-  const [o] = await db.select().from(crmOptions).where(and24(eq33(crmOptions.id, id2), eq33(crmOptions.type, type), ownedBy(crmOptions, scope)));
+  const [o] = await db.select().from(crmOptions).where(and26(eq35(crmOptions.id, id2), eq35(crmOptions.type, type), ownedBy(crmOptions, scope)));
   return o ?? null;
 }
 async function ownTagIds(scope, ids) {
   if (ids.length === 0) return [];
-  const rows2 = await db.select({ id: crmTags.id }).from(crmTags).where(and24(inArray8(crmTags.id, ids), ownedBy(crmTags, scope), isNull7(crmTags.archivedAt)));
+  const rows2 = await db.select({ id: crmTags.id }).from(crmTags).where(and26(inArray9(crmTags.id, ids), ownedBy(crmTags, scope), isNull8(crmTags.archivedAt)));
   return rows2.map((r) => r.id);
 }
 async function cleanCustomValues(scope, pipelineId, values, previous = {}) {
-  const fields = await db.select().from(crmCustomFields).where(and24(ownedBy(crmCustomFields, scope), isNull7(crmCustomFields.archivedAt)));
-  const applicable = fields.filter((f) => f.pipelineId === null || f.pipelineId === pipelineId);
+  const fields = await db.select().from(crmCustomFields).where(and26(ownedBy(crmCustomFields, scope), isNull8(crmCustomFields.archivedAt)));
+  const applicable = fields.filter((f2) => f2.pipelineId === null || f2.pipelineId === pipelineId);
   const out = { ...previous };
   const input = values ?? {};
-  for (const f of applicable) {
-    const key2 = String(f.id);
+  for (const f2 of applicable) {
+    const key2 = String(f2.id);
     if (!(key2 in input)) continue;
     const raw = input[key2];
     const empty = raw === null || raw === void 0 || raw === "" || Array.isArray(raw) && raw.length === 0;
@@ -12898,13 +13563,13 @@ async function cleanCustomValues(scope, pipelineId, values, previous = {}) {
       delete out[key2];
       continue;
     }
-    const opts = Array.isArray(f.options) ? f.options : [];
-    const bad = () => new CrmError(`Valor inv\xE1lido em "${f.label}".`, 400, `custom.${key2}`);
-    switch (f.type) {
+    const opts = Array.isArray(f2.options) ? f2.options : [];
+    const bad = () => new CrmError(`Valor inv\xE1lido em "${f2.label}".`, 400, `custom.${key2}`);
+    switch (f2.type) {
       case "text":
       case "textarea": {
         const s = String(raw).trim();
-        if (s.length > LIMITS.text) throw new CrmError(`"${f.label}" passou de ${LIMITS.text} caracteres.`, 400, `custom.${key2}`);
+        if (s.length > LIMITS.text) throw new CrmError(`"${f2.label}" passou de ${LIMITS.text} caracteres.`, 400, `custom.${key2}`);
         out[key2] = s;
         break;
       }
@@ -12913,7 +13578,7 @@ async function cleanCustomValues(scope, pipelineId, values, previous = {}) {
         const txt = String(raw).trim();
         const n = typeof raw === "number" ? raw : Number(txt.includes(",") ? txt.replace(/\./g, "").replace(",", ".") : txt);
         if (!Number.isFinite(n)) throw bad();
-        out[key2] = f.type === "money" ? Math.round(n * 100) / 100 : n;
+        out[key2] = f2.type === "money" ? Math.round(n * 100) / 100 : n;
         break;
       }
       case "date": {
@@ -12940,10 +13605,10 @@ async function cleanCustomValues(scope, pipelineId, values, previous = {}) {
         throw bad();
     }
   }
-  for (const f of applicable) {
-    const v = out[String(f.id)];
-    if (f.required && (v === void 0 || v === null || v === "" || Array.isArray(v) && v.length === 0)) {
-      throw new CrmError(`Preencha "${f.label}".`, 400, `custom.${f.id}`);
+  for (const f2 of applicable) {
+    const v = out[String(f2.id)];
+    if (f2.required && (v === void 0 || v === null || v === "" || Array.isArray(v) && v.length === 0)) {
+      throw new CrmError(`Preencha "${f2.label}".`, 400, `custom.${f2.id}`);
     }
   }
   return out;
@@ -12983,8 +13648,8 @@ async function leadExtras(leadIds) {
   const tasks = /* @__PURE__ */ new Map();
   if (leadIds.length === 0) return { tags, tasks };
   const [tagRows, taskRows] = await Promise.all([
-    db.select().from(crmLeadTags).where(inArray8(crmLeadTags.leadId, leadIds)),
-    db.select({ leadId: crmTasks.leadId, n: sql13`count(*)::int` }).from(crmTasks).where(and24(inArray8(crmTasks.leadId, leadIds), isNull7(crmTasks.doneAt))).groupBy(crmTasks.leadId)
+    db.select().from(crmLeadTags).where(inArray9(crmLeadTags.leadId, leadIds)),
+    db.select({ leadId: crmTasks.leadId, n: sql14`count(*)::int` }).from(crmTasks).where(and26(inArray9(crmTasks.leadId, leadIds), isNull8(crmTasks.doneAt))).groupBy(crmTasks.leadId)
   ]);
   for (const r of tagRows) tags.set(r.leadId, [...tags.get(r.leadId) ?? [], r.tagId]);
   for (const r of taskRows) tasks.set(r.leadId, r.n);
@@ -12994,14 +13659,14 @@ async function logEvent(companyId, leadId, userId, type, details = {}) {
   await db.insert(crmLeadEvents).values({ companyId, leadId, userId, type, details });
 }
 async function refreshNextAction(leadId) {
-  await db.execute(sql13`
+  await db.execute(sql14`
     UPDATE crm_leads SET next_action_at = (
       SELECT min(due_at) FROM crm_tasks WHERE lead_id = ${leadId} AND done_at IS NULL
     ) WHERE id = ${leadId}
   `);
 }
 async function positionIn(stageId, beforeId, movingId) {
-  const rows2 = await db.select({ id: crmLeads.id, position: crmLeads.position }).from(crmLeads).where(and24(eq33(crmLeads.stageId, stageId), isNull7(crmLeads.archivedAt))).orderBy(asc8(crmLeads.position), asc8(crmLeads.id));
+  const rows2 = await db.select({ id: crmLeads.id, position: crmLeads.position }).from(crmLeads).where(and26(eq35(crmLeads.stageId, stageId), isNull8(crmLeads.archivedAt))).orderBy(asc8(crmLeads.position), asc8(crmLeads.id));
   const list = rows2.filter((r) => r.id !== movingId);
   if (!beforeId) return (list.at(-1)?.position ?? 0) + 1024;
   const i = list.findIndex((r) => r.id === beforeId);
@@ -13011,11 +13676,11 @@ async function positionIn(stageId, beforeId, movingId) {
   return (prev + next) / 2;
 }
 async function firstStage(pipelineId, kind = "open") {
-  const [s] = await db.select().from(crmStages).where(and24(eq33(crmStages.pipelineId, pipelineId), eq33(crmStages.kind, kind), isNull7(crmStages.archivedAt))).orderBy(asc8(crmStages.position), asc8(crmStages.id)).limit(1);
+  const [s] = await db.select().from(crmStages).where(and26(eq35(crmStages.pipelineId, pipelineId), eq35(crmStages.kind, kind), isNull8(crmStages.archivedAt))).orderBy(asc8(crmStages.position), asc8(crmStages.id)).limit(1);
   return s ?? null;
 }
 var SP_OFFSET_MS = 3 * 36e5;
-var ts = (d) => sql13`${d.toISOString()}::timestamp`;
+var ts = (d) => sql14`${d.toISOString()}::timestamp`;
 function spDayBounds(now = /* @__PURE__ */ new Date()) {
   const local = new Date(now.getTime() - SP_OFFSET_MS);
   const dayStart = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) + SP_OFFSET_MS);
@@ -13025,22 +13690,22 @@ function spDayBounds(now = /* @__PURE__ */ new Date()) {
 async function loadSummary(scope, pipelineId) {
   const { dayStart, dayEnd, monthStart } = spDayBounds();
   const now = /* @__PURE__ */ new Date();
-  const leadWhere = and24(ownedBy(crmLeads, scope), isNull7(crmLeads.archivedAt), pipelineId ? eq33(crmLeads.pipelineId, pipelineId) : void 0);
+  const leadWhere = and26(ownedBy(crmLeads, scope), isNull8(crmLeads.archivedAt), pipelineId ? eq35(crmLeads.pipelineId, pipelineId) : void 0);
   const [[counts], dueRows] = await Promise.all([
     db.select({
-      open: sql13`count(*) filter (where ${crmLeads.status} = 'open')::int`,
-      newThisMonth: sql13`count(*) filter (where ${crmLeads.createdAt} >= ${ts(monthStart)})::int`,
-      wonThisMonth: sql13`count(*) filter (where ${crmLeads.status} = 'won' and ${crmLeads.closedAt} >= ${ts(monthStart)})::int`,
-      lostThisMonth: sql13`count(*) filter (where ${crmLeads.status} = 'lost' and ${crmLeads.closedAt} >= ${ts(monthStart)})::int`,
-      openValue: sql13`coalesce(sum(${crmLeads.estimatedValue}) filter (where ${crmLeads.status} = 'open'), 0)::text`
+      open: sql14`count(*) filter (where ${crmLeads.status} = 'open')::int`,
+      newThisMonth: sql14`count(*) filter (where ${crmLeads.createdAt} >= ${ts(monthStart)})::int`,
+      wonThisMonth: sql14`count(*) filter (where ${crmLeads.status} = 'won' and ${crmLeads.closedAt} >= ${ts(monthStart)})::int`,
+      lostThisMonth: sql14`count(*) filter (where ${crmLeads.status} = 'lost' and ${crmLeads.closedAt} >= ${ts(monthStart)})::int`,
+      openValue: sql14`coalesce(sum(${crmLeads.estimatedValue}) filter (where ${crmLeads.status} = 'open'), 0)::text`
     }).from(crmLeads).where(leadWhere),
-    db.select({ task: crmTasks, leadName: crmLeads.name }).from(crmTasks).innerJoin(crmLeads, eq33(crmLeads.id, crmTasks.leadId)).where(
-      and24(
+    db.select({ task: crmTasks, leadName: crmLeads.name }).from(crmTasks).innerJoin(crmLeads, eq35(crmLeads.id, crmTasks.leadId)).where(
+      and26(
         ownedBy(crmTasks, scope),
-        isNull7(crmTasks.doneAt),
-        isNull7(crmLeads.archivedAt),
-        sql13`${crmTasks.dueAt} < ${ts(dayEnd)}`,
-        pipelineId ? eq33(crmLeads.pipelineId, pipelineId) : void 0
+        isNull8(crmTasks.doneAt),
+        isNull8(crmLeads.archivedAt),
+        sql14`${crmTasks.dueAt} < ${ts(dayEnd)}`,
+        pipelineId ? eq35(crmLeads.pipelineId, pipelineId) : void 0
       )
     ).orderBy(asc8(crmTasks.dueAt)).limit(50)
   ]);
@@ -13072,15 +13737,15 @@ async function loadMembers(companyId) {
     userId: users.id,
     fullName: users.fullName,
     role: companyMemberships.role,
-    openLeads: sql13`(select count(*)::int from crm_leads l where l.company_id = ${companyId} and l.owner_user_id = ${users.id} and l.status = 'open' and l.archived_at is null)`
-  }).from(companyMemberships).innerJoin(users, eq33(users.id, companyMemberships.userId)).where(and24(eq33(companyMemberships.companyId, companyId), eq33(companyMemberships.status, "active"))).orderBy(asc8(users.fullName));
+    openLeads: sql14`(select count(*)::int from crm_leads l where l.company_id = ${companyId} and l.owner_user_id = ${users.id} and l.status = 'open' and l.archived_at is null)`
+  }).from(companyMemberships).innerJoin(users, eq35(users.id, companyMemberships.userId)).where(and26(eq35(companyMemberships.companyId, companyId), eq35(companyMemberships.status, "active"))).orderBy(asc8(users.fullName));
   return rows2;
 }
 
 // server/routes/crm.ts
 init_storage();
-var router18 = Router18();
-router18.use(requireAuth, requireCompany);
+var router20 = Router20();
+router20.use(requireAuth, requireCompany);
 var h = (label, fn) => async (req, res) => {
   try {
     await fn(req, res);
@@ -13088,7 +13753,7 @@ var h = (label, fn) => async (req, res) => {
     if (error instanceof CrmError || error instanceof PatientCreateError) {
       return res.status(error.status).json({ message: error.message, field: error.field });
     }
-    if (error instanceof z20.ZodError) {
+    if (error instanceof z22.ZodError) {
       const issue = error.issues[0];
       return res.status(400).json({ message: issue.message, field: issue.path.join(".") || void 0 });
     }
@@ -13102,10 +13767,10 @@ var id = (v) => {
   if (!Number.isInteger(n) || n <= 0) throw notFound();
   return n;
 };
-var name = (label) => z20.string({ required_error: `Informe ${label}.` }).trim().min(1, `Informe ${label}.`).max(LIMITS.name, `Use at\xE9 ${LIMITS.name} caracteres.`);
-var tone = z20.enum(CRM_TONES, { errorMap: () => ({ message: "Cor inv\xE1lida." }) });
-var idList = z20.array(z20.number().int().positive()).max(200);
-router18.get(
+var name = (label) => z22.string({ required_error: `Informe ${label}.` }).trim().min(1, `Informe ${label}.`).max(LIMITS.name, `Use at\xE9 ${LIMITS.name} caracteres.`);
+var tone = z22.enum(CRM_TONES, { errorMap: () => ({ message: "Cor inv\xE1lida." }) });
+var idList = z22.array(z22.number().int().positive()).max(200);
+router20.get(
   "/settings",
   h("settings", async (req, res) => {
     const scope = await readScope(req);
@@ -13113,7 +13778,7 @@ router18.get(
     res.json(await loadSettings(scope));
   })
 );
-router18.get(
+router20.get(
   "/members",
   h("members", async (req, res) => {
     const viewer = viewerOf(req);
@@ -13121,12 +13786,12 @@ router18.get(
     res.json(await loadMembers(viewer.companyId));
   })
 );
-router18.post(
+router20.post(
   "/pipelines",
   h("pipeline create", async (req, res) => {
     const scope = writeScope(req);
-    const body = z20.object({ name: name("o nome do funil") }).parse(req.body);
-    const [{ n }] = await db.select({ n: sql14`count(*)::int` }).from(crmPipelines).where(and25(ownedBy(crmPipelines, scope), isNull8(crmPipelines.archivedAt)));
+    const body = z22.object({ name: name("o nome do funil") }).parse(req.body);
+    const [{ n }] = await db.select({ n: sql15`count(*)::int` }).from(crmPipelines).where(and27(ownedBy(crmPipelines, scope), isNull9(crmPipelines.archivedAt)));
     if (n >= LIMITS.pipelines) throw new CrmError(`Voc\xEA j\xE1 tem ${LIMITS.pipelines} funis ativos. Arquive um antes.`, 400, "name");
     const pipeline = await db.transaction(async (tx) => {
       const [p] = await tx.insert(crmPipelines).values({ companyId: scope.companyId, ownerUserId: scope.ownerId, name: body.name, position: n, cardFields: ["tags", "source", "nextAction", "timeInStage"] }).returning();
@@ -13138,57 +13803,57 @@ router18.post(
     res.status(201).json({ id: pipeline.id });
   })
 );
-router18.patch(
+router20.patch(
   "/pipelines/:id",
   h("pipeline update", async (req, res) => {
     const scope = writeScope(req);
     const pipeline = await ownPipeline(scope, id(req.params.id));
     if (!pipeline) throw notFound();
-    const body = z20.object({
+    const body = z22.object({
       name: name("o nome do funil").optional(),
-      isDefault: z20.literal(true).optional(),
-      cardFields: z20.array(z20.string().refine((f) => CARD_FIELDS.includes(f) || /^field:\d+$/.test(f), "Campo do cart\xE3o inv\xE1lido.")).max(20).optional()
+      isDefault: z22.literal(true).optional(),
+      cardFields: z22.array(z22.string().refine((f2) => CARD_FIELDS.includes(f2) || /^field:\d+$/.test(f2), "Campo do cart\xE3o inv\xE1lido.")).max(20).optional()
     }).parse(req.body);
     if (body.isDefault) {
       if (pipeline.archivedAt) throw new CrmError("Restaure o funil antes de torn\xE1-lo o principal.");
       await db.update(crmPipelines).set({ isDefault: false }).where(ownedBy(crmPipelines, scope));
     }
-    await db.update(crmPipelines).set({ ...body.name ? { name: body.name } : {}, ...body.isDefault ? { isDefault: true } : {}, ...body.cardFields ? { cardFields: body.cardFields } : {} }).where(eq34(crmPipelines.id, pipeline.id));
+    await db.update(crmPipelines).set({ ...body.name ? { name: body.name } : {}, ...body.isDefault ? { isDefault: true } : {}, ...body.cardFields ? { cardFields: body.cardFields } : {} }).where(eq36(crmPipelines.id, pipeline.id));
     res.json({ ok: true });
   })
 );
-router18.patch(
+router20.patch(
   "/pipelines-order",
   h("pipeline reorder", async (req, res) => {
     const scope = writeScope(req);
-    const { ids } = z20.object({ ids: idList }).parse(req.body);
+    const { ids } = z22.object({ ids: idList }).parse(req.body);
     await reorder(
       ids,
-      async (pid, position) => db.update(crmPipelines).set({ position }).where(and25(eq34(crmPipelines.id, pid), ownedBy(crmPipelines, scope)))
+      async (pid, position) => db.update(crmPipelines).set({ position }).where(and27(eq36(crmPipelines.id, pid), ownedBy(crmPipelines, scope)))
     );
     res.json({ ok: true });
   })
 );
-var stageBody = z20.object({
+var stageBody = z22.object({
   name: name("o nome da raia"),
   tone: tone.default("info"),
-  kind: z20.enum(STAGE_KINDS).default("open"),
-  staleDays: z20.number().int().min(1, "Use de 1 a 365 dias.").max(365, "Use de 1 a 365 dias.").nullable().default(null)
+  kind: z22.enum(STAGE_KINDS).default("open"),
+  staleDays: z22.number().int().min(1, "Use de 1 a 365 dias.").max(365, "Use de 1 a 365 dias.").nullable().default(null)
 });
-router18.post(
+router20.post(
   "/stages",
   h("stage create", async (req, res) => {
     const scope = writeScope(req);
-    const body = stageBody.extend({ pipelineId: z20.number().int().positive() }).parse(req.body);
+    const body = stageBody.extend({ pipelineId: z22.number().int().positive() }).parse(req.body);
     const pipeline = await ownPipeline(scope, body.pipelineId);
     if (!pipeline) throw notFound();
-    const [{ n, maxPos }] = await db.select({ n: sql14`count(*)::int`, maxPos: sql14`coalesce(max(${crmStages.position}), -1)::int` }).from(crmStages).where(and25(eq34(crmStages.pipelineId, pipeline.id), isNull8(crmStages.archivedAt)));
+    const [{ n, maxPos }] = await db.select({ n: sql15`count(*)::int`, maxPos: sql15`coalesce(max(${crmStages.position}), -1)::int` }).from(crmStages).where(and27(eq36(crmStages.pipelineId, pipeline.id), isNull9(crmStages.archivedAt)));
     if (n >= LIMITS.stagesPerPipeline) throw new CrmError(`Um funil aceita at\xE9 ${LIMITS.stagesPerPipeline} raias.`, 400, "name");
     const [stage] = await db.insert(crmStages).values({ companyId: scope.companyId, pipelineId: pipeline.id, name: body.name, tone: body.tone, kind: body.kind, staleDays: body.staleDays, position: maxPos + 1 }).returning({ id: crmStages.id });
     res.status(201).json(stage);
   })
 );
-router18.patch(
+router20.patch(
   "/stages/:id",
   h("stage update", async (req, res) => {
     const scope = writeScope(req);
@@ -13196,40 +13861,40 @@ router18.patch(
     if (!stage) throw notFound();
     const body = stageBody.partial().parse(req.body);
     if (body.kind && body.kind !== stage.kind) {
-      const [{ n }] = await db.select({ n: sql14`count(*)::int` }).from(crmLeads).where(and25(eq34(crmLeads.stageId, stage.id), isNull8(crmLeads.archivedAt)));
+      const [{ n }] = await db.select({ n: sql15`count(*)::int` }).from(crmLeads).where(and27(eq36(crmLeads.stageId, stage.id), isNull9(crmLeads.archivedAt)));
       if (n > 0) throw new CrmError("Mova os leads desta raia antes de mudar o tipo dela.", 400, "kind");
       if (stage.kind === "open") await assertAnotherOpenStage(stage.pipelineId, stage.id);
     }
-    await db.update(crmStages).set(body).where(eq34(crmStages.id, stage.id));
+    await db.update(crmStages).set(body).where(eq36(crmStages.id, stage.id));
     res.json({ ok: true });
   })
 );
-router18.patch(
+router20.patch(
   "/stages-order",
   h("stage reorder", async (req, res) => {
     const scope = writeScope(req);
-    const { pipelineId, ids } = z20.object({ pipelineId: z20.number().int().positive(), ids: idList }).parse(req.body);
+    const { pipelineId, ids } = z22.object({ pipelineId: z22.number().int().positive(), ids: idList }).parse(req.body);
     if (!await ownPipeline(scope, pipelineId)) throw notFound();
     await reorder(
       ids,
-      async (sid, position) => db.update(crmStages).set({ position }).where(and25(eq34(crmStages.id, sid), eq34(crmStages.pipelineId, pipelineId)))
+      async (sid, position) => db.update(crmStages).set({ position }).where(and27(eq36(crmStages.id, sid), eq36(crmStages.pipelineId, pipelineId)))
     );
     res.json({ ok: true });
   })
 );
 async function assertAnotherOpenStage(pipelineId, exceptId) {
-  const [{ n }] = await db.select({ n: sql14`count(*)::int` }).from(crmStages).where(and25(eq34(crmStages.pipelineId, pipelineId), eq34(crmStages.kind, "open"), isNull8(crmStages.archivedAt), ne6(crmStages.id, exceptId)));
+  const [{ n }] = await db.select({ n: sql15`count(*)::int` }).from(crmStages).where(and27(eq36(crmStages.pipelineId, pipelineId), eq36(crmStages.kind, "open"), isNull9(crmStages.archivedAt), ne6(crmStages.id, exceptId)));
   if (n === 0) throw new CrmError("O funil precisa de pelo menos uma raia em andamento.");
 }
-router18.post(
+router20.post(
   "/stages/:id/archive",
   h("stage archive", async (req, res) => {
     const scope = writeScope(req);
     const stage = await ownStage(scope, id(req.params.id));
     if (!stage) throw notFound();
     if (stage.kind === "open") await assertAnotherOpenStage(stage.pipelineId, stage.id);
-    const { moveToStageId } = z20.object({ moveToStageId: z20.number().int().positive().nullable().optional() }).parse(req.body ?? {});
-    const leads = await db.select({ id: crmLeads.id }).from(crmLeads).where(eq34(crmLeads.stageId, stage.id));
+    const { moveToStageId } = z22.object({ moveToStageId: z22.number().int().positive().nullable().optional() }).parse(req.body ?? {});
+    const leads = await db.select({ id: crmLeads.id }).from(crmLeads).where(eq36(crmLeads.stageId, stage.id));
     if (leads.length > 0) {
       if (!moveToStageId) throw new CrmError("Escolha para qual raia v\xE3o os leads desta.", 400, "moveToStageId");
       const target = await ownStage(scope, moveToStageId);
@@ -13240,7 +13905,7 @@ router18.post(
       await db.transaction(async (tx) => {
         let pos = await positionIn(target.id, null);
         for (const l of leads) {
-          await tx.update(crmLeads).set({ stageId: target.id, position: pos, status: target.kind, stageEnteredAt: /* @__PURE__ */ new Date(), updatedAt: /* @__PURE__ */ new Date(), ...target.kind === "won" ? { closedAt: /* @__PURE__ */ new Date() } : { closedAt: null, lostReasonId: null } }).where(eq34(crmLeads.id, l.id));
+          await tx.update(crmLeads).set({ stageId: target.id, position: pos, status: target.kind, stageEnteredAt: /* @__PURE__ */ new Date(), updatedAt: /* @__PURE__ */ new Date(), ...target.kind === "won" ? { closedAt: /* @__PURE__ */ new Date() } : { closedAt: null, lostReasonId: null } }).where(eq36(crmLeads.id, l.id));
           await tx.insert(crmLeadEvents).values({
             companyId: scope.companyId,
             leadId: l.id,
@@ -13252,53 +13917,53 @@ router18.post(
         }
       });
     }
-    await db.update(crmStages).set({ archivedAt: /* @__PURE__ */ new Date() }).where(eq34(crmStages.id, stage.id));
+    await db.update(crmStages).set({ archivedAt: /* @__PURE__ */ new Date() }).where(eq36(crmStages.id, stage.id));
     res.json({ ok: true, moved: leads.length });
   })
 );
-router18.post(
+router20.post(
   "/stages/:id/restore",
   h("stage restore", async (req, res) => {
     const scope = writeScope(req);
     const stage = await ownStage(scope, id(req.params.id));
     if (!stage) throw notFound();
-    await db.update(crmStages).set({ archivedAt: null }).where(eq34(crmStages.id, stage.id));
+    await db.update(crmStages).set({ archivedAt: null }).where(eq36(crmStages.id, stage.id));
     res.json({ ok: true });
   })
 );
-router18.post(
+router20.post(
   "/tags",
   h("tag create", async (req, res) => {
     const scope = writeScope(req);
-    const body = z20.object({ name: name("o nome da tag"), tone: tone.default("info") }).parse(req.body);
+    const body = z22.object({ name: name("o nome da tag"), tone: tone.default("info") }).parse(req.body);
     await assertUnder(crmTags, scope, LIMITS.tags, "tags ativas", "name");
     await assertUniqueName(
-      db.select({ id: crmTags.id }).from(crmTags).where(and25(ownedBy(crmTags, scope), isNull8(crmTags.archivedAt), sql14`lower(${crmTags.name}) = lower(${body.name})`)),
+      db.select({ id: crmTags.id }).from(crmTags).where(and27(ownedBy(crmTags, scope), isNull9(crmTags.archivedAt), sql15`lower(${crmTags.name}) = lower(${body.name})`)),
       "J\xE1 existe uma tag com esse nome."
     );
     const [tag] = await db.insert(crmTags).values({ companyId: scope.companyId, ownerUserId: scope.ownerId, ...body }).returning({ id: crmTags.id });
     res.status(201).json(tag);
   })
 );
-router18.patch(
+router20.patch(
   "/tags/:id",
   h("tag update", async (req, res) => {
     const scope = writeScope(req);
-    const body = z20.object({ name: name("o nome da tag").optional(), tone: tone.optional() }).parse(req.body);
-    const done = await db.update(crmTags).set(body).where(and25(eq34(crmTags.id, id(req.params.id)), ownedBy(crmTags, scope))).returning({ id: crmTags.id });
+    const body = z22.object({ name: name("o nome da tag").optional(), tone: tone.optional() }).parse(req.body);
+    const done = await db.update(crmTags).set(body).where(and27(eq36(crmTags.id, id(req.params.id)), ownedBy(crmTags, scope))).returning({ id: crmTags.id });
     if (done.length === 0) throw notFound();
     res.json({ ok: true });
   })
 );
-router18.post(
+router20.post(
   "/options",
   h("option create", async (req, res) => {
     const scope = writeScope(req);
-    const body = z20.object({ type: z20.enum(OPTION_TYPES), label: name("o nome") }).parse(req.body);
-    const [{ n, maxPos }] = await db.select({ n: sql14`count(*) filter (where ${crmOptions.archivedAt} is null)::int`, maxPos: sql14`coalesce(max(${crmOptions.position}), -1)::int` }).from(crmOptions).where(and25(ownedBy(crmOptions, scope), eq34(crmOptions.type, body.type)));
+    const body = z22.object({ type: z22.enum(OPTION_TYPES), label: name("o nome") }).parse(req.body);
+    const [{ n, maxPos }] = await db.select({ n: sql15`count(*) filter (where ${crmOptions.archivedAt} is null)::int`, maxPos: sql15`coalesce(max(${crmOptions.position}), -1)::int` }).from(crmOptions).where(and27(ownedBy(crmOptions, scope), eq36(crmOptions.type, body.type)));
     if (n >= LIMITS.options) throw new CrmError(`Limite de ${LIMITS.options} itens nesta lista.`, 400, "label");
     await assertUniqueName(
-      db.select({ id: crmOptions.id }).from(crmOptions).where(and25(ownedBy(crmOptions, scope), eq34(crmOptions.type, body.type), isNull8(crmOptions.archivedAt), sql14`lower(${crmOptions.label}) = lower(${body.label})`)),
+      db.select({ id: crmOptions.id }).from(crmOptions).where(and27(ownedBy(crmOptions, scope), eq36(crmOptions.type, body.type), isNull9(crmOptions.archivedAt), sql15`lower(${crmOptions.label}) = lower(${body.label})`)),
       "Esse item j\xE1 existe na lista.",
       "label"
     );
@@ -13306,80 +13971,80 @@ router18.post(
     res.status(201).json(o);
   })
 );
-router18.patch(
+router20.patch(
   "/options/:id",
   h("option update", async (req, res) => {
     const scope = writeScope(req);
-    const body = z20.object({ label: name("o nome") }).parse(req.body);
-    const done = await db.update(crmOptions).set(body).where(and25(eq34(crmOptions.id, id(req.params.id)), ownedBy(crmOptions, scope))).returning({ id: crmOptions.id });
+    const body = z22.object({ label: name("o nome") }).parse(req.body);
+    const done = await db.update(crmOptions).set(body).where(and27(eq36(crmOptions.id, id(req.params.id)), ownedBy(crmOptions, scope))).returning({ id: crmOptions.id });
     if (done.length === 0) throw notFound();
     res.json({ ok: true });
   })
 );
-router18.patch(
+router20.patch(
   "/options-order",
   h("option reorder", async (req, res) => {
     const scope = writeScope(req);
-    const { ids } = z20.object({ ids: idList }).parse(req.body);
-    await reorder(ids, async (oid, position) => db.update(crmOptions).set({ position }).where(and25(eq34(crmOptions.id, oid), ownedBy(crmOptions, scope))));
+    const { ids } = z22.object({ ids: idList }).parse(req.body);
+    await reorder(ids, async (oid, position) => db.update(crmOptions).set({ position }).where(and27(eq36(crmOptions.id, oid), ownedBy(crmOptions, scope))));
     res.json({ ok: true });
   })
 );
-var fieldBody = z20.object({
+var fieldBody = z22.object({
   label: name("o nome do campo"),
-  type: z20.enum(FIELD_TYPES),
-  options: z20.array(z20.string().trim().min(1).max(LIMITS.name)).max(LIMITS.fieldOptions).default([]),
-  required: z20.boolean().default(false),
-  showOnCard: z20.boolean().default(false),
-  pipelineId: z20.number().int().positive().nullable().default(null)
-}).refine((f) => !["select", "multiselect"].includes(f.type) || f.options.length > 0, { message: "Informe ao menos uma op\xE7\xE3o da lista.", path: ["options"] });
-router18.post(
+  type: z22.enum(FIELD_TYPES),
+  options: z22.array(z22.string().trim().min(1).max(LIMITS.name)).max(LIMITS.fieldOptions).default([]),
+  required: z22.boolean().default(false),
+  showOnCard: z22.boolean().default(false),
+  pipelineId: z22.number().int().positive().nullable().default(null)
+}).refine((f2) => !["select", "multiselect"].includes(f2.type) || f2.options.length > 0, { message: "Informe ao menos uma op\xE7\xE3o da lista.", path: ["options"] });
+router20.post(
   "/fields",
   h("field create", async (req, res) => {
     const scope = writeScope(req);
     const body = fieldBody.parse(req.body);
     if (body.pipelineId && !await ownPipeline(scope, body.pipelineId)) throw new CrmError("Funil inv\xE1lido.", 400, "pipelineId");
     await assertUnder(crmCustomFields, scope, LIMITS.fields, "campos ativos", "label");
-    const [{ maxPos }] = await db.select({ maxPos: sql14`coalesce(max(${crmCustomFields.position}), -1)::int` }).from(crmCustomFields).where(ownedBy(crmCustomFields, scope));
-    const [f] = await db.insert(crmCustomFields).values({ companyId: scope.companyId, ownerUserId: scope.ownerId, ...body, options: Array.from(new Set(body.options)), position: maxPos + 1 }).returning();
-    res.status(201).json(fieldDto(f));
+    const [{ maxPos }] = await db.select({ maxPos: sql15`coalesce(max(${crmCustomFields.position}), -1)::int` }).from(crmCustomFields).where(ownedBy(crmCustomFields, scope));
+    const [f2] = await db.insert(crmCustomFields).values({ companyId: scope.companyId, ownerUserId: scope.ownerId, ...body, options: Array.from(new Set(body.options)), position: maxPos + 1 }).returning();
+    res.status(201).json(fieldDto(f2));
   })
 );
-router18.patch(
+router20.patch(
   "/fields/:id",
   h("field update", async (req, res) => {
     const scope = writeScope(req);
-    const [field] = await db.select().from(crmCustomFields).where(and25(eq34(crmCustomFields.id, id(req.params.id)), ownedBy(crmCustomFields, scope)));
+    const [field] = await db.select().from(crmCustomFields).where(and27(eq36(crmCustomFields.id, id(req.params.id)), ownedBy(crmCustomFields, scope)));
     if (!field) throw notFound();
-    const body = z20.object({
+    const body = z22.object({
       label: name("o nome do campo").optional(),
-      options: z20.array(z20.string().trim().min(1).max(LIMITS.name)).max(LIMITS.fieldOptions).optional(),
-      required: z20.boolean().optional(),
-      showOnCard: z20.boolean().optional(),
-      pipelineId: z20.number().int().positive().nullable().optional()
+      options: z22.array(z22.string().trim().min(1).max(LIMITS.name)).max(LIMITS.fieldOptions).optional(),
+      required: z22.boolean().optional(),
+      showOnCard: z22.boolean().optional(),
+      pipelineId: z22.number().int().positive().nullable().optional()
     }).parse(req.body);
     if (body.pipelineId && !await ownPipeline(scope, body.pipelineId)) throw new CrmError("Funil inv\xE1lido.", 400, "pipelineId");
     if (body.options && ["select", "multiselect"].includes(field.type) && body.options.length === 0) {
       throw new CrmError("Informe ao menos uma op\xE7\xE3o da lista.", 400, "options");
     }
-    await db.update(crmCustomFields).set({ ...body, ...body.options ? { options: Array.from(new Set(body.options)) } : {} }).where(eq34(crmCustomFields.id, field.id));
+    await db.update(crmCustomFields).set({ ...body, ...body.options ? { options: Array.from(new Set(body.options)) } : {} }).where(eq36(crmCustomFields.id, field.id));
     res.json({ ok: true });
   })
 );
-router18.patch(
+router20.patch(
   "/fields-order",
   h("field reorder", async (req, res) => {
     const scope = writeScope(req);
-    const { ids } = z20.object({ ids: idList }).parse(req.body);
+    const { ids } = z22.object({ ids: idList }).parse(req.body);
     await reorder(
       ids,
-      async (fid, position) => db.update(crmCustomFields).set({ position }).where(and25(eq34(crmCustomFields.id, fid), ownedBy(crmCustomFields, scope)))
+      async (fid, position) => db.update(crmCustomFields).set({ position }).where(and27(eq36(crmCustomFields.id, fid), ownedBy(crmCustomFields, scope)))
     );
     res.json({ ok: true });
   })
 );
 var ARCHIVABLE = { pipelines: crmPipelines, tags: crmTags, options: crmOptions, fields: crmCustomFields };
-router18.post(
+router20.post(
   "/:kind(pipelines|tags|options|fields)/:id/:action(archive|restore)",
   h("archive", async (req, res) => {
     const scope = writeScope(req);
@@ -13390,15 +14055,15 @@ router18.post(
     if (kind === "pipelines" && archive) {
       const p = await ownPipeline(scope, rowId);
       if (!p) throw notFound();
-      const [{ n }] = await db.select({ n: sql14`count(*)::int` }).from(crmPipelines).where(and25(ownedBy(crmPipelines, scope), isNull8(crmPipelines.archivedAt), ne6(crmPipelines.id, rowId)));
+      const [{ n }] = await db.select({ n: sql15`count(*)::int` }).from(crmPipelines).where(and27(ownedBy(crmPipelines, scope), isNull9(crmPipelines.archivedAt), ne6(crmPipelines.id, rowId)));
       if (n === 0) throw new CrmError("Voc\xEA precisa de pelo menos um funil ativo.");
       if (p.isDefault) {
-        const [next] = await db.select({ id: crmPipelines.id }).from(crmPipelines).where(and25(ownedBy(crmPipelines, scope), isNull8(crmPipelines.archivedAt), ne6(crmPipelines.id, rowId))).orderBy(asc9(crmPipelines.position)).limit(1);
-        await db.update(crmPipelines).set({ isDefault: false }).where(eq34(crmPipelines.id, rowId));
-        await db.update(crmPipelines).set({ isDefault: true }).where(eq34(crmPipelines.id, next.id));
+        const [next] = await db.select({ id: crmPipelines.id }).from(crmPipelines).where(and27(ownedBy(crmPipelines, scope), isNull9(crmPipelines.archivedAt), ne6(crmPipelines.id, rowId))).orderBy(asc9(crmPipelines.position)).limit(1);
+        await db.update(crmPipelines).set({ isDefault: false }).where(eq36(crmPipelines.id, rowId));
+        await db.update(crmPipelines).set({ isDefault: true }).where(eq36(crmPipelines.id, next.id));
       }
     }
-    const done = await db.update(table).set({ archivedAt: archive ? /* @__PURE__ */ new Date() : null }).where(and25(eq34(table.id, rowId), ownedBy(table, scope))).returning({ id: table.id });
+    const done = await db.update(table).set({ archivedAt: archive ? /* @__PURE__ */ new Date() : null }).where(and27(eq36(table.id, rowId), ownedBy(table, scope))).returning({ id: table.id });
     if (done.length === 0) throw notFound();
     res.json({ ok: true });
   })
@@ -13407,13 +14072,13 @@ async function reorder(ids, update) {
   for (let i = 0; i < ids.length; i++) await update(ids[i], i);
 }
 async function assertUnder(table, scope, limit, what, field) {
-  const [{ n }] = await db.select({ n: sql14`count(*)::int` }).from(table).where(and25(ownedBy(table, scope), isNull8(table.archivedAt)));
+  const [{ n }] = await db.select({ n: sql15`count(*)::int` }).from(table).where(and27(ownedBy(table, scope), isNull9(table.archivedAt)));
   if (n >= limit) throw new CrmError(`Limite de ${limit} ${what}. Arquive alguma antes.`, 400, field);
 }
 async function assertUniqueName(query, message, field = "name") {
   if ((await query).length > 0) throw new CrmError(message, 400, field);
 }
-router18.get(
+router20.get(
   "/summary",
   h("summary", async (req, res) => {
     const scope = await readScope(req);
@@ -13421,46 +14086,46 @@ router18.get(
     res.json(await loadSummary(scope, pipelineId));
   })
 );
-router18.get(
+router20.get(
   "/leads",
   h("leads", async (req, res) => {
     const scope = await readScope(req);
-    const q = z20.object({
-      pipelineId: z20.coerce.number().int().positive().optional(),
-      q: z20.string().trim().max(80).optional(),
-      tagIds: z20.string().regex(/^\d+(,\d+)*$/).optional(),
-      sourceId: z20.coerce.number().int().positive().optional(),
-      status: z20.enum(STAGE_KINDS).optional(),
-      overdue: z20.enum(["1"]).optional(),
-      archived: z20.enum(["1"]).optional()
+    const q = z22.object({
+      pipelineId: z22.coerce.number().int().positive().optional(),
+      q: z22.string().trim().max(80).optional(),
+      tagIds: z22.string().regex(/^\d+(,\d+)*$/).optional(),
+      sourceId: z22.coerce.number().int().positive().optional(),
+      status: z22.enum(STAGE_KINDS).optional(),
+      overdue: z22.enum(["1"]).optional(),
+      archived: z22.enum(["1"]).optional()
     }).parse(req.query);
-    const conds = [ownedBy(crmLeads, scope), q.archived ? isNotNull(crmLeads.archivedAt) : isNull8(crmLeads.archivedAt)];
-    if (q.pipelineId) conds.push(eq34(crmLeads.pipelineId, q.pipelineId));
-    if (q.sourceId) conds.push(eq34(crmLeads.sourceId, q.sourceId));
-    if (q.status) conds.push(eq34(crmLeads.status, q.status));
-    if (q.overdue) conds.push(sql14`${crmLeads.nextActionAt} < now() at time zone 'UTC'`);
+    const conds = [ownedBy(crmLeads, scope), q.archived ? isNotNull(crmLeads.archivedAt) : isNull9(crmLeads.archivedAt)];
+    if (q.pipelineId) conds.push(eq36(crmLeads.pipelineId, q.pipelineId));
+    if (q.sourceId) conds.push(eq36(crmLeads.sourceId, q.sourceId));
+    if (q.status) conds.push(eq36(crmLeads.status, q.status));
+    if (q.overdue) conds.push(sql15`${crmLeads.nextActionAt} < now() at time zone 'UTC'`);
     if (q.q) {
-      const like = `%${q.q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+      const like2 = `%${q.q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
       const digits3 = phoneDigits(q.q);
       conds.push(
         or5(
-          ilike3(crmLeads.name, like),
-          ilike3(crmLeads.email, like),
-          ilike3(crmLeads.interest, like),
-          digits3.length >= 4 ? sql14`regexp_replace(coalesce(${crmLeads.phone}, ''), '\\D', '', 'g') like ${`%${digits3}%`}` : void 0
+          ilike3(crmLeads.name, like2),
+          ilike3(crmLeads.email, like2),
+          ilike3(crmLeads.interest, like2),
+          digits3.length >= 4 ? sql15`regexp_replace(coalesce(${crmLeads.phone}, ''), '\\D', '', 'g') like ${`%${digits3}%`}` : void 0
         )
       );
     }
     if (q.tagIds) {
       const tagIds = q.tagIds.split(",").map(Number);
-      conds.push(sql14`exists (select 1 from crm_lead_tags t where t.lead_id = ${crmLeads.id} and t.tag_id in (${sql14.join(tagIds.map((t) => sql14`${t}`), sql14`, `)}))`);
+      conds.push(sql15`exists (select 1 from crm_lead_tags t where t.lead_id = ${crmLeads.id} and t.tag_id in (${sql15.join(tagIds.map((t) => sql15`${t}`), sql15`, `)}))`);
     }
-    const rows2 = await db.select().from(crmLeads).where(and25(...conds)).orderBy(asc9(crmLeads.position), asc9(crmLeads.id)).limit(1e3);
+    const rows2 = await db.select().from(crmLeads).where(and27(...conds)).orderBy(asc9(crmLeads.position), asc9(crmLeads.id)).limit(1e3);
     const { tags, tasks } = await leadExtras(rows2.map((r) => r.id));
     res.json(rows2.map((l) => leadDto(l, tags.get(l.id) ?? [], tasks.get(l.id) ?? 0)));
   })
 );
-router18.get(
+router20.get(
   "/leads/:id",
   h("lead", async (req, res) => {
     const lead = await loadLead(req, id(req.params.id), "read");
@@ -13471,9 +14136,9 @@ router18.get(
 async function leadDetail(lead) {
   const [{ tags, tasks }, events, taskRows, patient] = await Promise.all([
     leadExtras([lead.id]),
-    db.select({ event: crmLeadEvents, userName: users.fullName }).from(crmLeadEvents).leftJoin(users, eq34(users.id, crmLeadEvents.userId)).where(eq34(crmLeadEvents.leadId, lead.id)).orderBy(desc7(crmLeadEvents.createdAt), desc7(crmLeadEvents.id)).limit(200),
-    db.select().from(crmTasks).where(eq34(crmTasks.leadId, lead.id)).orderBy(asc9(crmTasks.doneAt), asc9(crmTasks.dueAt)),
-    lead.patientId ? db.select({ fullName: patients.fullName }).from(patients).where(and25(eq34(patients.id, lead.patientId), eq34(patients.companyId, lead.companyId))) : Promise.resolve([])
+    db.select({ event: crmLeadEvents, userName: users.fullName }).from(crmLeadEvents).leftJoin(users, eq36(users.id, crmLeadEvents.userId)).where(eq36(crmLeadEvents.leadId, lead.id)).orderBy(desc8(crmLeadEvents.createdAt), desc8(crmLeadEvents.id)).limit(200),
+    db.select().from(crmTasks).where(eq36(crmTasks.leadId, lead.id)).orderBy(asc9(crmTasks.doneAt), asc9(crmTasks.dueAt)),
+    lead.patientId ? db.select({ fullName: patients.fullName }).from(patients).where(and27(eq36(patients.id, lead.patientId), eq36(patients.companyId, lead.companyId))) : Promise.resolve([])
   ]);
   return {
     ...leadDto(lead, tags.get(lead.id) ?? [], tasks.get(lead.id) ?? 0),
@@ -13489,28 +14154,28 @@ async function leadDetail(lead) {
     patientName: patient[0]?.fullName ?? null
   };
 }
-var optionalText = (max) => z20.string().trim().max(max, `Use at\xE9 ${max} caracteres.`).nullable().optional().transform((v) => v ? v : null);
+var optionalText = (max) => z22.string().trim().max(max, `Use at\xE9 ${max} caracteres.`).nullable().optional().transform((v) => v ? v : null);
 var leadFields = {
   name: name("o nome"),
   phone: optionalText(30),
-  email: z20.string().trim().max(120).nullable().optional().transform((v) => v ? v.toLowerCase() : null).refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "E-mail inv\xE1lido."),
-  sourceId: z20.number().int().positive().nullable().optional(),
+  email: z22.string().trim().max(120).nullable().optional().transform((v) => v ? v.toLowerCase() : null).refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "E-mail inv\xE1lido."),
+  sourceId: z22.number().int().positive().nullable().optional(),
   interest: optionalText(500),
-  modality: z20.enum(MODALITIES).nullable().optional(),
-  estimatedValue: z20.number().min(0, "Valor inv\xE1lido.").max(1e7, "Valor inv\xE1lido.").nullable().optional(),
+  modality: z22.enum(MODALITIES).nullable().optional(),
+  estimatedValue: z22.number().min(0, "Valor inv\xE1lido.").max(1e7, "Valor inv\xE1lido.").nullable().optional(),
   tagIds: idList.optional(),
-  customValues: z20.record(z20.unknown()).optional()
+  customValues: z22.record(z22.unknown()).optional()
 };
-router18.post(
+router20.post(
   "/leads",
   h("lead create", async (req, res) => {
     const scope = writeScope(req);
     await ensureCrmDefaults(scope.companyId, scope.ownerId);
-    const body = z20.object({
+    const body = z22.object({
       ...leadFields,
-      pipelineId: z20.number().int().positive().optional(),
-      stageId: z20.number().int().positive().optional(),
-      task: z20.object({ title: name("o follow-up"), dueAt: z20.coerce.date() }).optional(),
+      pipelineId: z22.number().int().positive().optional(),
+      stageId: z22.number().int().positive().optional(),
+      task: z22.object({ title: name("o follow-up"), dueAt: z22.coerce.date() }).optional(),
       note: optionalText(LIMITS.text)
     }).parse(req.body);
     let pipelineId = body.pipelineId;
@@ -13518,7 +14183,7 @@ router18.post(
       const p = await ownPipeline(scope, pipelineId);
       if (!p || p.archivedAt) throw new CrmError("Funil inv\xE1lido.", 400, "pipelineId");
     } else {
-      const [p] = await db.select({ id: crmPipelines.id }).from(crmPipelines).where(and25(ownedBy(crmPipelines, scope), isNull8(crmPipelines.archivedAt))).orderBy(desc7(crmPipelines.isDefault), asc9(crmPipelines.position)).limit(1);
+      const [p] = await db.select({ id: crmPipelines.id }).from(crmPipelines).where(and27(ownedBy(crmPipelines, scope), isNull9(crmPipelines.archivedAt))).orderBy(desc8(crmPipelines.isDefault), asc9(crmPipelines.position)).limit(1);
       if (!p) throw new CrmError("Crie um funil antes.");
       pipelineId = p.id;
     }
@@ -13558,7 +14223,7 @@ router18.post(
       return l;
     });
     if (body.task) await refreshNextAction(lead.id);
-    const [fresh] = await db.select().from(crmLeads).where(eq34(crmLeads.id, lead.id));
+    const [fresh] = await db.select().from(crmLeads).where(eq36(crmLeads.id, lead.id));
     res.status(201).json(leadDto(fresh, tagIds, body.task ? 1 : 0));
   })
 );
@@ -13573,14 +14238,14 @@ var EDIT_LABEL = {
   tagIds: "Tags",
   customValues: "Campos personalizados"
 };
-router18.patch(
+router20.patch(
   "/leads/:id",
   h("lead update", async (req, res) => {
     const scope = writeScope(req);
     const lead = await loadLead(req, id(req.params.id), "write");
     if (!lead) throw notFound();
     if (lead.anonymizedAt) throw new CrmError("Os dados deste lead foram exclu\xEDdos.");
-    const body = z20.object(leadFields).partial().parse(req.body);
+    const body = z22.object(leadFields).partial().parse(req.body);
     if (body.sourceId && !await ownOption(scope, body.sourceId, "source")) throw new CrmError("Origem inv\xE1lida.", 400, "sourceId");
     const set = { updatedAt: /* @__PURE__ */ new Date() };
     const changed = [];
@@ -13602,32 +14267,32 @@ router18.patch(
       set.customValues = next;
     }
     await db.transaction(async (tx) => {
-      await tx.update(crmLeads).set(set).where(eq34(crmLeads.id, lead.id));
+      await tx.update(crmLeads).set(set).where(eq36(crmLeads.id, lead.id));
       if (body.tagIds) {
         const tagIds = await ownTagIds(scope, body.tagIds);
-        const before = (await tx.select().from(crmLeadTags).where(eq34(crmLeadTags.leadId, lead.id))).map((t) => t.tagId).sort();
+        const before = (await tx.select().from(crmLeadTags).where(eq36(crmLeadTags.leadId, lead.id))).map((t) => t.tagId).sort();
         if (JSON.stringify(before) !== JSON.stringify([...tagIds].sort())) changed.push(EDIT_LABEL.tagIds);
-        await tx.delete(crmLeadTags).where(eq34(crmLeadTags.leadId, lead.id));
+        await tx.delete(crmLeadTags).where(eq36(crmLeadTags.leadId, lead.id));
         if (tagIds.length) await tx.insert(crmLeadTags).values(tagIds.map((tagId) => ({ leadId: lead.id, tagId })));
       }
       if (changed.length) {
         await tx.insert(crmLeadEvents).values({ companyId: scope.companyId, leadId: lead.id, userId: scope.userId, type: "edited", details: { fields: changed } });
       }
     });
-    const [fresh] = await db.select().from(crmLeads).where(eq34(crmLeads.id, lead.id));
+    const [fresh] = await db.select().from(crmLeads).where(eq36(crmLeads.id, lead.id));
     res.json(await leadDetail(fresh));
   })
 );
-router18.post(
+router20.post(
   "/leads/:id/move",
   h("lead move", async (req, res) => {
     const scope = writeScope(req);
     const lead = await loadLead(req, id(req.params.id), "write");
     if (!lead) throw notFound();
-    const body = z20.object({
-      stageId: z20.number().int().positive(),
-      beforeId: z20.number().int().positive().nullable().optional(),
-      lostReasonId: z20.number().int().positive().nullable().optional(),
+    const body = z22.object({
+      stageId: z22.number().int().positive(),
+      beforeId: z22.number().int().positive().nullable().optional(),
+      lostReasonId: z22.number().int().positive().nullable().optional(),
       lostNote: optionalText(500)
     }).parse(req.body);
     const target = await ownStage(scope, body.stageId);
@@ -13661,56 +14326,56 @@ router18.post(
       }
     }
     await db.transaction(async (tx) => {
-      await tx.update(crmLeads).set(set).where(eq34(crmLeads.id, lead.id));
+      await tx.update(crmLeads).set(set).where(eq36(crmLeads.id, lead.id));
       for (const e of events) await tx.insert(crmLeadEvents).values({ companyId: scope.companyId, leadId: lead.id, userId: scope.userId, ...e });
     });
-    const [fresh] = await db.select().from(crmLeads).where(eq34(crmLeads.id, lead.id));
+    const [fresh] = await db.select().from(crmLeads).where(eq36(crmLeads.id, lead.id));
     const { tags, tasks } = await leadExtras([lead.id]);
     res.json(leadDto(fresh, tags.get(lead.id) ?? [], tasks.get(lead.id) ?? 0));
   })
 );
-router18.post(
+router20.post(
   "/leads/:id/events",
   h("lead event", async (req, res) => {
     const scope = writeScope(req);
     const lead = await loadLead(req, id(req.params.id), "write");
     if (!lead) throw notFound();
-    const body = z20.object({ type: z20.enum(CONTACT_EVENTS), text: z20.string().trim().max(LIMITS.text, `Use at\xE9 ${LIMITS.text} caracteres.`).default("") }).refine((b) => b.type !== "note" || b.text.length > 0, { message: "Escreva a anota\xE7\xE3o.", path: ["text"] }).parse(req.body);
+    const body = z22.object({ type: z22.enum(CONTACT_EVENTS), text: z22.string().trim().max(LIMITS.text, `Use at\xE9 ${LIMITS.text} caracteres.`).default("") }).refine((b) => b.type !== "note" || b.text.length > 0, { message: "Escreva a anota\xE7\xE3o.", path: ["text"] }).parse(req.body);
     await logEvent(scope.companyId, lead.id, scope.userId, body.type, body.text ? { text: body.text } : {});
-    await db.update(crmLeads).set({ updatedAt: /* @__PURE__ */ new Date() }).where(eq34(crmLeads.id, lead.id));
+    await db.update(crmLeads).set({ updatedAt: /* @__PURE__ */ new Date() }).where(eq36(crmLeads.id, lead.id));
     res.status(201).json({ ok: true });
   })
 );
-router18.post(
+router20.post(
   "/leads/:id/tasks",
   h("task create", async (req, res) => {
     const scope = writeScope(req);
     const lead = await loadLead(req, id(req.params.id), "write");
     if (!lead) throw notFound();
-    const body = z20.object({ title: name("o follow-up"), dueAt: z20.coerce.date({ errorMap: () => ({ message: "Data inv\xE1lida." }) }) }).parse(req.body);
+    const body = z22.object({ title: name("o follow-up"), dueAt: z22.coerce.date({ errorMap: () => ({ message: "Data inv\xE1lida." }) }) }).parse(req.body);
     const [task] = await db.insert(crmTasks).values({ companyId: scope.companyId, ownerUserId: scope.ownerId, leadId: lead.id, title: body.title, dueAt: body.dueAt }).returning();
     await refreshNextAction(lead.id);
     res.status(201).json(taskDto(task));
   })
 );
-router18.patch(
+router20.patch(
   "/tasks/:id",
   h("task update", async (req, res) => {
     const scope = writeScope(req);
-    const [task] = await db.select().from(crmTasks).where(and25(eq34(crmTasks.id, id(req.params.id)), ownedBy(crmTasks, scope)));
+    const [task] = await db.select().from(crmTasks).where(and27(eq36(crmTasks.id, id(req.params.id)), ownedBy(crmTasks, scope)));
     if (!task) throw notFound();
-    const body = z20.object({ done: z20.boolean().optional(), title: name("o follow-up").optional(), dueAt: z20.coerce.date().optional() }).parse(req.body);
+    const body = z22.object({ done: z22.boolean().optional(), title: name("o follow-up").optional(), dueAt: z22.coerce.date().optional() }).parse(req.body);
     const set = {};
     if (body.title) set.title = body.title;
     if (body.dueAt) set.dueAt = body.dueAt;
     if (body.done !== void 0) set.doneAt = body.done ? task.doneAt ?? /* @__PURE__ */ new Date() : null;
-    const [fresh] = await db.update(crmTasks).set(set).where(eq34(crmTasks.id, task.id)).returning();
+    const [fresh] = await db.update(crmTasks).set(set).where(eq36(crmTasks.id, task.id)).returning();
     if (body.done && !task.doneAt) await logEvent(scope.companyId, task.leadId, scope.userId, "task_done", { title: fresh.title });
     await refreshNextAction(task.leadId);
     res.json(taskDto(fresh));
   })
 );
-router18.post(
+router20.post(
   "/leads/:id/:action(archive|restore)",
   h("lead archive", async (req, res) => {
     const scope = writeScope(req);
@@ -13727,12 +14392,12 @@ router18.post(
       }
       set.position = await positionIn(set.stageId ?? lead.stageId, null, lead.id);
     }
-    await db.update(crmLeads).set(set).where(eq34(crmLeads.id, lead.id));
+    await db.update(crmLeads).set(set).where(eq36(crmLeads.id, lead.id));
     await logEvent(scope.companyId, lead.id, scope.userId, archive ? "archived" : "restored");
     res.json({ ok: true });
   })
 );
-router18.post(
+router20.post(
   "/leads/:id/anonymize",
   h("lead anonymize", async (req, res) => {
     const scope = writeScope(req);
@@ -13741,15 +14406,15 @@ router18.post(
     if (lead.anonymizedAt) return res.json({ ok: true });
     await db.transaction(async (tx) => {
       const now = /* @__PURE__ */ new Date();
-      await tx.update(crmLeads).set({ name: "Lead anonimizado", phone: null, email: null, interest: null, lostNote: null, customValues: {}, anonymizedAt: now, archivedAt: lead.archivedAt ?? now, updatedAt: now }).where(eq34(crmLeads.id, lead.id));
-      await tx.update(crmLeadEvents).set({ details: {} }).where(eq34(crmLeadEvents.leadId, lead.id));
-      await tx.update(crmTasks).set({ title: "Follow-up" }).where(eq34(crmTasks.leadId, lead.id));
+      await tx.update(crmLeads).set({ name: "Lead anonimizado", phone: null, email: null, interest: null, lostNote: null, customValues: {}, anonymizedAt: now, archivedAt: lead.archivedAt ?? now, updatedAt: now }).where(eq36(crmLeads.id, lead.id));
+      await tx.update(crmLeadEvents).set({ details: {} }).where(eq36(crmLeadEvents.leadId, lead.id));
+      await tx.update(crmTasks).set({ title: "Follow-up" }).where(eq36(crmTasks.leadId, lead.id));
       await tx.insert(crmLeadEvents).values({ companyId: scope.companyId, leadId: lead.id, userId: scope.userId, type: "anonymized", details: {} });
     });
     res.json({ ok: true });
   })
 );
-router18.get(
+router20.get(
   "/leads/:id/patient-matches",
   h("patient matches", async (req, res) => {
     const lead = await loadLead(req, id(req.params.id), "write");
@@ -13760,16 +14425,16 @@ router18.get(
 async function patientMatches(req, lead) {
   const viewer = viewerOf(req);
   const digits3 = phoneDigits(lead.phone).slice(-8);
-  const conds = [sql14`lower(${patients.fullName}) = lower(${lead.name.trim()})`];
-  if (digits3.length === 8) conds.push(sql14`right(regexp_replace(${patients.phone}, '\\D', '', 'g'), 8) = ${digits3}`);
-  let rows2 = await db.select({ id: patients.id, fullName: patients.fullName, phone: patients.phone, psychologistId: patients.psychologistId, createdBy: patients.createdBy }).from(patients).where(and25(eq34(patients.companyId, viewer.companyId), or5(...conds))).limit(10);
+  const conds = [sql15`lower(${patients.fullName}) = lower(${lead.name.trim()})`];
+  if (digits3.length === 8) conds.push(sql15`right(regexp_replace(${patients.phone}, '\\D', '', 'g'), 8) = ${digits3}`);
+  let rows2 = await db.select({ id: patients.id, fullName: patients.fullName, phone: patients.phone, psychologistId: patients.psychologistId, createdBy: patients.createdBy }).from(patients).where(and27(eq36(patients.companyId, viewer.companyId), or5(...conds))).limit(10);
   if (viewer.role === "psychologist") {
     const psych = await storage.getPsychologistByUserId(viewer.companyId, viewer.userId);
     rows2 = rows2.filter((p) => isPatientOwned(p, psych?.id ?? -1, viewer.userId));
   }
   return rows2.map((p) => ({ id: p.id, fullName: p.fullName, phone: p.phone }));
 }
-router18.post(
+router20.post(
   "/leads/:id/convert",
   h("lead convert", async (req, res) => {
     const scope = writeScope(req);
@@ -13777,19 +14442,19 @@ router18.post(
     if (!lead) throw notFound();
     if (lead.anonymizedAt) throw new CrmError("Os dados deste lead foram exclu\xEDdos.");
     if (lead.patientId) throw new CrmError("Este lead j\xE1 virou paciente.");
-    const body = z20.object({
-      existingPatientId: z20.number().int().positive().optional(),
+    const body = z22.object({
+      existingPatientId: z22.number().int().positive().optional(),
       fullName: name("o nome completo").optional(),
-      phone: z20.string().trim().min(8, "Informe o telefone com DDD.").max(30).optional(),
+      phone: z22.string().trim().min(8, "Informe o telefone com DDD.").max(30).optional(),
       email: leadFields.email,
-      cpf: z20.string().trim().max(14).nullable().optional().transform((v) => v ? v.replace(/\D/g, "") : null),
-      psychologistId: z20.number().int().positive().nullable().optional()
+      cpf: z22.string().trim().max(14).nullable().optional().transform((v) => v ? v.replace(/\D/g, "") : null),
+      psychologistId: z22.number().int().positive().nullable().optional()
     }).parse(req.body);
     let patientId;
     let patientName;
     if (body.existingPatientId) {
       const match = (await patientMatches(req, lead)).find((p2) => p2.id === body.existingPatientId);
-      const [p] = match ? [match] : viewerOf(req).role === "psychologist" ? [] : await db.select({ id: patients.id, fullName: patients.fullName, phone: patients.phone }).from(patients).where(and25(eq34(patients.id, body.existingPatientId), eq34(patients.companyId, scope.companyId)));
+      const [p] = match ? [match] : viewerOf(req).role === "psychologist" ? [] : await db.select({ id: patients.id, fullName: patients.fullName, phone: patients.phone }).from(patients).where(and27(eq36(patients.id, body.existingPatientId), eq36(patients.companyId, scope.companyId)));
       if (!p) throw new CrmError("Paciente n\xE3o encontrado.", 404, "existingPatientId");
       patientId = p.id;
       patientName = p.fullName;
@@ -13821,7 +14486,7 @@ router18.post(
         patientId,
         updatedAt: now,
         ...won ? { stageId: won.id, status: "won", closedAt: now, stageEnteredAt: now, lostReasonId: null, lostNote: null, position: await positionIn(won.id, null, lead.id) } : {}
-      }).where(eq34(crmLeads.id, lead.id));
+      }).where(eq36(crmLeads.id, lead.id));
       await tx.insert(crmLeadEvents).values({
         companyId: scope.companyId,
         leadId: lead.id,
@@ -13833,7 +14498,7 @@ router18.post(
     res.json({ patientId, patientName });
   })
 );
-var crm_default = router18;
+var crm_default = router20;
 
 // server/routes/asaas.ts
 init_db();
@@ -13844,9 +14509,9 @@ init_email();
 init_companies();
 init_billing();
 init_email_layout();
-import { Router as Router19 } from "express";
+import { Router as Router21 } from "express";
 import { timingSafeEqual as timingSafeEqual4 } from "crypto";
-import { and as and27, eq as eq36, or as or6 } from "drizzle-orm";
+import { and as and29, eq as eq38, or as or6 } from "drizzle-orm";
 
 // server/lib/renewal-reminders.ts
 init_db();
@@ -13858,12 +14523,12 @@ init_billing();
 init_email_layout();
 init_companies();
 init_subscriptions();
-import { and as and26, eq as eq35, gte as gte10, isNotNull as isNotNull2, lte as lte8 } from "drizzle-orm";
+import { and as and28, eq as eq37, gte as gte11, isNotNull as isNotNull2, lte as lte8 } from "drizzle-orm";
 var RENEWAL_NOTICE_DAYS = 2;
 var brl3 = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 var brDate4 = (iso2) => iso2.split("-").reverse().join("/");
 async function clinicAdmins(companyId) {
-  const rows2 = await db.select({ email: users.email, fullName: users.fullName }).from(companyMemberships).innerJoin(users, eq35(users.id, companyMemberships.userId)).where(and26(eq35(companyMemberships.companyId, companyId), eq35(companyMemberships.role, "admin"), eq35(companyMemberships.status, "active")));
+  const rows2 = await db.select({ email: users.email, fullName: users.fullName }).from(companyMemberships).innerJoin(users, eq37(users.id, companyMemberships.userId)).where(and28(eq37(companyMemberships.companyId, companyId), eq37(companyMemberships.role, "admin"), eq37(companyMemberships.status, "active")));
   return rows2.filter((r) => r.email && !isPlatformAdmin(r.email));
 }
 async function openInvoiceUrl(customerId) {
@@ -13882,9 +14547,9 @@ function renewalReminderEmail(p) {
   const subject = p.daysLeft === 0 ? `${p.trialing ? "Seu teste gr\xE1tis" : "Sua assinatura"} do ConsultaPsi vence hoje` : `${p.trialing ? "Seu teste gr\xE1tis" : "Sua assinatura"} do ConsultaPsi vence ${when2} (${brDate4(p.validUntil)})`;
   const firstName = p.adminName.trim().split(/\s+/)[0] || "";
   const appUrl = getAppUrl();
-  const clinic = escapeHtml2(p.clinicName);
+  const clinic2 = escapeHtml2(p.clinicName);
   const lines = [
-    `Ol\xE1${firstName ? `, ${escapeHtml2(firstName)}` : ""}! ${what} da cl\xEDnica ${strong(clinic)} no ConsultaPsi vence ${strong(when2)}, em ${brDate4(p.validUntil)}.`
+    `Ol\xE1${firstName ? `, ${escapeHtml2(firstName)}` : ""}! ${what} da cl\xEDnica ${strong(clinic2)} no ConsultaPsi vence ${strong(when2)}, em ${brDate4(p.validUntil)}.`
   ];
   let cta;
   let note2;
@@ -13910,7 +14575,7 @@ function renewalReminderEmail(p) {
   const html = brandEmailHtml({
     appUrl,
     title: escapeHtml2(subject),
-    preheader: `${what} da cl\xEDnica ${clinic} vence ${when2}, em ${brDate4(p.validUntil)}.`,
+    preheader: `${what} da cl\xEDnica ${clinic2} vence ${when2}, em ${brDate4(p.validUntil)}.`,
     label: p.trialing ? "TESTE GR\xC1TIS" : "ASSINATURA",
     eyebrow: p.trialing ? "FIM DO TESTE GR\xC1TIS" : "VENCIMENTO DA ASSINATURA",
     headline: p.trialing ? `Seu teste gr\xE1tis termina ${em(when2)}.` : `Sua assinatura vence ${em(when2)}.`,
@@ -13922,7 +14587,7 @@ function renewalReminderEmail(p) {
   return { subject, html };
 }
 async function alreadySent(companyId) {
-  const rows2 = await db.select({ details: subscriptionEvents.details }).from(subscriptionEvents).where(and26(eq35(subscriptionEvents.companyId, companyId), eq35(subscriptionEvents.type, "renewal_reminder_sent")));
+  const rows2 = await db.select({ details: subscriptionEvents.details }).from(subscriptionEvents).where(and28(eq37(subscriptionEvents.companyId, companyId), eq37(subscriptionEvents.type, "renewal_reminder_sent")));
   return new Set(rows2.map((r) => {
     const d = r.details ?? {};
     return `${d.kind}|${d.validUntil}`;
@@ -13932,12 +14597,12 @@ async function sendRenewalReminders(opts = {}) {
   const today = opts.today ?? todaySaoPaulo();
   const last = plusDays(today, RENEWAL_NOTICE_DAYS);
   const conds = [
-    eq35(companies.status, "active"),
+    eq37(companies.status, "active"),
     isNotNull2(companies.accessValidUntil),
-    gte10(companies.accessValidUntil, today),
+    gte11(companies.accessValidUntil, today),
     lte8(companies.accessValidUntil, last)
   ];
-  if (opts.companyId) conds.push(eq35(companies.id, opts.companyId));
+  if (opts.companyId) conds.push(eq37(companies.id, opts.companyId));
   const clinics = await db.select({
     id: companies.id,
     name: companies.name,
@@ -13947,7 +14612,7 @@ async function sendRenewalReminders(opts = {}) {
     billingProvider: companies.billingProvider,
     billingStatus: companies.billingStatus,
     asaasCustomerId: companies.asaasCustomerId
-  }).from(companies).where(and26(...conds));
+  }).from(companies).where(and28(...conds));
   const preview = !!opts.to;
   const results = [];
   for (const c of clinics) {
@@ -14004,7 +14669,7 @@ async function sendRenewalReminders(opts = {}) {
 }
 
 // server/routes/asaas.ts
-var router19 = Router19();
+var router21 = Router21();
 function hasValidToken(req) {
   const expected = process.env.ASAAS_WEBHOOK_TOKEN;
   const given = req.header("asaas-access-token");
@@ -14017,16 +14682,16 @@ async function findCompany(body) {
   const subscriptionId = body.payment?.subscription ?? body.subscription?.id ?? null;
   const customerId = body.payment?.customer ?? body.subscription?.customer ?? null;
   const conds = [];
-  if (subscriptionId) conds.push(eq36(companies.asaasSubscriptionId, subscriptionId));
-  if (customerId) conds.push(eq36(companies.asaasCustomerId, customerId));
+  if (subscriptionId) conds.push(eq38(companies.asaasSubscriptionId, subscriptionId));
+  if (customerId) conds.push(eq38(companies.asaasCustomerId, customerId));
   const ref = Number(body.payment?.externalReference ?? body.subscription?.externalReference);
-  if (Number.isInteger(ref) && ref > 0) conds.push(eq36(companies.id, ref));
+  if (Number.isInteger(ref) && ref > 0) conds.push(eq38(companies.id, ref));
   if (!conds.length) return void 0;
   const [company] = await db.select({ id: companies.id, name: companies.name, billingProvider: companies.billingProvider, asaasSubscriptionId: companies.asaasSubscriptionId }).from(companies).where(or6(...conds));
   return company?.billingProvider === "asaas" ? company : void 0;
 }
 async function clinicAdminEmails(companyId) {
-  const rows2 = await db.select({ email: users.email }).from(companyMemberships).innerJoin(users, eq36(users.id, companyMemberships.userId)).where(and27(eq36(companyMemberships.companyId, companyId), eq36(companyMemberships.role, "admin"), eq36(companyMemberships.status, "active")));
+  const rows2 = await db.select({ email: users.email }).from(companyMemberships).innerJoin(users, eq38(users.id, companyMemberships.userId)).where(and29(eq38(companyMemberships.companyId, companyId), eq38(companyMemberships.role, "admin"), eq38(companyMemberships.status, "active")));
   return rows2.map((r) => r.email).filter((e) => e && !isPlatformAdmin(e));
 }
 var platformEmails = () => (process.env.PLATFORM_ADMIN_EMAILS || "").split(",").map((e) => e.trim()).filter(Boolean);
@@ -14046,11 +14711,11 @@ async function handlePaid(companyId, payment) {
     createdBy: null,
     externalId: payment.id
   });
-  await db.update(companies).set({ billingStatus: "active" }).where(eq36(companies.id, companyId));
+  await db.update(companies).set({ billingStatus: "active" }).where(eq38(companies.id, companyId));
   return result?.duplicate ? "duplicate payment" : "access extended";
 }
 async function handleOverdue(company, payment) {
-  await db.update(companies).set({ billingStatus: "overdue" }).where(eq36(companies.id, company.id));
+  await db.update(companies).set({ billingStatus: "overdue" }).where(eq38(companies.id, company.id));
   await recordSubscriptionEvent(company.id, "payment_overdue", { asaasPaymentId: payment.id, dueDate: payment.dueDate, value: payment.value }, null);
   const html = brandEmailHtml({
     appUrl: getAppUrl(),
@@ -14111,14 +14776,14 @@ async function handleEvent(body) {
       if (body.subscription?.id && body.subscription.id !== company.asaasSubscriptionId) {
         return { companyId: company.id, result: "old subscription ignored" };
       }
-      await db.update(companies).set({ billingStatus: "canceled" }).where(eq36(companies.id, company.id));
+      await db.update(companies).set({ billingStatus: "canceled" }).where(eq38(companies.id, company.id));
       await recordSubscriptionEvent(company.id, "billing_canceled", { event, asaasSubscriptionId: body.subscription?.id }, null);
       return { companyId: company.id, result: "subscription canceled" };
     default:
       return { companyId: company.id, result: "ignored" };
   }
 }
-router19.post("/asaas/webhook", async (req, res) => {
+router21.post("/asaas/webhook", async (req, res) => {
   if (!process.env.ASAAS_WEBHOOK_TOKEN) return res.status(503).json({ message: "Webhook do Asaas n\xE3o configurado." });
   if (!hasValidToken(req)) return res.status(403).json({ message: "Token inv\xE1lido." });
   const body = req.body ?? {};
@@ -14127,15 +14792,15 @@ router19.post("/asaas/webhook", async (req, res) => {
   try {
     const [inserted] = await db.insert(asaasWebhookEvents).values({ id: eventId, event: body.event, payload: body }).onConflictDoNothing().returning({ id: asaasWebhookEvents.id });
     if (!inserted) {
-      const [previous] = await db.select({ processedAt: asaasWebhookEvents.processedAt }).from(asaasWebhookEvents).where(eq36(asaasWebhookEvents.id, eventId));
+      const [previous] = await db.select({ processedAt: asaasWebhookEvents.processedAt }).from(asaasWebhookEvents).where(eq38(asaasWebhookEvents.id, eventId));
       if (previous?.processedAt) return res.json({ ok: true, result: "already processed" });
     }
     const { companyId, result } = await handleEvent(body);
-    await db.update(asaasWebhookEvents).set({ processedAt: /* @__PURE__ */ new Date(), companyId, error: null }).where(eq36(asaasWebhookEvents.id, eventId));
+    await db.update(asaasWebhookEvents).set({ processedAt: /* @__PURE__ */ new Date(), companyId, error: null }).where(eq38(asaasWebhookEvents.id, eventId));
     res.json({ ok: true, result });
   } catch (error) {
     console.error("asaas webhook error:", error);
-    await db.update(asaasWebhookEvents).set({ error: error.message?.slice(0, 500) ?? "erro" }).where(eq36(asaasWebhookEvents.id, eventId)).catch(() => {
+    await db.update(asaasWebhookEvents).set({ error: error.message?.slice(0, 500) ?? "erro" }).where(eq38(asaasWebhookEvents.id, eventId)).catch(() => {
     });
     res.status(500).json({ message: "Erro ao processar o evento." });
   }
@@ -14149,8 +14814,8 @@ var runAsaasSync = async (req, res) => {
     res.status(500).json({ message: "Falha ao sincronizar com o Asaas" });
   }
 };
-router19.get("/cron/asaas-sync", runAsaasSync);
-router19.post("/cron/asaas-sync", runAsaasSync);
+router21.get("/cron/asaas-sync", runAsaasSync);
+router21.post("/cron/asaas-sync", runAsaasSync);
 var runRenewalReminders = async (req, res) => {
   if (!hasCronSecret(req)) return res.status(401).json({ message: "N\xE3o autorizado" });
   const q = req.query;
@@ -14165,17 +14830,17 @@ var runRenewalReminders = async (req, res) => {
     res.status(500).json({ message: "Falha ao enviar os avisos de vencimento" });
   }
 };
-router19.get("/cron/renewal-reminders", runRenewalReminders);
-router19.post("/cron/renewal-reminders", runRenewalReminders);
-var asaas_default = router19;
+router21.get("/cron/renewal-reminders", runRenewalReminders);
+router21.post("/cron/renewal-reminders", runRenewalReminders);
+var asaas_default = router21;
 
 // server/routes/asaas-status.ts
 init_db();
 init_schema();
 init_asaas();
-import { Router as Router20 } from "express";
-import { desc as desc8, eq as eq37 } from "drizzle-orm";
-var router20 = Router20();
+import { Router as Router22 } from "express";
+import { desc as desc9, eq as eq39 } from "drizzle-orm";
+var router22 = Router22();
 async function safe(fn) {
   try {
     return await fn();
@@ -14183,7 +14848,7 @@ async function safe(fn) {
     return { error: error.message };
   }
 }
-router20.get("/cron/asaas-status", async (req, res) => {
+router22.get("/cron/asaas-status", async (req, res) => {
   if (!hasCronSecret(req)) return res.status(401).json({ message: "N\xE3o autorizado" });
   try {
     const webhookEvents = await db.select({
@@ -14193,7 +14858,7 @@ router20.get("/cron/asaas-status", async (req, res) => {
       receivedAt: asaasWebhookEvents.receivedAt,
       processedAt: asaasWebhookEvents.processedAt,
       error: asaasWebhookEvents.error
-    }).from(asaasWebhookEvents).orderBy(desc8(asaasWebhookEvents.receivedAt)).limit(15);
+    }).from(asaasWebhookEvents).orderBy(desc9(asaasWebhookEvents.receivedAt)).limit(15);
     const out = {
       environment: asaasEnvironment(),
       webhookTokenSet: !!process.env.ASAAS_WEBHOOK_TOKEN,
@@ -14210,7 +14875,7 @@ router20.get("/cron/asaas-status", async (req, res) => {
         accessValidUntil: companies.accessValidUntil,
         asaasCustomerId: companies.asaasCustomerId,
         asaasSubscriptionId: companies.asaasSubscriptionId
-      }).from(companies).where(eq37(companies.id, companyId));
+      }).from(companies).where(eq39(companies.id, companyId));
       if (!company) return res.status(404).json({ ...out, message: "Cl\xEDnica n\xE3o encontrada." });
       const ourPayments = await db.select({
         amount: subscriptionPayments.amount,
@@ -14218,7 +14883,7 @@ router20.get("/cron/asaas-status", async (req, res) => {
         method: subscriptionPayments.method,
         validUntilAfter: subscriptionPayments.validUntilAfter,
         externalId: subscriptionPayments.externalId
-      }).from(subscriptionPayments).where(eq37(subscriptionPayments.companyId, companyId)).orderBy(desc8(subscriptionPayments.createdAt)).limit(12);
+      }).from(subscriptionPayments).where(eq39(subscriptionPayments.companyId, companyId)).orderBy(desc9(subscriptionPayments.createdAt)).limit(12);
       const sub = company.asaasSubscriptionId;
       const subscription = sub ? await safe(async () => {
         const s = await getSubscription(sub);
@@ -14248,7 +14913,7 @@ router20.get("/cron/asaas-status", async (req, res) => {
     res.status(500).json({ message: "Falha ao consultar o status do Asaas" });
   }
 });
-var asaas_status_default = router20;
+var asaas_status_default = router22;
 
 // server/routes/signup.ts
 init_db();
@@ -14256,16 +14921,16 @@ init_schema();
 init_plans();
 init_documents();
 init_storage();
-import { Router as Router21 } from "express";
-import { and as and28, eq as eq38, or as or7, sql as sql15 } from "drizzle-orm";
-import { z as z21 } from "zod";
+import { Router as Router23 } from "express";
+import { and as and30, eq as eq40, or as or7, sql as sql16 } from "drizzle-orm";
+import { z as z23 } from "zod";
 init_companies();
 init_access_invites();
 init_subscriptions();
 init_billing();
 init_email_layout();
 init_email();
-var router21 = Router21();
+var router23 = Router23();
 var attempts = /* @__PURE__ */ new Map();
 var WINDOW_MS = 60 * 60 * 1e3;
 var MAX_PER_WINDOW = 5;
@@ -14277,20 +14942,20 @@ function tooManyAttempts(req) {
   attempts.set(ip, recent);
   return recent.length > MAX_PER_WINDOW;
 }
-var clinicSchema = z21.object({
-  plan: z21.enum(PLAN_KEYS, { message: "Escolha um plano." }),
+var clinicSchema = z23.object({
+  plan: z23.enum(PLAN_KEYS, { message: "Escolha um plano." }),
   clinicName: companyNameSchema,
-  document: z21.string({ required_error: "Informe o CPF ou CNPJ." }).transform(onlyDigits).refine(isValidCpfCnpj, "CPF ou CNPJ inv\xE1lido."),
-  phone: z21.string().optional().transform((v) => onlyDigits(v)).refine((v) => v === "" || v.length === 10 || v.length === 11, "Celular inv\xE1lido. Use DDD + n\xFAmero."),
-  attends: z21.boolean().default(true),
-  acceptTerms: z21.literal(true, { errorMap: () => ({ message: "Aceite os Termos de Uso e a Pol\xEDtica de Privacidade." }) }),
-  website: z21.string().optional()
+  document: z23.string({ required_error: "Informe o CPF ou CNPJ." }).transform(onlyDigits).refine(isValidCpfCnpj, "CPF ou CNPJ inv\xE1lido."),
+  phone: z23.string().optional().transform((v) => onlyDigits(v)).refine((v) => v === "" || v.length === 10 || v.length === 11, "Celular inv\xE1lido. Use DDD + n\xFAmero."),
+  attends: z23.boolean().default(true),
+  acceptTerms: z23.literal(true, { errorMap: () => ({ message: "Aceite os Termos de Uso e a Pol\xEDtica de Privacidade." }) }),
+  website: z23.string().optional()
   // honeypot: people never fill it
 });
-var accountSchema = z21.object({
-  fullName: z21.string().trim().min(3, "Informe seu nome completo.").max(120),
-  email: z21.string().trim().email("Informe um e-mail v\xE1lido.").transform(normalizeEmail),
-  password: z21.string().min(8, "A senha deve ter pelo menos 8 caracteres.").max(200)
+var accountSchema = z23.object({
+  fullName: z23.string().trim().min(3, "Informe seu nome completo.").max(120),
+  email: z23.string().trim().email("Informe um e-mail v\xE1lido.").transform(normalizeEmail),
+  password: z23.string().min(8, "A senha deve ter pelo menos 8 caracteres.").max(200)
 });
 var fieldError = (error) => ({ message: error.issues[0].message, field: error.issues[0].path[0] });
 async function freeUsername(email) {
@@ -14302,11 +14967,11 @@ async function freeUsername(email) {
   return `${base}${Date.now()}`;
 }
 async function hasSelfServiceClinic(userId) {
-  const [row] = await db.select({ id: companies.id }).from(companyMemberships).innerJoin(companies, eq38(companies.id, companyMemberships.companyId)).where(
-    and28(
-      eq38(companyMemberships.userId, userId),
-      eq38(companyMemberships.role, "admin"),
-      or7(eq38(companies.billingProvider, "asaas"), eq38(companies.signupSource, "auto"))
+  const [row] = await db.select({ id: companies.id }).from(companyMemberships).innerJoin(companies, eq40(companies.id, companyMemberships.companyId)).where(
+    and30(
+      eq40(companyMemberships.userId, userId),
+      eq40(companyMemberships.role, "admin"),
+      or7(eq40(companies.billingProvider, "asaas"), eq40(companies.signupSource, "auto"))
     )
   ).limit(1);
   return !!row;
@@ -14314,16 +14979,16 @@ async function hasSelfServiceClinic(userId) {
 var loginAs = (req, user) => new Promise((resolve2, reject) => req.login(user, (err) => err ? reject(err) : resolve2()));
 async function sendWelcomeEmail(to, companyId, name2, clinicName, planName, trialEndsAt) {
   const day2 = trialEndsAt.split("-").reverse().join("/");
-  const clinic = escapeHtml2(clinicName);
+  const clinic2 = escapeHtml2(clinicName);
   const html = brandEmailHtml({
     appUrl: getAppUrl(),
     title: "Sua cl\xEDnica no ConsultaPsi est\xE1 pronta",
-    preheader: `A cl\xEDnica ${clinic} est\xE1 pronta no plano ${planName}.`,
+    preheader: `A cl\xEDnica ${clinic2} est\xE1 pronta no plano ${planName}.`,
     label: "BOAS-VINDAS",
     eyebrow: `PLANO ${planName.toUpperCase()}`,
     headline: `Sua cl\xEDnica est\xE1 ${em("pronta")}.`,
     paragraphs: [
-      `Ol\xE1, ${escapeHtml2(name2.split(" ")[0])}! A cl\xEDnica ${strong(clinic)} j\xE1 est\xE1 pronta no plano ${strong(planName)}.`,
+      `Ol\xE1, ${escapeHtml2(name2.split(" ")[0])}! A cl\xEDnica ${strong(clinic2)} j\xE1 est\xE1 pronta no plano ${strong(planName)}.`,
       "Comece cadastrando seus pacientes e hor\xE1rios na agenda. Qualquer d\xFAvida, \xE9 s\xF3 responder este e-mail."
     ],
     cta: { label: "Abrir o ConsultaPsi", href: getAppUrl() },
@@ -14332,12 +14997,12 @@ async function sendWelcomeEmail(to, companyId, name2, clinicName, planName, tria
   });
   await sendAppEmail({ to, subject: "Sua cl\xEDnica no ConsultaPsi est\xE1 pronta", html, kind: "welcome_signup", companyId });
 }
-router21.post("/signup", async (req, res, next) => {
+router23.post("/signup", async (req, res, next) => {
   if (tooManyAttempts(req)) return res.status(429).json({ message: "Muitas tentativas. Tente de novo em uma hora." });
-  const clinic = clinicSchema.safeParse(req.body ?? {});
-  if (!clinic.success) return res.status(400).json(fieldError(clinic.error));
-  if (clinic.data.website) return res.status(400).json({ message: "N\xE3o foi poss\xEDvel concluir o cadastro." });
-  const { plan, clinicName, document, phone: phone2, attends } = clinic.data;
+  const clinic2 = clinicSchema.safeParse(req.body ?? {});
+  if (!clinic2.success) return res.status(400).json(fieldError(clinic2.error));
+  if (clinic2.data.website) return res.status(400).json({ message: "N\xE3o foi poss\xEDvel concluir o cadastro." });
+  const { plan, clinicName, document, phone: phone2, attends } = clinic2.data;
   try {
     let user;
     let createdAccount = false;
@@ -14350,7 +15015,7 @@ router21.post("/signup", async (req, res, next) => {
       const account = accountSchema.safeParse(req.body ?? {});
       if (!account.success) return res.status(400).json(fieldError(account.error));
       const { fullName: fullName2, email, password } = account.data;
-      const [existing] = await db.select({ id: users.id }).from(users).where(sql15`lower(${users.email}) = ${email}`).limit(1);
+      const [existing] = await db.select({ id: users.id }).from(users).where(sql16`lower(${users.email}) = ${email}`).limit(1);
       if (existing) {
         return res.status(409).json({
           message: "J\xE1 existe uma conta com este e-mail. Entre com ela para criar a cl\xEDnica.",
@@ -14406,14 +15071,14 @@ router21.post("/signup", async (req, res, next) => {
     next(error);
   }
 });
-var signup_default = router21;
+var signup_default = router23;
 
 // server/routes/onboarding.ts
 init_self_onboarding();
 init_companies();
-import { Router as Router22 } from "express";
-var router22 = Router22();
-router22.post("/onboarding/start", async (req, res, next) => {
+import { Router as Router24 } from "express";
+var router24 = Router24();
+router24.post("/onboarding/start", async (req, res, next) => {
   if (!req.isAuthenticated()) return res.status(401).json({ message: "Entre na sua conta para continuar." });
   const parsed = startTrialSchema.safeParse(req.body ?? {});
   if (!parsed.success) {
@@ -14431,7 +15096,7 @@ router22.post("/onboarding/start", async (req, res, next) => {
     next(error);
   }
 });
-var onboarding_default = router22;
+var onboarding_default = router24;
 
 // server/routes/billing.ts
 init_db();
@@ -14442,18 +15107,18 @@ init_companies();
 init_billing();
 init_asaas();
 init_subscriptions();
-import { Router as Router23 } from "express";
-import { eq as eq39 } from "drizzle-orm";
-import { z as z22 } from "zod";
-var router23 = Router23();
+import { Router as Router25 } from "express";
+import { eq as eq41 } from "drizzle-orm";
+import { z as z24 } from "zod";
+var router25 = Router25();
 function requireClinicAdmin(req, res, next) {
   if (!req.isAuthenticated() || !req.companyId) return res.status(401).json({ message: "N\xE3o autenticado" });
   if (req.user.role !== "admin") return res.status(403).json({ message: "S\xF3 o administrador da cl\xEDnica gerencia a assinatura." });
   next();
 }
-router23.use("/billing", requireClinicAdmin);
+router25.use("/billing", requireClinicAdmin);
 async function loadCompany(id2) {
-  const [company] = await db.select().from(companies).where(eq39(companies.id, id2));
+  const [company] = await db.select().from(companies).where(eq41(companies.id, id2));
   return company;
 }
 var notSelfService = { message: "A assinatura desta cl\xEDnica \xE9 gerenciada pelo suporte. Fale com a gente para mudar o plano.", code: "MANUAL_BILLING" };
@@ -14467,7 +15132,7 @@ var invoice = (p) => ({
   invoiceUrl: p.invoiceUrl
 });
 var OPEN_STATUSES = ["PENDING", "OVERDUE"];
-router23.get("/billing", async (req, res) => {
+router25.get("/billing", async (req, res) => {
   try {
     const company = await loadCompany(req.companyId);
     if (!company) return res.status(404).json({ message: "Cl\xEDnica n\xE3o encontrada." });
@@ -14513,7 +15178,7 @@ router23.get("/billing", async (req, res) => {
     res.status(500).json({ message: "Erro ao carregar a assinatura." });
   }
 });
-router23.get("/billing/payments", async (req, res) => {
+router25.get("/billing/payments", async (req, res) => {
   try {
     const company = await loadCompany(req.companyId);
     if (!company?.asaasCustomerId) return res.json([]);
@@ -14524,7 +15189,7 @@ router23.get("/billing/payments", async (req, res) => {
     res.status(502).json({ message: "N\xE3o foi poss\xEDvel consultar as faturas no Asaas agora. Tente de novo em instantes." });
   }
 });
-router23.post("/billing/activate", async (req, res) => {
+router25.post("/billing/activate", async (req, res) => {
   const parsed = activationSchema.safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0].message, field: parsed.error.issues[0].path[0] });
   try {
@@ -14537,8 +15202,8 @@ router23.post("/billing/activate", async (req, res) => {
   }
 });
 var asaasMessage = (error) => error instanceof AsaasError ? `O Asaas recusou a altera\xE7\xE3o: ${error.message}` : "N\xE3o foi poss\xEDvel falar com o Asaas agora. Tente de novo em instantes.";
-router23.post("/billing/plan", async (req, res) => {
-  const parsed = z22.object({ plan: z22.enum(PLAN_KEYS, { message: "Plano inv\xE1lido." }) }).safeParse(req.body ?? {});
+router25.post("/billing/plan", async (req, res) => {
+  const parsed = z24.object({ plan: z24.enum(PLAN_KEYS, { message: "Plano inv\xE1lido." }) }).safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0].message });
   const { plan } = parsed.data;
   try {
@@ -14558,7 +15223,7 @@ router23.post("/billing/plan", async (req, res) => {
         return res.status(502).json({ message: asaasMessage(error) });
       }
     }
-    await db.update(companies).set({ plan, monthlyPrice: String(target.price) }).where(eq39(companies.id, company.id));
+    await db.update(companies).set({ plan, monthlyPrice: String(target.price) }).where(eq41(companies.id, company.id));
     await recordSubscriptionEvent(company.id, "plan_changed", { from: company.plan, to: plan }, req.user.id);
     await recordSubscriptionEvent(company.id, "price_changed", { from: company.monthlyPrice, to: target.price }, req.user.id);
     if (!company.asaasSubscriptionId) await ensureAsaasSubscription(company.id);
@@ -14568,7 +15233,7 @@ router23.post("/billing/plan", async (req, res) => {
     res.status(500).json({ message: "Erro ao mudar o plano." });
   }
 });
-router23.post("/billing/cancel", async (req, res) => {
+router25.post("/billing/cancel", async (req, res) => {
   try {
     const company = await loadCompany(req.companyId);
     if (!company) return res.status(404).json({ message: "Cl\xEDnica n\xE3o encontrada." });
@@ -14584,7 +15249,7 @@ router23.post("/billing/cancel", async (req, res) => {
         }
       }
     }
-    await db.update(companies).set({ billingStatus: "canceled", asaasSubscriptionId: null }).where(eq39(companies.id, company.id));
+    await db.update(companies).set({ billingStatus: "canceled", asaasSubscriptionId: null }).where(eq41(companies.id, company.id));
     await recordSubscriptionEvent(company.id, "billing_canceled", { by: "clinic", asaasSubscriptionId: company.asaasSubscriptionId }, req.user.id);
     res.json({ ok: true, accessValidUntil: company.accessValidUntil });
   } catch (error) {
@@ -14592,8 +15257,8 @@ router23.post("/billing/cancel", async (req, res) => {
     res.status(500).json({ message: "Erro ao cancelar a assinatura." });
   }
 });
-router23.post("/billing/reactivate", async (req, res) => {
-  const parsed = z22.object({ plan: z22.enum(PLAN_KEYS).optional() }).safeParse(req.body ?? {});
+router25.post("/billing/reactivate", async (req, res) => {
+  const parsed = z24.object({ plan: z24.enum(PLAN_KEYS).optional() }).safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ message: "Plano inv\xE1lido." });
   try {
     const company = await loadCompany(req.companyId);
@@ -14604,10 +15269,10 @@ router23.post("/billing/reactivate", async (req, res) => {
     const blocker = plan !== company.plan ? await downgradeBlocker(company.id, plan) : null;
     if (blocker) return res.status(409).json({ message: blocker, code: "PLAN_DOWNGRADE_BLOCKED" });
     const stillPaid = !!company.accessValidUntil && company.accessValidUntil >= todaySaoPaulo();
-    await db.update(companies).set({ plan, monthlyPrice: String(PLANS[plan].price), billingStatus: stillPaid ? "active" : "overdue" }).where(eq39(companies.id, company.id));
+    await db.update(companies).set({ plan, monthlyPrice: String(PLANS[plan].price), billingStatus: stillPaid ? "active" : "overdue" }).where(eq41(companies.id, company.id));
     const result = await ensureAsaasSubscription(company.id);
     if (!result.ok) {
-      await db.update(companies).set({ billingStatus: "canceled" }).where(eq39(companies.id, company.id));
+      await db.update(companies).set({ billingStatus: "canceled" }).where(eq41(companies.id, company.id));
       return res.status(502).json({ message: `N\xE3o foi poss\xEDvel reativar agora: ${result.message}` });
     }
     await recordSubscriptionEvent(company.id, "billing_reactivated", { plan }, req.user.id);
@@ -14617,7 +15282,7 @@ router23.post("/billing/reactivate", async (req, res) => {
     res.status(500).json({ message: "Erro ao reativar a assinatura." });
   }
 });
-var billing_default = router23;
+var billing_default = router25;
 
 // server/routes.ts
 init_db();
@@ -14625,31 +15290,31 @@ init_db();
 // server/routes/appointment-schedule.ts
 init_db();
 init_schema();
-import { Router as Router24 } from "express";
-import { z as z23 } from "zod";
-import { desc as desc9, eq as eq41 } from "drizzle-orm";
+import { Router as Router26 } from "express";
+import { z as z25 } from "zod";
+import { desc as desc10, eq as eq43 } from "drizzle-orm";
 
 // server/lib/reschedule-notice.ts
 init_db();
 init_schema();
-import { eq as eq40 } from "drizzle-orm";
+import { eq as eq42 } from "drizzle-orm";
 init_email();
 var RESCHEDULE_KIND = "appointment_rescheduled";
 async function sendRescheduleNotice(companyId, appt) {
   try {
-    const [clinic] = await db.select({ name: companies.name, auto: companies.whatsappAutoReminders, billingStatus: companies.billingStatus }).from(companies).where(eq40(companies.id, companyId));
-    if (!clinic?.auto) return { status: "skipped", reason: "Os lembretes autom\xE1ticos por WhatsApp est\xE3o desligados na cl\xEDnica" };
+    const [clinic2] = await db.select({ name: companies.name, auto: companies.whatsappAutoReminders, billingStatus: companies.billingStatus }).from(companies).where(eq42(companies.id, companyId));
+    if (!clinic2?.auto) return { status: "skipped", reason: "Os lembretes autom\xE1ticos por WhatsApp est\xE3o desligados na cl\xEDnica" };
     if (!isTwilioConfigured()) return { status: "skipped", reason: "O envio autom\xE1tico de WhatsApp n\xE3o est\xE1 configurado" };
-    if (await trialWhatsappLeft(companyId, clinic.billingStatus) <= 0) return { status: "skipped", reason: TRIAL_WHATSAPP_LIMIT_TEXT };
+    if (await trialWhatsappLeft(companyId, clinic2.billingStatus) <= 0) return { status: "skipped", reason: TRIAL_WHATSAPP_LIMIT_TEXT };
     const found = findPhone(appt, await patientIndex(companyId));
-    const phone2 = found.phone ? toWhatsAppNumber2(found.phone) : null;
+    const phone2 = found.phone ? toWhatsAppNumber(found.phone) : null;
     const [row] = await db.insert(whatsappMessages).values({ companyId, appointmentId: appt.id, kind: RESCHEDULE_KIND, toPhone: phone2, status: "sending" }).onConflictDoUpdate({
       target: [whatsappMessages.appointmentId, whatsappMessages.kind],
       set: { status: "sending", toPhone: phone2, twilioSid: null, error: null, updatedAt: /* @__PURE__ */ new Date() }
     }).returning({ id: whatsappMessages.id });
     if (!phone2) {
       const reason = PHONE_ISSUE_TEXT[found.issue ?? "no_phone"];
-      await db.update(whatsappMessages).set({ status: "skipped", error: reason, updatedAt: /* @__PURE__ */ new Date() }).where(eq40(whatsappMessages.id, row.id));
+      await db.update(whatsappMessages).set({ status: "skipped", error: reason, updatedAt: /* @__PURE__ */ new Date() }).where(eq42(whatsappMessages.id, row.id));
       return { status: "skipped", reason };
     }
     const firstName = appt.patientName.trim().split(/\s+/)[0] ?? "";
@@ -14659,13 +15324,13 @@ async function sendRescheduleNotice(companyId, appt) {
     const result = await sendWhatsApp({
       to: phone2,
       contentSid,
-      contentVariables: { "1": firstName, "2": clinic.name, "3": day2, "4": time3 },
-      body: contentSid ? void 0 : `Ol\xE1, ${firstName}! Sua consulta na ${clinic.name} foi remarcada para *${day2}* \xE0s *${time3}*. Em caso de d\xFAvida, fale com a cl\xEDnica.`,
+      contentVariables: { "1": firstName, "2": clinic2.name, "3": day2, "4": time3 },
+      body: contentSid ? void 0 : `Ol\xE1, ${firstName}! Sua consulta na ${clinic2.name} foi remarcada para *${day2}* \xE0s *${time3}*. Em caso de d\xFAvida, fale com a cl\xEDnica.`,
       statusCallback: `${getAppUrl()}/api/twilio/status`
     });
     await db.update(whatsappMessages).set(
       result.ok ? { status: "sent", twilioSid: result.sid, error: null, updatedAt: /* @__PURE__ */ new Date() } : { status: "failed", error: result.error.slice(0, 500), updatedAt: /* @__PURE__ */ new Date() }
-    ).where(eq40(whatsappMessages.id, row.id));
+    ).where(eq42(whatsappMessages.id, row.id));
     return result.ok ? { status: "sent" } : { status: "failed", reason: "O WhatsApp n\xE3o aceitou a mensagem" };
   } catch (error) {
     console.error("sendRescheduleNotice:", error);
@@ -14674,23 +15339,23 @@ async function sendRescheduleNotice(companyId, appt) {
 }
 
 // server/routes/appointment-schedule.ts
-var router24 = Router24();
-router24.use(requireAuth, requireCompany);
-var scheduleSchema = z23.object({
-  date: z23.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inv\xE1lida."),
-  startTime: z23.string().min(4, "Hor\xE1rio de in\xEDcio inv\xE1lido."),
-  endTime: z23.string().min(4, "Hor\xE1rio de t\xE9rmino inv\xE1lido."),
-  roomId: z23.coerce.number().int().min(0, "Selecione uma sala.")
+var router26 = Router26();
+router26.use(requireAuth, requireCompany);
+var scheduleSchema = z25.object({
+  date: z25.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inv\xE1lida."),
+  startTime: z25.string().min(4, "Hor\xE1rio de in\xEDcio inv\xE1lido."),
+  endTime: z25.string().min(4, "Hor\xE1rio de t\xE9rmino inv\xE1lido."),
+  roomId: z25.coerce.number().int().min(0, "Selecione uma sala.")
 });
 var rescheduleSchema = scheduleSchema.extend({
-  requestedBy: z23.enum(["patient", "psychologist"], { errorMap: () => ({ message: "Informe quem pediu a remarca\xE7\xE3o." }) }),
-  reason: z23.string().trim().max(300, "Motivo muito longo (at\xE9 300 caracteres).").nullish()
+  requestedBy: z25.enum(["patient", "psychologist"], { errorMap: () => ({ message: "Informe quem pediu a remarca\xE7\xE3o." }) }),
+  reason: z25.string().trim().max(300, "Motivo muito longo (at\xE9 300 caracteres).").nullish()
 });
 var firstIssue = (error) => {
   const issue = error.issues[0];
   return { message: issue.message, field: String(issue.path[0] ?? "") };
 };
-router24.patch("/:id/schedule", async (req, res) => {
+router26.patch("/:id/schedule", async (req, res) => {
   try {
     const companyId = req.companyId;
     const appt = await loadAppointmentFor(req, Number(req.params.id));
@@ -14707,7 +15372,7 @@ router24.patch("/:id/schedule", async (req, res) => {
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel salvar a altera\xE7\xE3o. Tente novamente." });
   }
 });
-router24.post("/:id/reschedule", async (req, res) => {
+router26.post("/:id/reschedule", async (req, res) => {
   try {
     const companyId = req.companyId;
     const appt = await loadAppointmentFor(req, Number(req.params.id));
@@ -14750,7 +15415,7 @@ router24.post("/:id/reschedule", async (req, res) => {
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel remarcar a sess\xE3o. Tente novamente." });
   }
 });
-router24.get("/:id/reschedules", async (req, res) => {
+router26.get("/:id/reschedules", async (req, res) => {
   try {
     const appt = await loadAppointmentFor(req, Number(req.params.id));
     if (!appt) return res.status(404).json({ message: "Sess\xE3o n\xE3o encontrada." });
@@ -14768,14 +15433,14 @@ router24.get("/:id/reschedules", async (req, res) => {
       reason: appointmentReschedules.reason,
       createdAt: appointmentReschedules.createdAt,
       createdByName: users.fullName
-    }).from(appointmentReschedules).leftJoin(users, eq41(users.id, appointmentReschedules.createdBy)).where(eq41(appointmentReschedules.appointmentId, appt.id)).orderBy(desc9(appointmentReschedules.createdAt));
+    }).from(appointmentReschedules).leftJoin(users, eq43(users.id, appointmentReschedules.createdBy)).where(eq43(appointmentReschedules.appointmentId, appt.id)).orderBy(desc10(appointmentReschedules.createdAt));
     res.json(rows2);
   } catch (error) {
     console.error("GET /api/appointments/:id/reschedules:", error);
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel carregar o hist\xF3rico." });
   }
 });
-var appointment_schedule_default = router24;
+var appointment_schedule_default = router26;
 
 // server/routes.ts
 init_companies();
@@ -14783,22 +15448,22 @@ init_companies();
 // server/routes/care-templates.ts
 init_db();
 init_patient_schema();
-import { Router as Router25 } from "express";
-import { eq as eq42, or as or8, isNull as isNull9, and as and29, count as count2 } from "drizzle-orm";
-import { z as z24 } from "zod";
-var router25 = Router25();
+import { Router as Router27 } from "express";
+import { eq as eq44, or as or8, isNull as isNull10, and as and31, count as count2 } from "drizzle-orm";
+import { z as z26 } from "zod";
+var router27 = Router27();
 var checkAuth2 = (req, res, next) => {
   if (!req.isAuthenticated()) return res.status(401).json({ message: "N\xE3o autenticado" });
   next();
 };
-router25.use(checkAuth2);
-var ownTemplate = (req) => and29(eq42(careTemplates.psychologistId, req.user.id), eq42(careTemplates.companyId, req.companyId));
-router25.get("/", async (req, res) => {
+router27.use(checkAuth2);
+var ownTemplate = (req) => and31(eq44(careTemplates.psychologistId, req.user.id), eq44(careTemplates.companyId, req.companyId));
+router27.get("/", async (req, res) => {
   try {
-    const templates = await db.select().from(careTemplates).where(or8(ownTemplate(req), isNull9(careTemplates.psychologistId)));
+    const templates = await db.select().from(careTemplates).where(or8(ownTemplate(req), isNull10(careTemplates.psychologistId)));
     const result = await Promise.all(
       templates.map(async (t) => {
-        const questions = await db.select().from(careTemplateQuestions).where(eq42(careTemplateQuestions.templateId, t.id)).orderBy(careTemplateQuestions.orderIndex);
+        const questions = await db.select().from(careTemplateQuestions).where(eq44(careTemplateQuestions.templateId, t.id)).orderBy(careTemplateQuestions.orderIndex);
         return { ...t, questions, questionCount: questions.length };
       })
     );
@@ -14808,7 +15473,7 @@ router25.get("/", async (req, res) => {
     res.status(500).json({ message: "Erro ao listar templates" });
   }
 });
-router25.post("/", async (req, res) => {
+router27.post("/", async (req, res) => {
   try {
     const userId = req.user.id;
     const { questions = [], ...body } = req.body;
@@ -14824,77 +15489,77 @@ router25.post("/", async (req, res) => {
       );
       await db.insert(careTemplateQuestions).values(qs);
     }
-    const allQuestions = await db.select().from(careTemplateQuestions).where(eq42(careTemplateQuestions.templateId, template.id)).orderBy(careTemplateQuestions.orderIndex);
+    const allQuestions = await db.select().from(careTemplateQuestions).where(eq44(careTemplateQuestions.templateId, template.id)).orderBy(careTemplateQuestions.orderIndex);
     res.status(201).json({ ...template, questions: allQuestions });
   } catch (e) {
-    if (e instanceof z24.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z26.ZodError) return res.status(400).json({ message: e.errors[0].message });
     console.error(e);
     res.status(500).json({ message: "Erro ao criar template" });
   }
 });
-router25.get("/:id", async (req, res) => {
+router27.get("/:id", async (req, res) => {
   try {
     const id2 = parseInt(req.params.id);
     const [template] = await db.select().from(careTemplates).where(
-      and29(
-        eq42(careTemplates.id, id2),
-        or8(ownTemplate(req), isNull9(careTemplates.psychologistId))
+      and31(
+        eq44(careTemplates.id, id2),
+        or8(ownTemplate(req), isNull10(careTemplates.psychologistId))
       )
     );
     if (!template) return res.status(404).json({ message: "Template n\xE3o encontrado" });
-    const questions = await db.select().from(careTemplateQuestions).where(eq42(careTemplateQuestions.templateId, id2)).orderBy(careTemplateQuestions.orderIndex);
+    const questions = await db.select().from(careTemplateQuestions).where(eq44(careTemplateQuestions.templateId, id2)).orderBy(careTemplateQuestions.orderIndex);
     res.json({ ...template, questions });
   } catch (e) {
     console.error(e);
     res.status(500).json({ message: "Erro ao buscar template" });
   }
 });
-router25.patch("/:id", async (req, res) => {
+router27.patch("/:id", async (req, res) => {
   try {
     const id2 = parseInt(req.params.id);
-    const [template] = await db.select().from(careTemplates).where(and29(eq42(careTemplates.id, id2), ownTemplate(req)));
+    const [template] = await db.select().from(careTemplates).where(and31(eq44(careTemplates.id, id2), ownTemplate(req)));
     if (!template) return res.status(404).json({ message: "Template n\xE3o encontrado" });
-    const editableSchema = z24.object({
-      title: z24.string().min(1).max(100).optional(),
-      description: z24.string().max(500).optional()
+    const editableSchema = z26.object({
+      title: z26.string().min(1).max(100).optional(),
+      description: z26.string().max(500).optional()
     });
     const updateData = editableSchema.parse(req.body);
-    const [updated] = await db.update(careTemplates).set({ ...updateData, updatedAt: /* @__PURE__ */ new Date() }).where(eq42(careTemplates.id, id2)).returning();
+    const [updated] = await db.update(careTemplates).set({ ...updateData, updatedAt: /* @__PURE__ */ new Date() }).where(eq44(careTemplates.id, id2)).returning();
     res.json(updated);
   } catch (e) {
-    if (e instanceof z24.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z26.ZodError) return res.status(400).json({ message: e.errors[0].message });
     console.error(e);
     res.status(500).json({ message: "Erro ao atualizar template" });
   }
 });
-router25.delete("/:id", async (req, res) => {
+router27.delete("/:id", async (req, res) => {
   try {
     const id2 = parseInt(req.params.id);
-    const [template] = await db.select().from(careTemplates).where(and29(eq42(careTemplates.id, id2), ownTemplate(req)));
+    const [template] = await db.select().from(careTemplates).where(and31(eq44(careTemplates.id, id2), ownTemplate(req)));
     if (!template) return res.status(404).json({ message: "Template n\xE3o encontrado" });
-    const [{ value: dispatchCount }] = await db.select({ value: count2() }).from(careDispatches).where(eq42(careDispatches.templateId, id2));
+    const [{ value: dispatchCount }] = await db.select({ value: count2() }).from(careDispatches).where(eq44(careDispatches.templateId, id2));
     if (Number(dispatchCount) > 0) {
       return res.status(409).json({
         message: "N\xE3o \xE9 poss\xEDvel excluir este template pois ele possui envios vinculados."
       });
     }
-    await db.delete(careTemplates).where(eq42(careTemplates.id, id2));
+    await db.delete(careTemplates).where(eq44(careTemplates.id, id2));
     res.sendStatus(204);
   } catch (e) {
     console.error(e);
     res.status(500).json({ message: "Erro ao excluir template" });
   }
 });
-router25.put("/:id/questions", async (req, res) => {
+router27.put("/:id/questions", async (req, res) => {
   try {
     const templateId = parseInt(req.params.id);
-    const [template] = await db.select().from(careTemplates).where(and29(eq42(careTemplates.id, templateId), ownTemplate(req)));
+    const [template] = await db.select().from(careTemplates).where(and31(eq44(careTemplates.id, templateId), ownTemplate(req)));
     if (!template) return res.status(404).json({ message: "Template n\xE3o encontrado" });
-    const questionsSchema = z24.array(
-      insertCareTemplateQuestionSchema.omit({ templateId: true }).extend({ orderIndex: z24.number().int() })
+    const questionsSchema = z26.array(
+      insertCareTemplateQuestionSchema.omit({ templateId: true }).extend({ orderIndex: z26.number().int() })
     );
     const questions = questionsSchema.parse(req.body);
-    await db.delete(careTemplateQuestions).where(eq42(careTemplateQuestions.templateId, templateId));
+    await db.delete(careTemplateQuestions).where(eq44(careTemplateQuestions.templateId, templateId));
     if (questions.length > 0) {
       await db.insert(careTemplateQuestions).values(
         questions.map((q, i) => ({
@@ -14904,66 +15569,66 @@ router25.put("/:id/questions", async (req, res) => {
         }))
       );
     }
-    const saved = await db.select().from(careTemplateQuestions).where(eq42(careTemplateQuestions.templateId, templateId)).orderBy(careTemplateQuestions.orderIndex);
+    const saved = await db.select().from(careTemplateQuestions).where(eq44(careTemplateQuestions.templateId, templateId)).orderBy(careTemplateQuestions.orderIndex);
     res.json(saved);
   } catch (e) {
-    if (e instanceof z24.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z26.ZodError) return res.status(400).json({ message: e.errors[0].message });
     console.error(e);
     res.status(500).json({ message: "Erro ao salvar perguntas do template" });
   }
 });
-router25.post("/:id/questions", async (req, res) => {
+router27.post("/:id/questions", async (req, res) => {
   try {
     const templateId = parseInt(req.params.id);
-    const [template] = await db.select().from(careTemplates).where(and29(eq42(careTemplates.id, templateId), ownTemplate(req)));
+    const [template] = await db.select().from(careTemplates).where(and31(eq44(careTemplates.id, templateId), ownTemplate(req)));
     if (!template) return res.status(404).json({ message: "Template n\xE3o encontrado" });
     const data = insertCareTemplateQuestionSchema.parse({ ...req.body, templateId });
     const [q] = await db.insert(careTemplateQuestions).values(data).returning();
     res.status(201).json(q);
   } catch (e) {
-    if (e instanceof z24.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z26.ZodError) return res.status(400).json({ message: e.errors[0].message });
     console.error(e);
     res.status(500).json({ message: "Erro ao adicionar pergunta" });
   }
 });
-router25.patch("/:id/questions/:qId", async (req, res) => {
+router27.patch("/:id/questions/:qId", async (req, res) => {
   try {
     const templateId = parseInt(req.params.id);
     const qId = parseInt(req.params.qId);
-    const [template] = await db.select().from(careTemplates).where(and29(eq42(careTemplates.id, templateId), ownTemplate(req)));
+    const [template] = await db.select().from(careTemplates).where(and31(eq44(careTemplates.id, templateId), ownTemplate(req)));
     if (!template) return res.status(404).json({ message: "Template n\xE3o encontrado" });
     const editableQuestionSchema = insertCareTemplateQuestionSchema.omit({ templateId: true }).partial();
     const data = editableQuestionSchema.parse(req.body);
-    const [updated] = await db.update(careTemplateQuestions).set(data).where(and29(eq42(careTemplateQuestions.id, qId), eq42(careTemplateQuestions.templateId, templateId))).returning();
+    const [updated] = await db.update(careTemplateQuestions).set(data).where(and31(eq44(careTemplateQuestions.id, qId), eq44(careTemplateQuestions.templateId, templateId))).returning();
     if (!updated) return res.status(404).json({ message: "Pergunta n\xE3o encontrada" });
     res.json(updated);
   } catch (e) {
-    if (e instanceof z24.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z26.ZodError) return res.status(400).json({ message: e.errors[0].message });
     console.error(e);
     res.status(500).json({ message: "Erro ao atualizar pergunta" });
   }
 });
-router25.delete("/:id/questions/:qId", async (req, res) => {
+router27.delete("/:id/questions/:qId", async (req, res) => {
   try {
     const templateId = parseInt(req.params.id);
     const qId = parseInt(req.params.qId);
-    const [template] = await db.select().from(careTemplates).where(and29(eq42(careTemplates.id, templateId), ownTemplate(req)));
+    const [template] = await db.select().from(careTemplates).where(and31(eq44(careTemplates.id, templateId), ownTemplate(req)));
     if (!template) return res.status(404).json({ message: "Template n\xE3o encontrado" });
-    await db.delete(careTemplateQuestions).where(and29(eq42(careTemplateQuestions.id, qId), eq42(careTemplateQuestions.templateId, templateId)));
+    await db.delete(careTemplateQuestions).where(and31(eq44(careTemplateQuestions.id, qId), eq44(careTemplateQuestions.templateId, templateId)));
     res.sendStatus(204);
   } catch (e) {
     console.error(e);
     res.status(500).json({ message: "Erro ao remover pergunta" });
   }
 });
-var care_templates_default = router25;
+var care_templates_default = router27;
 
 // server/routes/care-dispatch.ts
 init_db();
 init_patient_schema();
 init_schema();
-import { Router as Router26 } from "express";
-import { eq as eq43, desc as desc10, count as count3, and as and30, or as or9, isNull as isNull10 } from "drizzle-orm";
+import { Router as Router28 } from "express";
+import { eq as eq45, desc as desc11, count as count3, and as and32, or as or9, isNull as isNull11 } from "drizzle-orm";
 
 // server/lib/care-token.ts
 import crypto from "crypto";
@@ -14990,7 +15655,7 @@ async function sendCareFormEmail(params) {
       scale: "escala 1-10",
       multiple_choice: "m\xFAltipla escolha"
     };
-    const clinic = escapeHtml(clinicName);
+    const clinic2 = escapeHtml(clinicName);
     const psychologist = escapeHtml(params.psychologistName);
     const items = params.questions.map(
       (q) => `${escapeHtml(q.questionText)}<br><span style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#6b747c;">${escapeHtml(typeLabel[q.questionType] ?? q.questionType)}</span>`
@@ -15001,13 +15666,13 @@ async function sendCareFormEmail(params) {
       title: escapeHtml(params.subject),
       preheader: `${psychologist} preparou um breve formul\xE1rio de acompanhamento.`,
       label: "ACOMPANHAMENTO",
-      eyebrow: clinic.toUpperCase(),
+      eyebrow: clinic2.toUpperCase(),
       headline: `Como voc\xEA est\xE1, ${em(escapeHtml(firstName))}?`,
       paragraphs: [`Ol\xE1, ${strong(escapeHtml(firstName))}!`, message],
       list: { heading: "Perguntas do formul\xE1rio", items },
       cta: { label: "Responder formul\xE1rio", href: params.responseUrl },
       note: `${strong(`O link vale at\xE9 ${expiryStr}.`)} Responda com tranquilidade, no seu tempo.`,
-      footer: `Enviado por ${psychologist} \xB7 ${clinic}. Voc\xEA recebeu este e-mail porque este endere\xE7o est\xE1 cadastrado no seu atendimento.`
+      footer: `Enviado por ${psychologist} \xB7 ${clinic2}. Voc\xEA recebeu este e-mail porque este endere\xE7o est\xE1 cadastrado no seu atendimento.`
     });
     return await sendAppEmail({
       to: params.patientEmail,
@@ -15027,13 +15692,13 @@ async function sendCareFormEmail(params) {
 // server/routes/care-dispatch.ts
 init_email();
 init_companies();
-import { z as z25 } from "zod";
-var router26 = Router26();
+import { z as z27 } from "zod";
+var router28 = Router28();
 var checkAuth3 = (req, res, next) => {
   if (!req.isAuthenticated()) return res.status(401).json({ message: "N\xE3o autenticado" });
   next();
 };
-router26.use(checkAuth3);
+router28.use(checkAuth3);
 function substituteVariables(text5, patientName, psychologistName) {
   const firstName = patientName.split(" ")[0];
   return text5.replace(/\{patient_name\}/g, firstName).replace(/\{patient_full_name\}/g, patientName).replace(/\{psychologist_name\}/g, psychologistName);
@@ -15042,14 +15707,14 @@ async function canAccessPatient(req, patientRow) {
   const user = req.user;
   if (user.role === "admin") return true;
   if (user.role === "psychologist") {
-    const [psychRow] = await db.select().from(psychologists).where(and30(eq43(psychologists.userId, user.id), eq43(psychologists.companyId, req.companyId)));
+    const [psychRow] = await db.select().from(psychologists).where(and32(eq45(psychologists.userId, user.id), eq45(psychologists.companyId, req.companyId)));
     const psychId = psychRow?.id ?? -1;
     return patientRow.psychologistId === psychId || patientRow.createdBy === user.id;
   }
   return false;
 }
 async function findPatient2(companyId, patientId) {
-  const [patient] = await db.select().from(patients).where(and30(eq43(patients.id, patientId), eq43(patients.companyId, companyId)));
+  const [patient] = await db.select().from(patients).where(and32(eq45(patients.id, patientId), eq45(patients.companyId, companyId)));
   return patient;
 }
 function canAccessDispatch(req, dispatch) {
@@ -15057,7 +15722,7 @@ function canAccessDispatch(req, dispatch) {
   if (req.user.role === "admin") return true;
   return dispatch.psychologistId === req.user.id;
 }
-router26.post("/patients/:patientId/dispatch", async (req, res) => {
+router28.post("/patients/:patientId/dispatch", async (req, res) => {
   try {
     const user = req.user;
     const patientId = parseInt(req.params.patientId);
@@ -15078,27 +15743,27 @@ router26.post("/patients/:patientId/dispatch", async (req, res) => {
         message: "O paciente n\xE3o possui e-mail v\xE1lido cadastrado. Atualize o perfil antes de enviar."
       });
     }
-    const [psychUser] = await db.select().from(users).where(eq43(users.id, user.id));
+    const [psychUser] = await db.select().from(users).where(eq45(users.id, user.id));
     if (!psychUser) return res.status(400).json({ message: "Usu\xE1rio n\xE3o encontrado" });
     const [template] = await db.select().from(careTemplates).where(
-      and30(
-        eq43(careTemplates.id, parseInt(template_id)),
+      and32(
+        eq45(careTemplates.id, parseInt(template_id)),
         or9(
-          and30(eq43(careTemplates.psychologistId, user.id), eq43(careTemplates.companyId, req.companyId)),
-          isNull10(careTemplates.psychologistId)
+          and32(eq45(careTemplates.psychologistId, user.id), eq45(careTemplates.companyId, req.companyId)),
+          isNull11(careTemplates.psychologistId)
         )
       )
     );
     if (!template) return res.status(404).json({ message: "Template n\xE3o encontrado" });
-    const templateQuestions = await db.select().from(careTemplateQuestions).where(eq43(careTemplateQuestions.templateId, template.id)).orderBy(careTemplateQuestions.orderIndex);
+    const templateQuestions = await db.select().from(careTemplateQuestions).where(eq45(careTemplateQuestions.templateId, template.id)).orderBy(careTemplateQuestions.orderIndex);
     const psychName = psychUser.fullName || psychUser.username;
-    const overrideSchema = z25.array(
-      z25.object({
-        questionText: z25.string().min(1),
-        questionType: z25.string(),
-        options: z25.array(z25.string()).nullable().optional(),
-        isRequired: z25.boolean(),
-        orderIndex: z25.number().int()
+    const overrideSchema = z27.array(
+      z27.object({
+        questionText: z27.string().min(1),
+        questionType: z27.string(),
+        options: z27.array(z27.string()).nullable().optional(),
+        isRequired: z27.boolean(),
+        orderIndex: z27.number().int()
       })
     );
     let renderedQuestions;
@@ -15175,7 +15840,7 @@ router26.post("/patients/:patientId/dispatch", async (req, res) => {
     res.status(500).json({ message: "Erro ao enviar formul\xE1rio" });
   }
 });
-router26.get("/patients/:patientId/dispatches", async (req, res) => {
+router28.get("/patients/:patientId/dispatches", async (req, res) => {
   try {
     const patientId = parseInt(req.params.patientId);
     const patient = await findPatient2(req.companyId, patientId);
@@ -15187,15 +15852,15 @@ router26.get("/patients/:patientId/dispatches", async (req, res) => {
         code: "FORBIDDEN"
       });
     }
-    const dispatches = await db.select().from(careDispatches).where(and30(eq43(careDispatches.patientId, patientId), eq43(careDispatches.companyId, req.companyId))).orderBy(desc10(careDispatches.sentAt));
+    const dispatches = await db.select().from(careDispatches).where(and32(eq45(careDispatches.patientId, patientId), eq45(careDispatches.companyId, req.companyId))).orderBy(desc11(careDispatches.sentAt));
     const now = /* @__PURE__ */ new Date();
     const result = await Promise.all(
       dispatches.map(async (d) => {
         if (d.status !== "answered" && d.tokenExpiresAt < now) {
-          await db.update(careDispatches).set({ status: "expired" }).where(eq43(careDispatches.id, d.id));
+          await db.update(careDispatches).set({ status: "expired" }).where(eq45(careDispatches.id, d.id));
           d = { ...d, status: "expired" };
         }
-        const [{ value: responseCount }] = await db.select({ value: count3() }).from(careResponses).where(eq43(careResponses.dispatchId, d.id));
+        const [{ value: responseCount }] = await db.select({ value: count3() }).from(careResponses).where(eq45(careResponses.dispatchId, d.id));
         return { ...d, responseCount: Number(responseCount) };
       })
     );
@@ -15205,10 +15870,10 @@ router26.get("/patients/:patientId/dispatches", async (req, res) => {
     res.status(500).json({ message: "Erro ao listar hist\xF3rico de envios" });
   }
 });
-router26.get("/dispatches/:dispatchId/responses", async (req, res) => {
+router28.get("/dispatches/:dispatchId/responses", async (req, res) => {
   try {
     const dispatchId = parseInt(req.params.dispatchId);
-    const [dispatch] = await db.select().from(careDispatches).where(eq43(careDispatches.id, dispatchId));
+    const [dispatch] = await db.select().from(careDispatches).where(eq45(careDispatches.id, dispatchId));
     if (!dispatch) return res.status(404).json({ message: "Envio n\xE3o encontrado" });
     if (!canAccessDispatch(req, dispatch)) {
       return res.status(403).json({
@@ -15216,8 +15881,8 @@ router26.get("/dispatches/:dispatchId/responses", async (req, res) => {
         code: "FORBIDDEN"
       });
     }
-    const questions = await db.select().from(careDispatchQuestions).where(eq43(careDispatchQuestions.dispatchId, dispatchId)).orderBy(careDispatchQuestions.orderIndex);
-    const responses = await db.select().from(careResponses).where(eq43(careResponses.dispatchId, dispatchId));
+    const questions = await db.select().from(careDispatchQuestions).where(eq45(careDispatchQuestions.dispatchId, dispatchId)).orderBy(careDispatchQuestions.orderIndex);
+    const responses = await db.select().from(careResponses).where(eq45(careResponses.dispatchId, dispatchId));
     const merged = questions.map((q) => ({
       ...q,
       response: responses.find((r) => r.dispatchQuestionId === q.id) ?? null
@@ -15228,30 +15893,30 @@ router26.get("/dispatches/:dispatchId/responses", async (req, res) => {
     res.status(500).json({ message: "Erro ao buscar respostas" });
   }
 });
-var care_dispatch_default = router26;
+var care_dispatch_default = router28;
 
 // server/routes/care-public.ts
 init_db();
 init_patient_schema();
 init_schema();
-import { Router as Router27 } from "express";
-import { and as and31, eq as eq44 } from "drizzle-orm";
+import { Router as Router29 } from "express";
+import { and as and33, eq as eq46 } from "drizzle-orm";
 init_companies();
-import { z as z26 } from "zod";
-var router27 = Router27();
-router27.get("/respond/:token", async (req, res) => {
+import { z as z28 } from "zod";
+var router29 = Router29();
+router29.get("/respond/:token", async (req, res) => {
   try {
     const { token } = req.params;
-    const [dispatch] = await db.select().from(careDispatches).where(eq44(careDispatches.responseToken, token));
+    const [dispatch] = await db.select().from(careDispatches).where(eq46(careDispatches.responseToken, token));
     if (!dispatch) {
       return res.status(404).json({ error: "not_found", message: "Formul\xE1rio n\xE3o encontrado." });
     }
-    const [psychRow] = await db.select({ professionalTitle: psychologists.professionalTitle }).from(psychologists).where(and31(eq44(psychologists.userId, dispatch.psychologistId), eq44(psychologists.companyId, dispatch.companyId)));
+    const [psychRow] = await db.select({ professionalTitle: psychologists.professionalTitle }).from(psychologists).where(and33(eq46(psychologists.userId, dispatch.psychologistId), eq46(psychologists.companyId, dispatch.companyId)));
     const professionalTitle = psychRow?.professionalTitle ?? "psicologa";
     const yourProfessional = `sua ${professionalTitleLower(professionalTitle)}`;
     if (/* @__PURE__ */ new Date() > dispatch.tokenExpiresAt) {
       if (dispatch.status !== "expired" && dispatch.status !== "answered") {
-        await db.update(careDispatches).set({ status: "expired" }).where(eq44(careDispatches.id, dispatch.id));
+        await db.update(careDispatches).set({ status: "expired" }).where(eq46(careDispatches.id, dispatch.id));
       }
       return res.status(410).json({
         error: "expired",
@@ -15265,17 +15930,17 @@ router27.get("/respond/:token", async (req, res) => {
       });
     }
     if (dispatch.status === "sent") {
-      await db.update(careDispatches).set({ status: "opened", openedAt: /* @__PURE__ */ new Date() }).where(eq44(careDispatches.id, dispatch.id));
+      await db.update(careDispatches).set({ status: "opened", openedAt: /* @__PURE__ */ new Date() }).where(eq46(careDispatches.id, dispatch.id));
     }
-    const questions = await db.select().from(careDispatchQuestions).where(eq44(careDispatchQuestions.dispatchId, dispatch.id)).orderBy(careDispatchQuestions.orderIndex);
-    const [patient] = await db.select({ firstName: patients.fullName }).from(patients).where(eq44(patients.id, dispatch.patientId));
-    const [psychUser] = await db.select({ fullName: users.fullName, username: users.username }).from(users).where(eq44(users.id, dispatch.psychologistId));
-    const clinic = await publicClinic(dispatch.companyId);
+    const questions = await db.select().from(careDispatchQuestions).where(eq46(careDispatchQuestions.dispatchId, dispatch.id)).orderBy(careDispatchQuestions.orderIndex);
+    const [patient] = await db.select({ firstName: patients.fullName }).from(patients).where(eq46(patients.id, dispatch.patientId));
+    const [psychUser] = await db.select({ fullName: users.fullName, username: users.username }).from(users).where(eq46(users.id, dispatch.psychologistId));
+    const clinic2 = await publicClinic(dispatch.companyId);
     const patientFirstName = patient?.firstName?.split(" ")[0] ?? "Paciente";
     const psychologistName = psychUser?.fullName || psychUser?.username || yourProfessional;
     return res.json({
-      clinicName: clinic.name,
-      clinicLogoUrl: clinic.logoUrl,
+      clinicName: clinic2.name,
+      clinicLogoUrl: clinic2.logoUrl,
       patientFirstName,
       psychologistName,
       professionalTitle,
@@ -15288,26 +15953,26 @@ router27.get("/respond/:token", async (req, res) => {
     res.status(500).json({ message: "Erro ao buscar formul\xE1rio" });
   }
 });
-var answerSchema = z26.object({
-  answers: z26.array(
-    z26.object({
-      dispatch_question_id: z26.number().int().positive(),
-      answer_text: z26.string().optional().nullable(),
-      answer_choice: z26.string().optional().nullable(),
-      answer_scale: z26.number().int().min(1).max(10).optional().nullable()
+var answerSchema = z28.object({
+  answers: z28.array(
+    z28.object({
+      dispatch_question_id: z28.number().int().positive(),
+      answer_text: z28.string().optional().nullable(),
+      answer_choice: z28.string().optional().nullable(),
+      answer_scale: z28.number().int().min(1).max(10).optional().nullable()
     })
   )
 });
-router27.post("/respond/:token", async (req, res) => {
+router29.post("/respond/:token", async (req, res) => {
   try {
     const { token } = req.params;
-    const [dispatch] = await db.select().from(careDispatches).where(eq44(careDispatches.responseToken, token));
+    const [dispatch] = await db.select().from(careDispatches).where(eq46(careDispatches.responseToken, token));
     if (!dispatch) {
       return res.status(404).json({ error: "not_found", message: "Formul\xE1rio n\xE3o encontrado." });
     }
     if (/* @__PURE__ */ new Date() > dispatch.tokenExpiresAt) {
       if (dispatch.status !== "expired") {
-        await db.update(careDispatches).set({ status: "expired" }).where(eq44(careDispatches.id, dispatch.id));
+        await db.update(careDispatches).set({ status: "expired" }).where(eq46(careDispatches.id, dispatch.id));
       }
       return res.status(410).json({
         error: "expired",
@@ -15322,7 +15987,7 @@ router27.post("/respond/:token", async (req, res) => {
     }
     const parsed = answerSchema.parse(req.body);
     const { answers } = parsed;
-    const questions = await db.select().from(careDispatchQuestions).where(eq44(careDispatchQuestions.dispatchId, dispatch.id));
+    const questions = await db.select().from(careDispatchQuestions).where(eq46(careDispatchQuestions.dispatchId, dispatch.id));
     const validQuestionIds = new Set(questions.map((q) => q.id));
     for (const a of answers) {
       if (!validQuestionIds.has(a.dispatch_question_id)) {
@@ -15353,22 +16018,22 @@ router27.post("/respond/:token", async (req, res) => {
         }))
       );
     }
-    await db.update(careDispatches).set({ status: "answered", answeredAt: /* @__PURE__ */ new Date() }).where(eq44(careDispatches.id, dispatch.id));
+    await db.update(careDispatches).set({ status: "answered", answeredAt: /* @__PURE__ */ new Date() }).where(eq46(careDispatches.id, dispatch.id));
     return res.json({ success: true, message: "Respostas enviadas com sucesso!" });
   } catch (e) {
-    if (e instanceof z26.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z28.ZodError) return res.status(400).json({ message: e.errors[0].message });
     console.error("care respond POST error:", e);
     res.status(500).json({ message: "Erro ao salvar respostas" });
   }
 });
-var care_public_default = router27;
+var care_public_default = router29;
 
 // server/routes/consents.ts
 init_db();
 init_patient_schema();
-import { Router as Router28 } from "express";
-import { and as and33, desc as desc12, eq as eq46 } from "drizzle-orm";
-import { z as z27 } from "zod";
+import { Router as Router30 } from "express";
+import { and as and35, desc as desc13, eq as eq48 } from "drizzle-orm";
+import { z as z29 } from "zod";
 
 // shared/consent-term.ts
 var CONSENT_TERM_VERSION = "v1";
@@ -15428,7 +16093,7 @@ init_db();
 init_patient_schema();
 init_storage();
 import { createHash } from "crypto";
-import { and as and32, desc as desc11, eq as eq45, inArray as inArray10, isNull as isNull11 } from "drizzle-orm";
+import { and as and34, desc as desc12, eq as eq47, inArray as inArray11, isNull as isNull12 } from "drizzle-orm";
 var CONSENT_LINK_DAYS = 7;
 var sha256 = (text5) => createHash("sha256").update(text5, "utf8").digest("hex");
 function ageOf(birthDate2, now = /* @__PURE__ */ new Date()) {
@@ -15444,36 +16109,36 @@ var isMinor = (birthDate2) => {
   return age !== null && age < 18;
 };
 async function latestConsent(patientId, psychologistId) {
-  const [row] = await db.select().from(sessionConsents).where(and32(eq45(sessionConsents.patientId, patientId), eq45(sessionConsents.psychologistId, psychologistId))).orderBy(desc11(sessionConsents.createdAt), desc11(sessionConsents.id)).limit(1);
+  const [row] = await db.select().from(sessionConsents).where(and34(eq47(sessionConsents.patientId, patientId), eq47(sessionConsents.psychologistId, psychologistId))).orderBy(desc12(sessionConsents.createdAt), desc12(sessionConsents.id)).limit(1);
   return row ?? null;
 }
 async function activeConsent(patientId, psychologistId) {
   const [row] = await db.select().from(sessionConsents).where(
-    and32(
-      eq45(sessionConsents.patientId, patientId),
-      eq45(sessionConsents.psychologistId, psychologistId),
-      eq45(sessionConsents.status, "accepted"),
-      isNull11(sessionConsents.revokedAt)
+    and34(
+      eq47(sessionConsents.patientId, patientId),
+      eq47(sessionConsents.psychologistId, psychologistId),
+      eq47(sessionConsents.status, "accepted"),
+      isNull12(sessionConsents.revokedAt)
     )
-  ).orderBy(desc11(sessionConsents.respondedAt)).limit(1);
+  ).orderBy(desc12(sessionConsents.respondedAt)).limit(1);
   return row ?? null;
 }
 async function expireIfDue(consent) {
   if (consent.status !== "pending" || consent.expiresAt > /* @__PURE__ */ new Date()) return consent;
-  const [row] = await db.update(sessionConsents).set({ status: "expired" }).where(eq45(sessionConsents.id, consent.id)).returning();
+  const [row] = await db.update(sessionConsents).set({ status: "expired" }).where(eq47(sessionConsents.id, consent.id)).returning();
   return row ?? consent;
 }
 async function deleteTranscriptsOf(patientId, psychologistId, reason) {
-  const rows2 = await db.select({ id: sessionTranscripts.id }).from(sessionTranscripts).where(and32(eq45(sessionTranscripts.patientId, patientId), eq45(sessionTranscripts.psychologistId, psychologistId), isNull11(sessionTranscripts.deletedAt)));
+  const rows2 = await db.select({ id: sessionTranscripts.id }).from(sessionTranscripts).where(and34(eq47(sessionTranscripts.patientId, patientId), eq47(sessionTranscripts.psychologistId, psychologistId), isNull12(sessionTranscripts.deletedAt)));
   const ids = rows2.map((r) => r.id);
-  await db.delete(patientFollowups).where(and32(eq45(patientFollowups.patientId, patientId), eq45(patientFollowups.psychologistId, psychologistId)));
+  await db.delete(patientFollowups).where(and34(eq47(patientFollowups.patientId, patientId), eq47(patientFollowups.psychologistId, psychologistId)));
   if (!ids.length) return 0;
-  await db.delete(sessionTranscriptParts).where(inArray10(sessionTranscriptParts.transcriptId, ids));
-  await db.update(sessionTranscripts).set({ status: "deleted", summaryEnc: null, deletedAt: /* @__PURE__ */ new Date(), deletedReason: reason }).where(inArray10(sessionTranscripts.id, ids));
+  await db.delete(sessionTranscriptParts).where(inArray11(sessionTranscriptParts.transcriptId, ids));
+  await db.update(sessionTranscripts).set({ status: "deleted", summaryEnc: null, deletedAt: /* @__PURE__ */ new Date(), deletedReason: reason }).where(inArray11(sessionTranscripts.id, ids));
   return ids.length;
 }
 async function closeOpenTranscripts(patientId, psychologistId) {
-  await db.update(sessionTranscripts).set({ status: "ready", endedAt: /* @__PURE__ */ new Date() }).where(and32(eq45(sessionTranscripts.patientId, patientId), eq45(sessionTranscripts.psychologistId, psychologistId), eq45(sessionTranscripts.status, "recording")));
+  await db.update(sessionTranscripts).set({ status: "ready", endedAt: /* @__PURE__ */ new Date() }).where(and34(eq47(sessionTranscripts.patientId, patientId), eq47(sessionTranscripts.psychologistId, psychologistId), eq47(sessionTranscripts.status, "recording")));
 }
 function auditClinical(a) {
   return storage.createAuditLog(a.companyId, {
@@ -15506,15 +16171,15 @@ function presentConsent(c) {
 }
 
 // server/routes/consents.ts
-var router28 = Router28();
-router28.use(checkAuth);
+var router30 = Router30();
+router30.use(checkAuth);
 var guard = [requireAi, checkPatientAccess, requireClinicalOwner];
 var escapeHtml3 = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-router28.get("/:id/consent", ...guard, async (req, res) => {
+router30.get("/:id/consent", ...guard, async (req, res) => {
   try {
     const patient = req.patient;
     const own = req.ownPsychologist;
-    const rows2 = await db.select().from(sessionConsents).where(and33(eq46(sessionConsents.patientId, patient.id), eq46(sessionConsents.psychologistId, own.id))).orderBy(desc12(sessionConsents.createdAt), desc12(sessionConsents.id)).limit(20);
+    const rows2 = await db.select().from(sessionConsents).where(and35(eq48(sessionConsents.patientId, patient.id), eq48(sessionConsents.psychologistId, own.id))).orderBy(desc13(sessionConsents.createdAt), desc13(sessionConsents.id)).limit(20);
     const current = rows2[0] ? await expireIfDue(rows2[0]) : null;
     const active = await activeConsent(patient.id, own.id);
     res.json({
@@ -15533,9 +16198,9 @@ router28.get("/:id/consent", ...guard, async (req, res) => {
     res.status(500).json({ message: "Erro ao buscar o consentimento." });
   }
 });
-router28.post("/:id/consent", ...guard, async (req, res) => {
+router30.post("/:id/consent", ...guard, async (req, res) => {
   try {
-    const body = z27.object({ sendEmail: z27.boolean().optional() }).parse(req.body ?? {});
+    const body = z29.object({ sendEmail: z29.boolean().optional() }).parse(req.body ?? {});
     const patient = req.patient;
     const own = req.ownPsychologist;
     const user = req.user;
@@ -15543,16 +16208,16 @@ router28.post("/:id/consent", ...guard, async (req, res) => {
       return res.status(409).json({ message: "O paciente j\xE1 aceitou a transcri\xE7\xE3o. Para pedir de novo, revogue o atual primeiro." });
     }
     const minor = isMinor(patient.birthDate);
-    const clinic = await publicClinic(req.companyId);
+    const clinic2 = await publicClinic(req.companyId);
     const psychologistName = user.fullName || user.username;
     const termText = consentTermText({
-      clinicName: clinic.name,
+      clinicName: clinic2.name,
       psychologistName,
       professionalTitle: professionalTitleLower(own.professionalTitle),
       patientName: patient.fullName,
       isMinor: minor
     });
-    await db.update(sessionConsents).set({ status: "expired" }).where(and33(eq46(sessionConsents.patientId, patient.id), eq46(sessionConsents.psychologistId, own.id), eq46(sessionConsents.status, "pending")));
+    await db.update(sessionConsents).set({ status: "expired" }).where(and35(eq48(sessionConsents.patientId, patient.id), eq48(sessionConsents.psychologistId, own.id), eq48(sessionConsents.status, "pending")));
     const token = generateResponseToken();
     const [consent] = await db.insert(sessionConsents).values({
       companyId: req.companyId,
@@ -15574,16 +16239,16 @@ router28.post("/:id/consent", ...guard, async (req, res) => {
     if (body.sendEmail && patient.email) {
       emailSent = await sendAppEmail({
         to: patient.email,
-        subject: `Termo de consentimento: transcri\xE7\xE3o das sess\xF5es (${clinic.name})`,
-        fromName: clinic.name,
+        subject: `Termo de consentimento: transcri\xE7\xE3o das sess\xF5es (${clinic2.name})`,
+        fromName: clinic2.name,
         kind: "consent_request",
         companyId: req.companyId,
         html: brandEmailHtml({
           appUrl: getAppUrl(),
-          title: `Termo de consentimento: transcri\xE7\xE3o das sess\xF5es (${escapeHtml3(clinic.name)})`,
+          title: `Termo de consentimento: transcri\xE7\xE3o das sess\xF5es (${escapeHtml3(clinic2.name)})`,
           preheader: `${escapeHtml3(psychologistName)} enviou o termo de consentimento para a transcri\xE7\xE3o das sess\xF5es online.`,
           label: "CONSENTIMENTO",
-          eyebrow: escapeHtml3(clinic.name).toUpperCase(),
+          eyebrow: escapeHtml3(clinic2.name).toUpperCase(),
           headline: `Termo de consentimento para a ${em("transcri\xE7\xE3o")} das sess\xF5es.`,
           paragraphs: [
             strong(escapeHtml3(greeting)),
@@ -15591,7 +16256,7 @@ router28.post("/:id/consent", ...guard, async (req, res) => {
           ],
           cta: { label: "Ler e responder o termo", href: link },
           note: `${strong("A autoriza\xE7\xE3o \xE9 opcional")} e pode ser revogada a qualquer momento. O link vale por ${CONSENT_LINK_DAYS} dias.`,
-          footer: `Enviado por ${escapeHtml3(psychologistName)} \xB7 ${escapeHtml3(clinic.name)}. Voc\xEA recebeu este e-mail porque este endere\xE7o est\xE1 cadastrado no atendimento.`
+          footer: `Enviado por ${escapeHtml3(psychologistName)} \xB7 ${escapeHtml3(clinic2.name)}. Voc\xEA recebeu este e-mail porque este endere\xE7o est\xE1 cadastrado no atendimento.`
         })
       });
     }
@@ -15614,16 +16279,16 @@ router28.post("/:id/consent", ...guard, async (req, res) => {
       emailSent
     });
   } catch (error) {
-    if (error instanceof z27.ZodError) return res.status(400).json({ message: "Dados inv\xE1lidos." });
+    if (error instanceof z29.ZodError) return res.status(400).json({ message: "Dados inv\xE1lidos." });
     console.error("POST consent error:", error);
     res.status(500).json({ message: "Erro ao gerar o termo." });
   }
 });
-router28.post("/:id/consent/revoke", ...guard, async (req, res) => {
+router30.post("/:id/consent/revoke", ...guard, async (req, res) => {
   try {
-    const body = z27.object({
-      choice: z27.enum(["kept", "deleted"]),
-      reason: z27.string().trim().max(500).optional()
+    const body = z29.object({
+      choice: z29.enum(["kept", "deleted"]),
+      reason: z29.string().trim().max(500).optional()
     }).parse(req.body ?? {});
     const patient = req.patient;
     const own = req.ownPsychologist;
@@ -15633,11 +16298,11 @@ router28.post("/:id/consent/revoke", ...guard, async (req, res) => {
     let consentId;
     let action;
     if (active) {
-      await db.update(sessionConsents).set({ status: "revoked", revokedAt: /* @__PURE__ */ new Date(), revokedBy: "psychologist", revokeReason: body.reason || null, revokeChoice: body.choice }).where(eq46(sessionConsents.id, active.id));
+      await db.update(sessionConsents).set({ status: "revoked", revokedAt: /* @__PURE__ */ new Date(), revokedBy: "psychologist", revokeReason: body.reason || null, revokeChoice: body.choice }).where(eq48(sessionConsents.id, active.id));
       consentId = active.id;
       action = "consent_revoked";
     } else if (latest && latest.status === "revoked" && !latest.revokeChoice) {
-      await db.update(sessionConsents).set({ revokeChoice: body.choice }).where(eq46(sessionConsents.id, latest.id));
+      await db.update(sessionConsents).set({ revokeChoice: body.choice }).where(eq48(sessionConsents.id, latest.id));
       consentId = latest.id;
       action = "consent_revoke_choice";
     } else {
@@ -15658,12 +16323,12 @@ router28.post("/:id/consent/revoke", ...guard, async (req, res) => {
     });
     res.json({ ok: true, transcriptsDeleted: deleted });
   } catch (error) {
-    if (error instanceof z27.ZodError) return res.status(400).json({ message: "Escolha se as transcri\xE7\xF5es ser\xE3o mantidas ou apagadas." });
+    if (error instanceof z29.ZodError) return res.status(400).json({ message: "Escolha se as transcri\xE7\xF5es ser\xE3o mantidas ou apagadas." });
     console.error("POST consent revoke error:", error);
     res.status(500).json({ message: "Erro ao revogar o consentimento." });
   }
 });
-var consents_default = router28;
+var consents_default = router30;
 
 // server/routes/consent-public.ts
 init_db();
@@ -15671,13 +16336,13 @@ init_patient_schema();
 init_schema();
 init_documents();
 init_companies();
-import { Router as Router29 } from "express";
-import { and as and34, eq as eq47 } from "drizzle-orm";
-import { z as z28 } from "zod";
-var router29 = Router29();
+import { Router as Router31 } from "express";
+import { and as and36, eq as eq49 } from "drizzle-orm";
+import { z as z30 } from "zod";
+var router31 = Router31();
 async function findByToken(token) {
   if (!/^[a-f0-9]{64}$/.test(token)) return null;
-  const [row] = await db.select().from(sessionConsents).where(eq47(sessionConsents.tokenHash, sha256(token)));
+  const [row] = await db.select().from(sessionConsents).where(eq49(sessionConsents.tokenHash, sha256(token)));
   return row ? expireIfDue(row) : null;
 }
 function splitTerm(text5) {
@@ -15690,7 +16355,7 @@ function splitTerm(text5) {
   });
   return { header, sections, declaration };
 }
-var audit4 = (c, req, action, details) => auditClinical({
+var audit5 = (c, req, action, details) => auditClinical({
   companyId: c.companyId,
   userId: c.sentBy,
   // the patient has no user: the entry is attached to whoever sent the link
@@ -15702,20 +16367,20 @@ var audit4 = (c, req, action, details) => auditClinical({
   userAgent: req.get("user-agent"),
   details: { by: "patient", ...details }
 });
-router29.get("/:token", async (req, res) => {
+router31.get("/:token", async (req, res) => {
   try {
     const consent = await findByToken(req.params.token);
     if (!consent) return res.status(404).json({ error: "not_found", message: "Termo n\xE3o encontrado." });
     if (consent.status === "expired") {
       return res.status(410).json({ error: "expired", message: "Este link expirou. Pe\xE7a um novo \xE0 profissional que te atende." });
     }
-    const [patient] = await db.select({ fullName: patients.fullName, birthDate: patients.birthDate, legalGuardianName: patients.legalGuardianName }).from(patients).where(eq47(patients.id, consent.patientId));
-    const [psych] = await db.select({ fullName: users.fullName, professionalTitle: psychologists.professionalTitle }).from(psychologists).innerJoin(users, eq47(users.id, psychologists.userId)).where(eq47(psychologists.id, consent.psychologistId));
-    const clinic = await publicClinic(consent.companyId);
+    const [patient] = await db.select({ fullName: patients.fullName, birthDate: patients.birthDate, legalGuardianName: patients.legalGuardianName }).from(patients).where(eq49(patients.id, consent.patientId));
+    const [psych] = await db.select({ fullName: users.fullName, professionalTitle: psychologists.professionalTitle }).from(psychologists).innerJoin(users, eq49(users.id, psychologists.userId)).where(eq49(psychologists.id, consent.psychologistId));
+    const clinic2 = await publicClinic(consent.companyId);
     res.json({
       status: consent.status,
-      clinicName: clinic.name,
-      clinicLogoUrl: clinic.logoUrl,
+      clinicName: clinic2.name,
+      clinicLogoUrl: clinic2.logoUrl,
       psychologistName: psych?.fullName ?? "",
       professionalTitle: psych?.professionalTitle ?? "psicologa",
       patientFirstName: patient?.fullName.split(" ")[0] ?? "Paciente",
@@ -15733,23 +16398,23 @@ router29.get("/:token", async (req, res) => {
     res.status(500).json({ message: "Erro ao abrir o termo." });
   }
 });
-router29.post("/:token", async (req, res) => {
+router31.post("/:token", async (req, res) => {
   try {
     const consent = await findByToken(req.params.token);
     if (!consent) return res.status(404).json({ error: "not_found", message: "Termo n\xE3o encontrado." });
     if (consent.status === "expired") return res.status(410).json({ error: "expired", message: "Este link expirou." });
     if (consent.status !== "pending") return res.status(409).json({ error: "already_answered", message: "Este termo j\xE1 foi respondido." });
-    const body = z28.object({
-      decision: z28.enum(["accept", "decline"]),
-      signerName: z28.string().trim().max(120).optional(),
-      signerCpf: z28.string().trim().max(20).optional(),
-      agree: z28.boolean().optional()
+    const body = z30.object({
+      decision: z30.enum(["accept", "decline"]),
+      signerName: z30.string().trim().max(120).optional(),
+      signerCpf: z30.string().trim().max(20).optional(),
+      agree: z30.boolean().optional()
     }).parse(req.body ?? {});
-    const [patient] = await db.select({ cpf: patients.cpf, birthDate: patients.birthDate, legalGuardianCpf: patients.legalGuardianCpf }).from(patients).where(eq47(patients.id, consent.patientId));
+    const [patient] = await db.select({ cpf: patients.cpf, birthDate: patients.birthDate, legalGuardianCpf: patients.legalGuardianCpf }).from(patients).where(eq49(patients.id, consent.patientId));
     const minor = isMinor(patient?.birthDate);
     if (body.decision === "decline") {
-      await db.update(sessionConsents).set({ status: "declined", respondedAt: /* @__PURE__ */ new Date(), ip: req.ip ?? null, userAgent: req.get("user-agent") ?? null }).where(and34(eq47(sessionConsents.id, consent.id), eq47(sessionConsents.status, "pending")));
-      await audit4(consent, req, "consent_declined", {});
+      await db.update(sessionConsents).set({ status: "declined", respondedAt: /* @__PURE__ */ new Date(), ip: req.ip ?? null, userAgent: req.get("user-agent") ?? null }).where(and36(eq49(sessionConsents.id, consent.id), eq49(sessionConsents.status, "pending")));
+      await audit5(consent, req, "consent_declined", {});
       return res.json({ status: "declined" });
     }
     const name2 = body.signerName ?? "";
@@ -15774,90 +16439,52 @@ router29.post("/:token", async (req, res) => {
       signerRole: minor ? "guardian" : "patient",
       ip: req.ip ?? null,
       userAgent: req.get("user-agent") ?? null
-    }).where(and34(eq47(sessionConsents.id, consent.id), eq47(sessionConsents.status, "pending"))).returning();
+    }).where(and36(eq49(sessionConsents.id, consent.id), eq49(sessionConsents.status, "pending"))).returning();
     if (!updated) return res.status(409).json({ error: "already_answered", message: "Este termo j\xE1 foi respondido." });
-    await audit4(consent, req, "consent_accepted", { signerRole: updated.signerRole, termVersion: consent.termVersion, cpfMatchedRecord: expected.length === 11 });
+    await audit5(consent, req, "consent_accepted", { signerRole: updated.signerRole, termVersion: consent.termVersion, cpfMatchedRecord: expected.length === 11 });
     res.json({ status: "accepted", respondedAt: updated.respondedAt, termHash: updated.termHash, termVersion: updated.termVersion });
   } catch (error) {
-    if (error instanceof z28.ZodError) return res.status(400).json({ message: "Dados inv\xE1lidos." });
+    if (error instanceof z30.ZodError) return res.status(400).json({ message: "Dados inv\xE1lidos." });
     console.error("POST public consent error:", error);
     res.status(500).json({ message: "Erro ao registrar a resposta." });
   }
 });
-router29.post("/:token/revoke", async (req, res) => {
+router31.post("/:token/revoke", async (req, res) => {
   try {
     const consent = await findByToken(req.params.token);
     if (!consent) return res.status(404).json({ error: "not_found", message: "Termo n\xE3o encontrado." });
     if (consent.status !== "accepted" || consent.revokedAt) {
       return res.status(409).json({ message: "N\xE3o h\xE1 autoriza\xE7\xE3o ativa neste termo." });
     }
-    const body = z28.object({ wantsDeletion: z28.boolean().optional() }).parse(req.body ?? {});
+    const body = z30.object({ wantsDeletion: z30.boolean().optional() }).parse(req.body ?? {});
     await db.update(sessionConsents).set({
       status: "revoked",
       revokedAt: /* @__PURE__ */ new Date(),
       revokedBy: "patient",
       revokeReason: body.wantsDeletion ? "O paciente pediu que as transcri\xE7\xF5es j\xE1 feitas sejam apagadas." : null
-    }).where(eq47(sessionConsents.id, consent.id));
+    }).where(eq49(sessionConsents.id, consent.id));
     await closeOpenTranscripts(consent.patientId, consent.psychologistId);
-    await audit4(consent, req, "consent_revoked", { wantsDeletion: !!body.wantsDeletion });
+    await audit5(consent, req, "consent_revoked", { wantsDeletion: !!body.wantsDeletion });
     res.json({ status: "revoked" });
   } catch (error) {
     console.error("POST public consent revoke error:", error);
     res.status(500).json({ message: "Erro ao revogar." });
   }
 });
-var consent_public_default = router29;
+var consent_public_default = router31;
 
 // server/routes/transcripts.ts
 init_db();
 init_schema();
 init_patient_schema();
 init_storage();
-import { Router as Router30 } from "express";
+import { Router as Router32 } from "express";
 import multer5 from "multer";
-import { and as and35, asc as asc10, desc as desc13, eq as eq48, isNull as isNull12 } from "drizzle-orm";
+import { and as and37, asc as asc10, desc as desc14, eq as eq50, isNull as isNull13 } from "drizzle-orm";
 import { toFile as toFile2 } from "groq-sdk";
-import { z as z29 } from "zod";
-
-// server/lib/clinical-crypto.ts
-import { createCipheriv, createDecipheriv, randomBytes as randomBytes2 } from "crypto";
-var VERSION = "v1";
-function key() {
-  const raw = process.env.CLINICAL_DATA_KEY;
-  if (!raw) return null;
-  const buf = Buffer.from(raw, "base64");
-  return buf.length === 32 ? buf : null;
-}
-var clinicalCryptoReady = () => key() !== null;
-var ClinicalCryptoError = class extends Error {
-  constructor(message = "A prote\xE7\xE3o de dados cl\xEDnicos n\xE3o est\xE1 configurada.") {
-    super(message);
-    this.name = "ClinicalCryptoError";
-  }
-};
-function encryptText(plain2) {
-  const k = key();
-  if (!k) throw new ClinicalCryptoError();
-  const iv = randomBytes2(12);
-  const cipher = createCipheriv("aes-256-gcm", k, iv);
-  const data = Buffer.concat([cipher.update(plain2, "utf8"), cipher.final()]);
-  return [VERSION, iv.toString("base64"), cipher.getAuthTag().toString("base64"), data.toString("base64")].join(":");
-}
-function decryptText(stored) {
-  const k = key();
-  if (!k) throw new ClinicalCryptoError();
-  const [version, iv, tag, data] = stored.split(":");
-  if (version !== VERSION || !iv || !tag || data === void 0) throw new ClinicalCryptoError("Dado cl\xEDnico em formato desconhecido.");
-  const decipher = createDecipheriv("aes-256-gcm", k, Buffer.from(iv, "base64"));
-  decipher.setAuthTag(Buffer.from(tag, "base64"));
-  return Buffer.concat([decipher.update(Buffer.from(data, "base64")), decipher.final()]).toString("utf8");
-}
-var encryptJson = (value) => encryptText(JSON.stringify(value));
-var decryptJson = (stored) => JSON.parse(decryptText(stored));
-
-// server/routes/transcripts.ts
-var router30 = Router30();
-router30.use(checkAuth);
+import { z as z31 } from "zod";
+var router32 = Router32();
+router32.use(checkAuth);
 var STT_MODEL2 = "whisper-large-v3-turbo";
 var upload3 = multer5({ storage: multer5.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024 } });
 var HALLUCINATION = /(obrigad[oa] por (assistir|ver)|legendas? (pela|por|feitas)|amara\.org|inscreva-se|se inscreva|ative o sininho|deixe (seu|o) like|tchau,? tchau|^\W*$)/i;
@@ -15874,7 +16501,7 @@ var AccessError = class extends Error {
   }
 };
 async function ownMeeting2(req, meetingId) {
-  const [meeting] = await db.select().from(meetings).where(eq48(meetings.id, meetingId));
+  const [meeting] = await db.select().from(meetings).where(eq50(meetings.id, meetingId));
   if (!meeting || meeting.psychologistId !== req.user.id || meeting.companyId !== req.companyId) {
     throw new AccessError(404, "Sess\xE3o n\xE3o encontrada.");
   }
@@ -15886,7 +16513,7 @@ async function ownMeeting2(req, meetingId) {
   return { meeting, psychologist, patient };
 }
 async function ownTranscript(req, id2) {
-  const [t] = await db.select().from(sessionTranscripts).where(eq48(sessionTranscripts.id, id2));
+  const [t] = await db.select().from(sessionTranscripts).where(eq50(sessionTranscripts.id, id2));
   if (!t || t.companyId !== req.companyId) throw new AccessError(404, "Transcri\xE7\xE3o n\xE3o encontrada.");
   const psychologist = await storage.getPsychologistByUserId(req.companyId, req.user.id);
   const patient = await storage.getPatient(req.companyId, t.patientId);
@@ -15897,11 +16524,11 @@ async function ownTranscript(req, id2) {
 }
 function fail(res, error, context) {
   if (error instanceof AccessError) return res.status(error.status).json({ message: error.message, code: error.code });
-  if (error instanceof z29.ZodError) return res.status(400).json({ message: "Dados inv\xE1lidos." });
+  if (error instanceof z31.ZodError) return res.status(400).json({ message: "Dados inv\xE1lidos." });
   console.error(context, error);
   return res.status(500).json({ message: "Erro na transcri\xE7\xE3o." });
 }
-var audit5 = (req, t, action, details = {}) => auditClinical({
+var audit6 = (req, t, action, details = {}) => auditClinical({
   companyId: req.companyId,
   userId: req.user.id,
   action,
@@ -15912,12 +16539,12 @@ var audit5 = (req, t, action, details = {}) => auditClinical({
   userAgent: req.get("user-agent"),
   details
 });
-router30.get("/meeting/:meetingId/status", async (req, res) => {
+router32.get("/meeting/:meetingId/status", async (req, res) => {
   try {
     const { meeting, psychologist, patient } = await ownMeeting2(req, Number(req.params.meetingId));
     const consent = await latestConsent(patient.id, psychologist.id);
     const active = await activeConsent(patient.id, psychologist.id);
-    const [open] = await db.select({ id: sessionTranscripts.id, startedAt: sessionTranscripts.startedAt }).from(sessionTranscripts).where(and35(eq48(sessionTranscripts.meetingId, meeting.id), eq48(sessionTranscripts.status, "recording"))).limit(1);
+    const [open] = await db.select({ id: sessionTranscripts.id, startedAt: sessionTranscripts.startedAt }).from(sessionTranscripts).where(and37(eq50(sessionTranscripts.meetingId, meeting.id), eq50(sessionTranscripts.status, "recording"))).limit(1);
     res.json({
       available: aiAllowed(req) && clinicalCryptoReady(),
       inPlan: aiAllowed(req),
@@ -15931,7 +16558,7 @@ router30.get("/meeting/:meetingId/status", async (req, res) => {
     fail(res, error, "GET transcript status error:");
   }
 });
-router30.get("/mine", requireAi, async (req, res) => {
+router32.get("/mine", requireAi, async (req, res) => {
   try {
     const psychologist = await storage.getPsychologistByUserId(req.companyId, req.user.id);
     if (!psychologist) return res.json([]);
@@ -15943,22 +16570,22 @@ router30.get("/mine", requireAi, async (req, res) => {
       status: sessionTranscripts.status,
       startedAt: sessionTranscripts.startedAt,
       durationSec: sessionTranscripts.durationSec
-    }).from(sessionTranscripts).where(and35(eq48(sessionTranscripts.companyId, req.companyId), eq48(sessionTranscripts.psychologistId, psychologist.id), isNull12(sessionTranscripts.deletedAt))).orderBy(desc13(sessionTranscripts.startedAt)).limit(300);
+    }).from(sessionTranscripts).where(and37(eq50(sessionTranscripts.companyId, req.companyId), eq50(sessionTranscripts.psychologistId, psychologist.id), isNull13(sessionTranscripts.deletedAt))).orderBy(desc14(sessionTranscripts.startedAt)).limit(300);
     res.json(rows2);
   } catch (error) {
     fail(res, error, "GET transcripts mine error:");
   }
 });
-router30.post("/", requireAi, aiTrialQuota, async (req, res) => {
+router32.post("/", requireAi, aiTrialQuota, async (req, res) => {
   try {
     if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "A IA n\xE3o est\xE1 configurada." });
     if (!clinicalCryptoReady()) return res.status(503).json({ message: "A prote\xE7\xE3o de dados cl\xEDnicos n\xE3o est\xE1 configurada." });
-    const body = z29.object({ meetingId: z29.number().int().positive(), verbalConfirmed: z29.literal(true) }).parse(req.body ?? {});
+    const body = z31.object({ meetingId: z31.number().int().positive(), verbalConfirmed: z31.literal(true) }).parse(req.body ?? {});
     const { meeting, psychologist, patient } = await ownMeeting2(req, body.meetingId);
     if (meeting.status !== "active") return res.status(409).json({ message: "Inicie a sess\xE3o antes de transcrever." });
     const consent = await activeConsent(patient.id, psychologist.id);
     if (!consent) return res.status(403).json({ message: "O paciente n\xE3o autorizou a transcri\xE7\xE3o.", code: "NO_CONSENT" });
-    const [existing] = await db.select().from(sessionTranscripts).where(and35(eq48(sessionTranscripts.meetingId, meeting.id), eq48(sessionTranscripts.status, "recording")));
+    const [existing] = await db.select().from(sessionTranscripts).where(and37(eq50(sessionTranscripts.meetingId, meeting.id), eq50(sessionTranscripts.status, "recording")));
     if (existing) return res.json(existing);
     const [t] = await db.insert(sessionTranscripts).values({
       companyId: req.companyId,
@@ -15969,13 +16596,13 @@ router30.post("/", requireAi, aiTrialQuota, async (req, res) => {
       status: "recording",
       verbalConfirmedAt: /* @__PURE__ */ new Date()
     }).returning();
-    await audit5(req, t, "transcript_started", { meetingId: meeting.id, consentId: consent.id });
+    await audit6(req, t, "transcript_started", { meetingId: meeting.id, consentId: consent.id });
     res.status(201).json(t);
   } catch (error) {
     fail(res, error, "POST transcript error:");
   }
 });
-router30.post("/:id/parts", requireAi, (req, res) => {
+router32.post("/:id/parts", requireAi, (req, res) => {
   upload3.single("audio")(req, res, async (err) => {
     if (err) {
       const tooBig = err instanceof multer5.MulterError && err.code === "LIMIT_FILE_SIZE";
@@ -15986,13 +16613,13 @@ router30.post("/:id/parts", requireAi, (req, res) => {
       if (t.status !== "recording") return res.status(409).json({ message: "A transcri\xE7\xE3o j\xE1 foi encerrada.", code: "NOT_RECORDING" });
       const consent = await activeConsent(t.patientId, t.psychologistId);
       if (!consent || consent.id !== t.consentId) {
-        await db.update(sessionTranscripts).set({ status: "ready", endedAt: /* @__PURE__ */ new Date() }).where(eq48(sessionTranscripts.id, t.id));
+        await db.update(sessionTranscripts).set({ status: "ready", endedAt: /* @__PURE__ */ new Date() }).where(eq50(sessionTranscripts.id, t.id));
         return res.status(403).json({ message: "O consentimento foi revogado. A transcri\xE7\xE3o foi interrompida.", code: "CONSENT_REVOKED" });
       }
-      const meta = z29.object({
-        seq: z29.coerce.number().int().min(0).max(6 * 3600),
-        speaker: z29.enum(["psychologist", "patient"]),
-        startSec: z29.coerce.number().int().min(0).max(6 * 3600)
+      const meta = z31.object({
+        seq: z31.coerce.number().int().min(0).max(6 * 3600),
+        speaker: z31.enum(["psychologist", "patient"]),
+        startSec: z31.coerce.number().int().min(0).max(6 * 3600)
       }).parse(req.body ?? {});
       if (!req.file) return res.status(400).json({ message: "Envie o \xE1udio." });
       let segments = [];
@@ -16022,20 +16649,20 @@ router30.post("/:id/parts", requireAi, (req, res) => {
     }
   });
 });
-router30.post("/:id/finish", requireAi, async (req, res) => {
+router32.post("/:id/finish", requireAi, async (req, res) => {
   try {
     const t = await ownTranscript(req, Number(req.params.id));
     if (t.status !== "recording") return res.json(t);
     const endedAt = /* @__PURE__ */ new Date();
-    const [updated] = await db.update(sessionTranscripts).set({ status: "processing", endedAt, durationSec: Math.round((endedAt.getTime() - t.startedAt.getTime()) / 1e3) }).where(eq48(sessionTranscripts.id, t.id)).returning();
-    await audit5(req, t, "transcript_finished", { durationSec: updated.durationSec });
+    const [updated] = await db.update(sessionTranscripts).set({ status: "processing", endedAt, durationSec: Math.round((endedAt.getTime() - t.startedAt.getTime()) / 1e3) }).where(eq50(sessionTranscripts.id, t.id)).returning();
+    await audit6(req, t, "transcript_finished", { durationSec: updated.durationSec });
     res.json(updated);
   } catch (error) {
     fail(res, error, "POST transcript finish error:");
   }
 });
 async function transcriptLines(t) {
-  const parts = await db.select().from(sessionTranscriptParts).where(eq48(sessionTranscriptParts.transcriptId, t.id)).orderBy(asc10(sessionTranscriptParts.startSec), asc10(sessionTranscriptParts.seq));
+  const parts = await db.select().from(sessionTranscriptParts).where(eq50(sessionTranscriptParts.transcriptId, t.id)).orderBy(asc10(sessionTranscriptParts.startSec), asc10(sessionTranscriptParts.seq));
   return parts.flatMap((p) => decryptJson(p.textEnc).map((s) => ({ speaker: p.speaker, sec: s.s, text: s.t }))).sort((a, b) => a.sec - b.sec);
 }
 var mmss = (sec) => `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
@@ -16044,13 +16671,13 @@ async function consentStillActive(t) {
   const consent = await activeConsent(t.patientId, t.psychologistId);
   return !!consent && consent.id === t.consentId;
 }
-router30.get("/:id", requireAi, async (req, res) => {
+router32.get("/:id", requireAi, async (req, res) => {
   try {
     const t = await ownTranscript(req, Number(req.params.id));
     if (t.deletedAt) return res.status(410).json({ message: "Esta transcri\xE7\xE3o foi apagada.", deletedAt: t.deletedAt });
     if (!clinicalCryptoReady()) return res.status(503).json({ message: "A prote\xE7\xE3o de dados cl\xEDnicos n\xE3o est\xE1 configurada." });
     const lines = await transcriptLines(t);
-    await audit5(req, t, "transcript_view");
+    await audit6(req, t, "transcript_view");
     res.json({
       id: t.id,
       meetingId: t.meetingId,
@@ -16077,11 +16704,11 @@ function aiFail(res, error, context) {
   if (error instanceof AIServiceError) return res.status(502).json({ message: error.message });
   return fail(res, error, context);
 }
-router30.post("/:id/summary", requireAi, aiTrialQuota, async (req, res) => {
+router32.post("/:id/summary", requireAi, aiTrialQuota, async (req, res) => {
   try {
     if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "A IA n\xE3o est\xE1 configurada." });
     if (!clinicalCryptoReady()) return res.status(503).json({ message: "A prote\xE7\xE3o de dados cl\xEDnicos n\xE3o est\xE1 configurada." });
-    const body = z29.object({ restart: z29.boolean().optional() }).parse(req.body ?? {});
+    const body = z31.object({ restart: z31.boolean().optional() }).parse(req.body ?? {});
     let t = await ownTranscript(req, Number(req.params.id));
     if (t.deletedAt) return res.status(410).json({ message: "Esta transcri\xE7\xE3o foi apagada." });
     if (t.status === "recording") return res.status(409).json({ message: "Encerre a transcri\xE7\xE3o antes de resumir." });
@@ -16094,11 +16721,11 @@ router30.post("/:id/summary", requireAi, aiTrialQuota, async (req, res) => {
     const blocks = transcriptBlocks(lines.map(lineText));
     const total = blocks.length > 1 ? blocks.length + 1 : 1;
     if (!blocks.length) {
-      await db.update(sessionTranscripts).set({ summaryEnc: encryptJson(emptySummary()), summaryModel: GROQ_TEXT_MODEL, summaryAt: /* @__PURE__ */ new Date(), summaryBlocksEnc: null, status: "ready" }).where(eq48(sessionTranscripts.id, t.id));
+      await db.update(sessionTranscripts).set({ summaryEnc: encryptJson(emptySummary()), summaryModel: GROQ_TEXT_MODEL, summaryAt: /* @__PURE__ */ new Date(), summaryBlocksEnc: null, status: "ready" }).where(eq50(sessionTranscripts.id, t.id));
       return res.json({ done: true, step: 1, total: 1 });
     }
     if (body.restart) {
-      [t] = await db.update(sessionTranscripts).set({ summaryBlocksEnc: null, status: "processing" }).where(eq48(sessionTranscripts.id, t.id)).returning();
+      [t] = await db.update(sessionTranscripts).set({ summaryBlocksEnc: null, status: "processing" }).where(eq50(sessionTranscripts.id, t.id)).returning();
     }
     const done = t.summaryBlocksEnc ? decryptJson(t.summaryBlocksEnc) : [];
     const partial = done.length <= blocks.length ? done : [];
@@ -16106,25 +16733,25 @@ router30.post("/:id/summary", requireAi, aiTrialQuota, async (req, res) => {
       const next = await summarizeTranscriptBlock(blocks[partial.length], partial.length, blocks.length, patient ?? {});
       partial.push(next);
       if (blocks.length > 1) {
-        await db.update(sessionTranscripts).set({ summaryBlocksEnc: encryptJson(partial), status: "processing" }).where(eq48(sessionTranscripts.id, t.id));
+        await db.update(sessionTranscripts).set({ summaryBlocksEnc: encryptJson(partial), status: "processing" }).where(eq50(sessionTranscripts.id, t.id));
         return res.json({ done: false, step: partial.length, total });
       }
     }
     const summary2 = partial.length === 1 ? partial[0] : await mergeTranscriptSummary(partial);
-    await db.update(sessionTranscripts).set({ summaryEnc: encryptJson(summary2), summaryModel: GROQ_TEXT_MODEL, summaryAt: /* @__PURE__ */ new Date(), summaryBlocksEnc: null, status: "ready" }).where(eq48(sessionTranscripts.id, t.id));
-    await audit5(req, t, "transcript_summarized", { blocks: blocks.length });
+    await db.update(sessionTranscripts).set({ summaryEnc: encryptJson(summary2), summaryModel: GROQ_TEXT_MODEL, summaryAt: /* @__PURE__ */ new Date(), summaryBlocksEnc: null, status: "ready" }).where(eq50(sessionTranscripts.id, t.id));
+    await audit6(req, t, "transcript_summarized", { blocks: blocks.length });
     res.json({ done: true, step: total, total });
   } catch (error) {
     if (error instanceof AIServiceError && !(error instanceof AIQuotaError)) {
-      await db.update(sessionTranscripts).set({ status: "failed" }).where(eq48(sessionTranscripts.id, Number(req.params.id))).catch(() => void 0);
+      await db.update(sessionTranscripts).set({ status: "failed" }).where(eq50(sessionTranscripts.id, Number(req.params.id))).catch(() => void 0);
     }
     aiFail(res, error, "POST transcript summary error:");
   }
 });
-router30.post("/:id/evolution-draft", requireAi, aiTrialQuota, async (req, res) => {
+router32.post("/:id/evolution-draft", requireAi, aiTrialQuota, async (req, res) => {
   try {
     if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "A IA n\xE3o est\xE1 configurada." });
-    const body = z29.object({ includePrevious: z29.boolean().optional() }).parse(req.body ?? {});
+    const body = z31.object({ includePrevious: z31.boolean().optional() }).parse(req.body ?? {});
     const t = await ownTranscript(req, Number(req.params.id));
     if (t.deletedAt) return res.status(410).json({ message: "Esta transcri\xE7\xE3o foi apagada." });
     if (!t.summaryEnc) return res.status(409).json({ message: "Gere o resumo da sess\xE3o primeiro.", code: "NO_SUMMARY" });
@@ -16134,7 +16761,7 @@ router30.post("/:id/evolution-draft", requireAi, aiTrialQuota, async (req, res) 
     const patient = await storage.getPatient(req.companyId, t.patientId);
     let notes = null;
     if (t.meetingId) {
-      const [m] = await db.select({ notes: meetings.notes }).from(meetings).where(eq48(meetings.id, t.meetingId));
+      const [m] = await db.select({ notes: meetings.notes }).from(meetings).where(eq50(meetings.id, t.meetingId));
       notes = m?.notes ?? null;
     }
     let previous = null;
@@ -16147,22 +16774,22 @@ router30.post("/:id/evolution-draft", requireAi, aiTrialQuota, async (req, res) 
       }
     }
     const draft = await draftEvolutionFromSession({ summary: decryptJson(t.summaryEnc), notes, previous, patient: patient ?? {} });
-    await audit5(req, t, "ai_draft_generated", { source: "transcript", usedNotes: !!notes?.trim(), usedPrevious: !!previous });
+    await audit6(req, t, "ai_draft_generated", { source: "transcript", usedNotes: !!notes?.trim(), usedPrevious: !!previous });
     res.json({ ...draft, usedPrevious: !!previous, transcriptId: t.id, meetingId: t.meetingId, sessionDate: t.startedAt });
   } catch (error) {
     aiFail(res, error, "POST transcript evolution-draft error:");
   }
 });
-var transcripts_default = router30;
+var transcripts_default = router32;
 
 // server/routes/followups.ts
 init_db();
 init_patient_schema();
 init_storage();
-import { Router as Router31 } from "express";
-import { and as and36, eq as eq49, isNotNull as isNotNull3, isNull as isNull13 } from "drizzle-orm";
-var router31 = Router31();
-router31.use(checkAuth);
+import { Router as Router33 } from "express";
+import { and as and38, eq as eq51, isNotNull as isNotNull3, isNull as isNull14 } from "drizzle-orm";
+var router33 = Router33();
+router33.use(checkAuth);
 var guard2 = [requireAi, checkPatientAccess, requireClinicalOwner];
 var MAX_RECORDS = 10;
 var RECORD_CHARS = 1400;
@@ -16191,12 +16818,12 @@ async function collect(patientId, psychologistId) {
   );
   const consent = await activeConsent(patientId, psychologistId);
   const transcripts = consent ? await db.select().from(sessionTranscripts).where(
-    and36(
-      eq49(sessionTranscripts.patientId, patientId),
-      eq49(sessionTranscripts.psychologistId, psychologistId),
-      eq49(sessionTranscripts.consentId, consent.id),
+    and38(
+      eq51(sessionTranscripts.patientId, patientId),
+      eq51(sessionTranscripts.psychologistId, psychologistId),
+      eq51(sessionTranscripts.consentId, consent.id),
       isNotNull3(sessionTranscripts.summaryEnc),
-      isNull13(sessionTranscripts.deletedAt)
+      isNull14(sessionTranscripts.deletedAt)
     )
   ) : [];
   const bySession = new Map(transcripts.filter((t) => t.clinicalSessionId).map((t) => [t.clinicalSessionId, t]));
@@ -16241,10 +16868,10 @@ Resumo da transcri\xE7\xE3o: ${summaryText(decryptJson(t.summaryEnc))}`, RECORD_
 }
 var sameIds = (a, b) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
 async function cached(patientId, psychologistId) {
-  const [row] = await db.select().from(patientFollowups).where(and36(eq49(patientFollowups.patientId, patientId), eq49(patientFollowups.psychologistId, psychologistId)));
+  const [row] = await db.select().from(patientFollowups).where(and38(eq51(patientFollowups.patientId, patientId), eq51(patientFollowups.psychologistId, psychologistId)));
   return row ?? null;
 }
-router31.get("/:id/followup", ...guard2, async (req, res) => {
+router33.get("/:id/followup", ...guard2, async (req, res) => {
   try {
     if (!clinicalCryptoReady()) return res.status(503).json({ message: "A prote\xE7\xE3o de dados cl\xEDnicos n\xE3o est\xE1 configurada." });
     const patient = req.patient;
@@ -16275,7 +16902,7 @@ router31.get("/:id/followup", ...guard2, async (req, res) => {
     res.status(500).json({ message: "Erro ao abrir o acompanhamento." });
   }
 });
-router31.post("/:id/followup/refresh", ...guard2, aiTrialQuota, async (req, res) => {
+router33.post("/:id/followup/refresh", ...guard2, aiTrialQuota, async (req, res) => {
   try {
     if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "A IA n\xE3o est\xE1 configurada." });
     if (!clinicalCryptoReady()) return res.status(503).json({ message: "A prote\xE7\xE3o de dados cl\xEDnicos n\xE3o est\xE1 configurada." });
@@ -16330,15 +16957,15 @@ router31.post("/:id/followup/refresh", ...guard2, aiTrialQuota, async (req, res)
     res.status(500).json({ message: "Erro ao gerar o acompanhamento." });
   }
 });
-var followups_default = router31;
+var followups_default = router33;
 
 // server/routes/patient-intake.ts
 init_db();
 init_patient_schema();
 init_storage();
-import { Router as Router32 } from "express";
-import { and as and38, eq as eq51 } from "drizzle-orm";
-import { z as z30 } from "zod";
+import { Router as Router34 } from "express";
+import { and as and40, eq as eq53 } from "drizzle-orm";
+import { z as z32 } from "zod";
 init_companies();
 
 // server/lib/patient-intake.ts
@@ -16346,7 +16973,7 @@ init_db();
 init_schema();
 init_patient_schema();
 init_documents();
-import { and as and37, eq as eq50, gte as gte11, sql as sql16 } from "drizzle-orm";
+import { and as and39, eq as eq52, gte as gte12, sql as sql17 } from "drizzle-orm";
 init_companies();
 init_email();
 var INTAKE_PER_HOUR = 10;
@@ -16362,7 +16989,7 @@ function unsealToken(link) {
   }
 }
 async function activeLinkOf(psychologistId) {
-  const [row] = await db.select().from(patientIntakeLinks).where(and37(eq50(patientIntakeLinks.psychologistId, psychologistId), eq50(patientIntakeLinks.status, "active")));
+  const [row] = await db.select().from(patientIntakeLinks).where(and39(eq52(patientIntakeLinks.psychologistId, psychologistId), eq52(patientIntakeLinks.status, "active")));
   return row ?? null;
 }
 async function usableLink(token) {
@@ -16376,31 +17003,31 @@ async function usableLink(token) {
     companyStatus: companies.status,
     accessValidUntil: companies.accessValidUntil,
     billingProvider: companies.billingProvider
-  }).from(patientIntakeLinks).innerJoin(psychologists, eq50(psychologists.id, patientIntakeLinks.psychologistId)).innerJoin(users, eq50(users.id, psychologists.userId)).innerJoin(companies, eq50(companies.id, patientIntakeLinks.companyId)).where(eq50(patientIntakeLinks.tokenHash, sha256(token)));
+  }).from(patientIntakeLinks).innerJoin(psychologists, eq52(psychologists.id, patientIntakeLinks.psychologistId)).innerJoin(users, eq52(users.id, psychologists.userId)).innerJoin(companies, eq52(companies.id, patientIntakeLinks.companyId)).where(eq52(patientIntakeLinks.tokenHash, sha256(token)));
   if (!row || row.link.status !== "active") return null;
   if (row.link.companyId === null || row.companyStatus !== "active" || row.userStatus !== "active") return null;
   if (isAccessExpired(row.accessValidUntil, row.billingProvider === "asaas" ? PAYMENT_GRACE_DAYS : 0)) return null;
-  const [member] = await db.select({ status: companyMemberships.status }).from(companyMemberships).where(and37(eq50(companyMemberships.userId, row.psychUserId), eq50(companyMemberships.companyId, row.link.companyId)));
+  const [member] = await db.select({ status: companyMemberships.status }).from(companyMemberships).where(and39(eq52(companyMemberships.userId, row.psychUserId), eq52(companyMemberships.companyId, row.link.companyId)));
   if (!member || member.status !== "active") return null;
   return row;
 }
 async function recentUses(linkId, ms) {
-  const [r] = await db.select({ n: sql16`count(*)::int` }).from(patients).where(and37(eq50(patients.intakeLinkId, linkId), gte11(patients.createdAt, new Date(Date.now() - ms))));
+  const [r] = await db.select({ n: sql17`count(*)::int` }).from(patients).where(and39(eq52(patients.intakeLinkId, linkId), gte12(patients.createdAt, new Date(Date.now() - ms))));
   return r?.n ?? 0;
 }
 async function cpfTaken2(companyId, cpf2) {
-  const [r] = await db.select({ id: patients.id }).from(patients).where(and37(eq50(patients.companyId, companyId), sql16`regexp_replace(coalesce(${patients.cpf}, ''), '\\D', '', 'g') = ${onlyDigits(cpf2)}`)).limit(1);
+  const [r] = await db.select({ id: patients.id }).from(patients).where(and39(eq52(patients.companyId, companyId), sql17`regexp_replace(coalesce(${patients.cpf}, ''), '\\D', '', 'g') = ${onlyDigits(cpf2)}`)).limit(1);
   return !!r;
 }
 async function hasHomonym(companyId, fullName2, exceptId) {
-  const rows2 = await db.select({ id: patients.id, fullName: patients.fullName }).from(patients).where(eq50(patients.companyId, companyId));
+  const rows2 = await db.select({ id: patients.id, fullName: patients.fullName }).from(patients).where(eq52(patients.companyId, companyId));
   const key2 = normalizeName(fullName2);
   return rows2.some((p) => p.id !== exceptId && normalizeName(p.fullName) === key2);
 }
 
 // server/routes/patient-intake.ts
-var router32 = Router32();
-router32.use(checkAuth);
+var router34 = Router34();
+router34.use(checkAuth);
 var IntakeError = class extends Error {
   constructor(status, message) {
     super(message);
@@ -16427,7 +17054,7 @@ function fail2(res, error, context) {
   console.error(context, error);
   return res.status(500).json({ message: "Erro no link de cadastro." });
 }
-var audit6 = (req, action, resourceId, details) => storage.createAuditLog(req.companyId, {
+var audit7 = (req, action, resourceId, details) => storage.createAuditLog(req.companyId, {
   userId: req.user.id,
   action,
   resourceType: "patient_intake_link",
@@ -16451,12 +17078,12 @@ function present2(link) {
   };
 }
 async function shareText(req, psychologistUserId, url) {
-  const clinic = await publicClinic(req.companyId);
+  const clinic2 = await publicClinic(req.companyId);
   const u = await storage.getUser(psychologistUserId);
-  const who = u?.fullName || clinic.name;
-  return `Ol\xE1! Para come\xE7armos, preencha seu cadastro de paciente com ${who}${clinic.name !== who ? ` (${clinic.name})` : ""} por este link: ${url}`;
+  const who = u?.fullName || clinic2.name;
+  return `Ol\xE1! Para come\xE7armos, preencha seu cadastro de paciente com ${who}${clinic2.name !== who ? ` (${clinic2.name})` : ""} por este link: ${url}`;
 }
-router32.get("/link", async (req, res) => {
+router34.get("/link", async (req, res) => {
   try {
     const p = await targetPsychologist(req);
     const link = await activeLinkOf(p.id);
@@ -16466,35 +17093,35 @@ router32.get("/link", async (req, res) => {
     fail2(res, error, "GET intake link error:");
   }
 });
-router32.post("/link", async (req, res) => {
+router34.post("/link", async (req, res) => {
   try {
     const p = await targetPsychologist(req);
     const previous = await activeLinkOf(p.id);
     if (previous) {
-      await db.update(patientIntakeLinks).set({ status: "revoked", revokedAt: /* @__PURE__ */ new Date(), revokedBy: req.user.id }).where(eq51(patientIntakeLinks.id, previous.id));
+      await db.update(patientIntakeLinks).set({ status: "revoked", revokedAt: /* @__PURE__ */ new Date(), revokedBy: req.user.id }).where(eq53(patientIntakeLinks.id, previous.id));
     }
     const token = generateResponseToken();
     const [link] = await db.insert(patientIntakeLinks).values({ companyId: req.companyId, psychologistId: p.id, createdBy: req.user.id, tokenHash: sha256(token), tokenEnc: sealToken(token) }).returning();
-    await audit6(req, "intake_link_created", link.id, { psychologistId: p.id, replaced: previous?.id ?? null });
+    await audit7(req, "intake_link_created", link.id, { psychologistId: p.id, replaced: previous?.id ?? null });
     const url = intakeUrl(token);
     res.status(201).json({ psychologistId: p.id, link: { ...present2(link), url }, message: await shareText(req, p.userId, url) });
   } catch (error) {
     fail2(res, error, "POST intake link error:");
   }
 });
-router32.post("/link/revoke", async (req, res) => {
+router34.post("/link/revoke", async (req, res) => {
   try {
     const p = await targetPsychologist(req);
     const link = await activeLinkOf(p.id);
     if (!link) return res.status(404).json({ message: "N\xE3o h\xE1 link ativo." });
-    await db.update(patientIntakeLinks).set({ status: "revoked", revokedAt: /* @__PURE__ */ new Date(), revokedBy: req.user.id }).where(eq51(patientIntakeLinks.id, link.id));
-    await audit6(req, "intake_link_revoked", link.id, { psychologistId: p.id });
+    await db.update(patientIntakeLinks).set({ status: "revoked", revokedAt: /* @__PURE__ */ new Date(), revokedBy: req.user.id }).where(eq53(patientIntakeLinks.id, link.id));
+    await audit7(req, "intake_link_revoked", link.id, { psychologistId: p.id });
     res.json({ ok: true });
   } catch (error) {
     fail2(res, error, "POST intake link revoke error:");
   }
 });
-router32.get("/patients/:id", checkPatientAccess, async (req, res) => {
+router34.get("/patients/:id", checkPatientAccess, async (req, res) => {
   try {
     const p = req.patient;
     res.json({
@@ -16507,12 +17134,12 @@ router32.get("/patients/:id", checkPatientAccess, async (req, res) => {
     fail2(res, error, "GET intake patient error:");
   }
 });
-router32.post("/patients/:id/reviewed", checkPatientAccess, async (req, res) => {
+router34.post("/patients/:id/reviewed", checkPatientAccess, async (req, res) => {
   try {
-    z30.object({}).strict().parse(req.body ?? {});
+    z32.object({}).strict().parse(req.body ?? {});
     const p = req.patient;
     if (p.source !== "intake_link") return res.status(409).json({ message: "Este paciente n\xE3o foi cadastrado pelo link." });
-    const [updated] = await db.update(patients).set({ intakeReviewedAt: /* @__PURE__ */ new Date(), intakeReviewedBy: req.user.id, updatedAt: /* @__PURE__ */ new Date() }).where(and38(eq51(patients.id, p.id), eq51(patients.companyId, req.companyId))).returning({ reviewedAt: patients.intakeReviewedAt });
+    const [updated] = await db.update(patients).set({ intakeReviewedAt: /* @__PURE__ */ new Date(), intakeReviewedBy: req.user.id, updatedAt: /* @__PURE__ */ new Date() }).where(and40(eq53(patients.id, p.id), eq53(patients.companyId, req.companyId))).returning({ reviewedAt: patients.intakeReviewedAt });
     await storage.createAuditLog(req.companyId, {
       userId: req.user.id,
       action: "intake_reviewed",
@@ -16525,22 +17152,22 @@ router32.post("/patients/:id/reviewed", checkPatientAccess, async (req, res) => 
     });
     res.json({ reviewedAt: updated?.reviewedAt ?? null });
   } catch (error) {
-    if (error instanceof z30.ZodError) return res.status(400).json({ message: "Dados inv\xE1lidos." });
+    if (error instanceof z32.ZodError) return res.status(400).json({ message: "Dados inv\xE1lidos." });
     fail2(res, error, "POST intake reviewed error:");
   }
 });
-var patient_intake_default = router32;
+var patient_intake_default = router34;
 
 // server/routes/patient-intake-public.ts
 init_db();
 init_patient_schema();
-import { Router as Router33 } from "express";
-import { eq as eq52, sql as sql17 } from "drizzle-orm";
+import { Router as Router35 } from "express";
+import { eq as eq54, sql as sql18 } from "drizzle-orm";
 import { ZodError } from "zod";
 
 // shared/patient-intake.ts
 init_documents();
-import { z as z31 } from "zod";
+import { z as z33 } from "zod";
 var GENDER_OPTIONS = [
   { value: "feminino", label: "Feminino" },
   { value: "masculino", label: "Masculino" },
@@ -16585,13 +17212,13 @@ var UF_LIST = [
 ];
 var NAME_CHARS = new RegExp("^[\\p{L}' .-]+$", "u");
 var collapse = (s) => s.replace(/\s+/g, " ").trim();
-var text4 = (label, min, max) => z31.string({ required_error: `Informe ${label}.` }).transform(collapse).refine((v) => v.length >= min, `Informe ${label}.`).refine((v) => v.length <= max, `Use at\xE9 ${max} caracteres.`);
+var text4 = (label, min, max) => z33.string({ required_error: `Informe ${label}.` }).transform(collapse).refine((v) => v.length >= min, `Informe ${label}.`).refine((v) => v.length <= max, `Use at\xE9 ${max} caracteres.`);
 var fullName = (label) => text4(label, 5, 120).refine((v) => v.split(" ").length >= 2, "Informe nome e sobrenome.").refine((v) => NAME_CHARS.test(v), "Use s\xF3 letras no nome.");
-var cpf = z31.string({ required_error: "Informe o CPF." }).refine(isValidCpf, "CPF inv\xE1lido.").transform((v) => formatCpfCnpj(onlyDigits(v)));
-var phone = (label, mobile = false) => z31.string({ required_error: `Informe ${label}.` }).refine((v) => {
+var cpf = z33.string({ required_error: "Informe o CPF." }).refine(isValidCpf, "CPF inv\xE1lido.").transform((v) => formatCpfCnpj(onlyDigits(v)));
+var phone = (label, mobile = false) => z33.string({ required_error: `Informe ${label}.` }).refine((v) => {
   const d = onlyDigits(v);
-  if (mobile) return d.length === 11 && d[2] === "9" && !!toWhatsAppNumber(d);
-  return (d.length === 10 || d.length === 11) && !!toWhatsAppNumber(d);
+  if (mobile) return d.length === 11 && d[2] === "9" && !!toWhatsAppNumber2(d);
+  return (d.length === 10 || d.length === 11) && !!toWhatsAppNumber2(d);
 }, mobile ? `Informe ${label} com DDD e o 9 na frente.` : `Informe ${label} com DDD.`).transform((v) => formatPhone(onlyDigits(v)));
 function ageOn2(birthDate2, today = /* @__PURE__ */ new Date()) {
   const [y, m, d] = birthDate2.split("-").map(Number);
@@ -16599,7 +17226,7 @@ function ageOn2(birthDate2, today = /* @__PURE__ */ new Date()) {
   if (today.getMonth() + 1 < m || today.getMonth() + 1 === m && today.getDate() < d) age--;
   return age;
 }
-var birthDate = z31.string({ required_error: "Informe a data de nascimento." }).refine((v) => {
+var birthDate = z33.string({ required_error: "Informe a data de nascimento." }).refine((v) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
   const [y, m, d] = v.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
@@ -16607,30 +17234,30 @@ var birthDate = z31.string({ required_error: "Informe a data de nascimento." }).
   const age = ageOn2(v);
   return dt.getTime() <= Date.now() && age >= 0 && age <= 120;
 }, "Data de nascimento inv\xE1lida.");
-var patientIntakeSchema = z31.object({
+var patientIntakeSchema = z33.object({
   fullName: fullName("o nome completo"),
   cpf,
   birthDate,
-  gender: z31.enum(GENDER_OPTIONS.map((o) => o.value), { errorMap: () => ({ message: "Escolha uma op\xE7\xE3o." }) }),
-  maritalStatus: z31.enum(MARITAL_OPTIONS.map((o) => o.value), { errorMap: () => ({ message: "Escolha uma op\xE7\xE3o." }) }),
+  gender: z33.enum(GENDER_OPTIONS.map((o) => o.value), { errorMap: () => ({ message: "Escolha uma op\xE7\xE3o." }) }),
+  maritalStatus: z33.enum(MARITAL_OPTIONS.map((o) => o.value), { errorMap: () => ({ message: "Escolha uma op\xE7\xE3o." }) }),
   profession: text4("a profiss\xE3o (ou estudante, aposentado...)", 2, 80),
   phone: phone("o celular", true),
-  email: z31.string({ required_error: "Informe o e-mail." }).transform((v) => v.trim().toLowerCase()).pipe(z31.string().email("E-mail inv\xE1lido.").max(120, "E-mail muito longo.")),
-  emailConfirm: z31.string({ required_error: "Repita o e-mail." }).transform((v) => v.trim().toLowerCase()),
-  cep: z31.string({ required_error: "Informe o CEP." }).refine((v) => onlyDigits(v).length === 8, "CEP inv\xE1lido.").transform((v) => onlyDigits(v).replace(/(\d{5})(\d{3})/, "$1-$2")),
+  email: z33.string({ required_error: "Informe o e-mail." }).transform((v) => v.trim().toLowerCase()).pipe(z33.string().email("E-mail inv\xE1lido.").max(120, "E-mail muito longo.")),
+  emailConfirm: z33.string({ required_error: "Repita o e-mail." }).transform((v) => v.trim().toLowerCase()),
+  cep: z33.string({ required_error: "Informe o CEP." }).refine((v) => onlyDigits(v).length === 8, "CEP inv\xE1lido.").transform((v) => onlyDigits(v).replace(/(\d{5})(\d{3})/, "$1-$2")),
   street: text4("a rua", 3, 120),
   number: text4("o n\xFAmero (ou s/n)", 1, 10),
-  complement: z31.string().max(60, "Use at\xE9 60 caracteres.").optional().transform((v) => collapse(v ?? "")),
+  complement: z33.string().max(60, "Use at\xE9 60 caracteres.").optional().transform((v) => collapse(v ?? "")),
   district: text4("o bairro", 2, 60),
   city: text4("a cidade", 2, 60),
-  state: z31.enum(UF_LIST, { errorMap: () => ({ message: "Escolha o estado." }) }),
+  state: z33.enum(UF_LIST, { errorMap: () => ({ message: "Escolha o estado." }) }),
   emergencyContactName: fullName("o nome do contato de emerg\xEAncia"),
   emergencyContactPhone: phone("o telefone do contato de emerg\xEAncia"),
-  insuranceType: z31.enum(["particular", "convenio"], { errorMap: () => ({ message: "Escolha uma op\xE7\xE3o." }) }),
-  insuranceName: z31.string().max(80, "Use at\xE9 80 caracteres.").optional().transform((v) => collapse(v ?? "")),
-  legalGuardianName: z31.string().max(120).optional().transform((v) => collapse(v ?? "")),
-  legalGuardianCpf: z31.string().max(20).optional().transform((v) => onlyDigits(v)),
-  privacyAccepted: z31.literal(true, { errorMap: () => ({ message: "\xC9 preciso aceitar a pol\xEDtica de privacidade." }) })
+  insuranceType: z33.enum(["particular", "convenio"], { errorMap: () => ({ message: "Escolha uma op\xE7\xE3o." }) }),
+  insuranceName: z33.string().max(80, "Use at\xE9 80 caracteres.").optional().transform((v) => collapse(v ?? "")),
+  legalGuardianName: z33.string().max(120).optional().transform((v) => collapse(v ?? "")),
+  legalGuardianCpf: z33.string().max(20).optional().transform((v) => onlyDigits(v)),
+  privacyAccepted: z33.literal(true, { errorMap: () => ({ message: "\xC9 preciso aceitar a pol\xEDtica de privacidade." }) })
 }).strict().superRefine((v, ctx) => {
   if (v.email !== v.emailConfirm) ctx.addIssue({ code: "custom", path: ["emailConfirm"], message: "Os e-mails n\xE3o s\xE3o iguais." });
   if (onlyDigits(v.emergencyContactPhone) === onlyDigits(v.phone)) {
@@ -16681,7 +17308,7 @@ function intakeToPatient(v) {
 
 // server/routes/patient-intake-public.ts
 init_companies();
-var router33 = Router33();
+var router35 = Router35();
 var NOT_FOUND = { error: "not_found", message: "Link de cadastro inv\xE1lido ou desativado. Pe\xE7a um novo link \xE0 sua psic\xF3loga." };
 var attempts2 = /* @__PURE__ */ new Map();
 var IP_WINDOW_MS = 60 * 60 * 1e3;
@@ -16694,14 +17321,14 @@ function tooManyFromIp(req) {
   attempts2.set(ip, recent);
   return recent.length > IP_MAX;
 }
-router33.get("/:token", async (req, res) => {
+router35.get("/:token", async (req, res) => {
   try {
     const row = await usableLink(req.params.token);
     if (!row) return res.status(404).json(NOT_FOUND);
-    const clinic = await publicClinic(row.link.companyId);
+    const clinic2 = await publicClinic(row.link.companyId);
     res.json({
-      clinicName: clinic.name,
-      clinicLogoUrl: clinic.logoUrl,
+      clinicName: clinic2.name,
+      clinicLogoUrl: clinic2.logoUrl,
       psychologistName: row.psychologistName ?? "",
       professionalTitle: row.professionalTitle ?? "psicologa"
     });
@@ -16710,7 +17337,7 @@ router33.get("/:token", async (req, res) => {
     res.status(500).json({ message: "Erro ao abrir o cadastro." });
   }
 });
-router33.post("/:token", async (req, res) => {
+router35.post("/:token", async (req, res) => {
   try {
     const { website, ...form } = req.body ?? {};
     if (typeof website === "string" && website.trim()) return res.json({ ok: true, firstName: "" });
@@ -16724,7 +17351,7 @@ router33.post("/:token", async (req, res) => {
     const data = patientIntakeSchema.parse(form);
     const firstName = data.fullName.split(" ")[0];
     const duplicate = async () => {
-      await db.update(patientIntakeLinks).set({ duplicateCount: sql17`${patientIntakeLinks.duplicateCount} + 1`, lastDuplicateAt: /* @__PURE__ */ new Date() }).where(eq52(patientIntakeLinks.id, link.id));
+      await db.update(patientIntakeLinks).set({ duplicateCount: sql18`${patientIntakeLinks.duplicateCount} + 1`, lastDuplicateAt: /* @__PURE__ */ new Date() }).where(eq54(patientIntakeLinks.id, link.id));
       return res.json({ ok: true, firstName });
     };
     if (await cpfTaken2(link.companyId, data.cpf)) return duplicate();
@@ -16750,7 +17377,7 @@ router33.post("/:token", async (req, res) => {
       if (error instanceof PatientCreateError && error.status === 409) return duplicate();
       throw error;
     }
-    await db.update(patientIntakeLinks).set({ usesCount: sql17`${patientIntakeLinks.usesCount} + 1`, lastUsedAt: /* @__PURE__ */ new Date() }).where(eq52(patientIntakeLinks.id, link.id));
+    await db.update(patientIntakeLinks).set({ usesCount: sql18`${patientIntakeLinks.usesCount} + 1`, lastUsedAt: /* @__PURE__ */ new Date() }).where(eq54(patientIntakeLinks.id, link.id));
     res.json({ ok: true, firstName });
   } catch (error) {
     if (error instanceof ZodError) {
@@ -16761,23 +17388,23 @@ router33.post("/:token", async (req, res) => {
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel enviar o cadastro. Tente de novo." });
   }
 });
-var patient_intake_public_default = router33;
+var patient_intake_public_default = router35;
 
 // server/routes/commissions.ts
 init_storage();
 init_db();
 init_schema();
-import { Router as Router34 } from "express";
-import { eq as eq53, and as and39, gte as gte12, lte as lte9 } from "drizzle-orm";
-import { z as z32 } from "zod";
-var router34 = Router34();
+import { Router as Router36 } from "express";
+import { eq as eq55, and as and41, gte as gte13, lte as lte9 } from "drizzle-orm";
+import { z as z34 } from "zod";
+var router36 = Router36();
 function adminOnly(req, res, next) {
   if (!req.user || req.user.role !== "admin") {
     return res.status(403).json({ message: "Acesso negado. Somente administradores." });
   }
   next();
 }
-router34.use(adminOnly);
+router36.use(adminOnly);
 function hoursFromTime(start, end) {
   const [sh, sm] = start.split(":").map(Number);
   const [eh, em2] = end.split(":").map(Number);
@@ -16792,11 +17419,11 @@ async function calcCommissionPreview(companyId, psychologistId, periodStart, per
     roomId: roomBookings.roomId,
     roomName: rooms.name,
     roomHourlyRate: rooms.hourlyRate
-  }).from(roomBookings).leftJoin(rooms, eq53(roomBookings.roomId, rooms.id)).where(
-    and39(
-      eq53(roomBookings.companyId, companyId),
-      eq53(roomBookings.psychologistId, psychologistId),
-      gte12(roomBookings.date, periodStart),
+  }).from(roomBookings).leftJoin(rooms, eq55(roomBookings.roomId, rooms.id)).where(
+    and41(
+      eq55(roomBookings.companyId, companyId),
+      eq55(roomBookings.psychologistId, psychologistId),
+      gte13(roomBookings.date, periodStart),
       lte9(roomBookings.date, periodEnd)
     )
   );
@@ -16832,7 +17459,7 @@ async function calcCommissionPreview(companyId, psychologistId, periodStart, per
   const totalRepasse = items.reduce((acc, i) => acc + i.repasseValue, 0);
   return { items, totalRoomsValue, totalRepasse, totalBookings: items.length };
 }
-router34.get("/dashboard", async (req, res) => {
+router36.get("/dashboard", async (req, res) => {
   try {
     const month = req.query.month || (/* @__PURE__ */ new Date()).toISOString().slice(0, 7);
     const data = await storage.getCommissionDashboard(req.companyId, month);
@@ -16841,7 +17468,7 @@ router34.get("/dashboard", async (req, res) => {
     res.status(500).json({ message: "Erro ao buscar dashboard" });
   }
 });
-router34.get("/", async (req, res) => {
+router36.get("/", async (req, res) => {
   try {
     const { psychologistId, status, periodStart, periodEnd } = req.query;
     const list = await storage.listCommissions(req.companyId, {
@@ -16862,7 +17489,7 @@ router34.get("/", async (req, res) => {
     res.status(500).json({ message: "Erro ao listar comissionamentos" });
   }
 });
-router34.get("/preview", async (req, res) => {
+router36.get("/preview", async (req, res) => {
   try {
     const { psychologistId, periodStart, periodEnd } = req.query;
     if (!psychologistId || !periodStart || !periodEnd) {
@@ -16879,7 +17506,7 @@ router34.get("/preview", async (req, res) => {
     res.status(500).json({ message: "Erro ao calcular preview" });
   }
 });
-router34.get("/:id", async (req, res) => {
+router36.get("/:id", async (req, res) => {
   try {
     const c = await storage.getCommission(req.companyId, parseInt(req.params.id));
     if (!c) return res.status(404).json({ message: "Comissionamento n\xE3o encontrado" });
@@ -16890,7 +17517,7 @@ router34.get("/:id", async (req, res) => {
     res.status(500).json({ message: "Erro ao buscar comissionamento" });
   }
 });
-router34.get("/:id/items", async (req, res) => {
+router36.get("/:id/items", async (req, res) => {
   try {
     const c = await storage.getCommission(req.companyId, parseInt(req.params.id));
     if (!c) return res.status(404).json({ message: "Comissionamento n\xE3o encontrado" });
@@ -16900,12 +17527,12 @@ router34.get("/:id/items", async (req, res) => {
     res.status(500).json({ message: "Erro ao buscar itens" });
   }
 });
-router34.post("/generate", async (req, res) => {
+router36.post("/generate", async (req, res) => {
   try {
-    const schema = z32.object({
-      psychologistId: z32.number(),
-      periodStart: z32.string(),
-      periodEnd: z32.string()
+    const schema = z34.object({
+      psychologistId: z34.number(),
+      periodStart: z34.string(),
+      periodEnd: z34.string()
     });
     const { psychologistId, periodStart, periodEnd } = schema.parse(req.body);
     if (!await storage.getPsychologist(req.companyId, psychologistId)) {
@@ -16949,16 +17576,16 @@ router34.post("/generate", async (req, res) => {
     );
     res.status(201).json(commission);
   } catch (e) {
-    if (e instanceof z32.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z34.ZodError) return res.status(400).json({ message: e.errors[0].message });
     res.status(500).json({ message: "Erro ao gerar comissionamento" });
   }
 });
-router34.patch("/:id/pay", async (req, res) => {
+router36.patch("/:id/pay", async (req, res) => {
   try {
-    const schema = z32.object({
-      paymentDate: z32.string(),
-      paymentMethod: z32.string().min(1, "Informe o m\xE9todo de pagamento"),
-      paymentNotes: z32.string().optional()
+    const schema = z34.object({
+      paymentDate: z34.string(),
+      paymentMethod: z34.string().min(1, "Informe o m\xE9todo de pagamento"),
+      paymentNotes: z34.string().optional()
     });
     const data = schema.parse(req.body);
     const c = await storage.getCommission(req.companyId, parseInt(req.params.id));
@@ -16967,11 +17594,11 @@ router34.patch("/:id/pay", async (req, res) => {
     const updated = await storage.updateCommission(req.companyId, c.id, { ...data, status: "paid" });
     res.json(updated);
   } catch (e) {
-    if (e instanceof z32.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z34.ZodError) return res.status(400).json({ message: e.errors[0].message });
     res.status(500).json({ message: "Erro ao registrar pagamento" });
   }
 });
-router34.patch("/:id/cancel", async (req, res) => {
+router36.patch("/:id/cancel", async (req, res) => {
   try {
     const c = await storage.getCommission(req.companyId, parseInt(req.params.id));
     if (!c) return res.status(404).json({ message: "Comissionamento n\xE3o encontrado" });
@@ -16982,8 +17609,8 @@ router34.patch("/:id/cancel", async (req, res) => {
     res.status(500).json({ message: "Erro ao cancelar comissionamento" });
   }
 });
-var commissions_default = router34;
-var commissionConfigsRouter = Router34();
+var commissions_default = router36;
+var commissionConfigsRouter = Router36();
 commissionConfigsRouter.use(adminOnly);
 commissionConfigsRouter.get("/", async (req, res) => {
   try {
@@ -17006,12 +17633,12 @@ commissionConfigsRouter.get("/", async (req, res) => {
 });
 commissionConfigsRouter.post("/", async (req, res) => {
   try {
-    const schema = z32.object({
-      psychologistId: z32.number(),
-      payoutType: z32.enum(["percentual", "fixed"]),
-      payoutValue: z32.union([z32.string().transform(parseFloat), z32.number()]),
-      validFrom: z32.string(),
-      validUntil: z32.string().nullable().optional()
+    const schema = z34.object({
+      psychologistId: z34.number(),
+      payoutType: z34.enum(["percentual", "fixed"]),
+      payoutValue: z34.union([z34.string().transform(parseFloat), z34.number()]),
+      validFrom: z34.string(),
+      validUntil: z34.string().nullable().optional()
     });
     const data = schema.parse(req.body);
     if (!await storage.getPsychologist(req.companyId, data.psychologistId)) {
@@ -17023,17 +17650,17 @@ commissionConfigsRouter.post("/", async (req, res) => {
     });
     res.status(201).json(config);
   } catch (e) {
-    if (e instanceof z32.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z34.ZodError) return res.status(400).json({ message: e.errors[0].message });
     res.status(500).json({ message: "Erro ao criar configura\xE7\xE3o" });
   }
 });
 commissionConfigsRouter.put("/:id", async (req, res) => {
   try {
-    const schema = z32.object({
-      payoutType: z32.enum(["percentual", "fixed"]).optional(),
-      payoutValue: z32.union([z32.string().transform(parseFloat), z32.number()]).optional(),
-      validFrom: z32.string().optional(),
-      validUntil: z32.string().nullable().optional()
+    const schema = z34.object({
+      payoutType: z34.enum(["percentual", "fixed"]).optional(),
+      payoutValue: z34.union([z34.string().transform(parseFloat), z34.number()]).optional(),
+      validFrom: z34.string().optional(),
+      validUntil: z34.string().nullable().optional()
     });
     const parsed = schema.parse(req.body);
     const updateData = {
@@ -17046,7 +17673,7 @@ commissionConfigsRouter.put("/:id", async (req, res) => {
     if (!updated) return res.status(404).json({ message: "Configura\xE7\xE3o n\xE3o encontrada" });
     res.json(updated);
   } catch (e) {
-    if (e instanceof z32.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z34.ZodError) return res.status(400).json({ message: e.errors[0].message });
     res.status(500).json({ message: "Erro ao atualizar configura\xE7\xE3o" });
   }
 });
@@ -18016,7 +18643,7 @@ async function registerRoutes(app) {
         return res.status(409).json({ message: "Essa reserva \xE9 de uma consulta: altere o hor\xE1rio pela consulta." });
       }
       const user = req.user;
-      if (!STAFF_ROLES.includes(user.role)) {
+      if (!STAFF_ROLES2.includes(user.role)) {
         const own = await storage.getPsychologistByUserId(req.companyId, user.id);
         if (!own || current.psychologistId !== own.id || req.body.psychologistId && Number(req.body.psychologistId) !== own.id) {
           return res.status(403).json({ message: "Voc\xEA s\xF3 pode alterar as suas pr\xF3prias reservas." });
@@ -18407,6 +19034,8 @@ async function registerRoutes(app) {
   app.use("/api/patients", patient_records_default);
   app.use("/api/patients", consents_default);
   app.use("/api/patients", followups_default);
+  app.use("/api/patients", generated_documents_default);
+  app.use("/api/document-templates", document_templates_default);
   app.use("/api/patient-intake", patient_intake_default);
   app.use("/api/intake", patient_intake_public_default);
   app.use("/api/consent", consent_public_default);
@@ -18977,7 +19606,7 @@ function getDayOfWeek(date3) {
 // server/seed-specializations.ts
 init_db();
 init_schema();
-import { sql as sql18 } from "drizzle-orm";
+import { sql as sql19 } from "drizzle-orm";
 var PREDEFINED_AREAS = [
   // Transtornos Clínicos (10)
   { name: "Ansiedade", category: "Transtornos Cl\xEDnicos" },
@@ -19026,7 +19655,7 @@ var PREDEFINED_AREAS = [
 ];
 async function seedSpecializationAreas() {
   try {
-    const [{ count: count4 }] = await db.select({ count: sql18`count(*)` }).from(specializationAreas);
+    const [{ count: count4 }] = await db.select({ count: sql19`count(*)` }).from(specializationAreas);
     if (Number(count4) >= PREDEFINED_AREAS.length) return;
     for (const area of PREDEFINED_AREAS) {
       await db.insert(specializationAreas).values({ name: area.name, category: area.category, isCustom: false }).onConflictDoNothing();
@@ -19040,10 +19669,10 @@ async function seedSpecializationAreas() {
 // server/seed-care.ts
 init_db();
 init_patient_schema();
-import { sql as sql19 } from "drizzle-orm";
+import { sql as sql20 } from "drizzle-orm";
 async function seedCareTemplates() {
   try {
-    const [{ count: count4 }] = await db.select({ count: sql19`count(*)` }).from(careTemplates);
+    const [{ count: count4 }] = await db.select({ count: sql20`count(*)` }).from(careTemplates);
     if (Number(count4) > 0) return;
     const [template] = await db.insert(careTemplates).values({
       psychologistId: null,
@@ -19134,6 +19763,7 @@ async function runStartupMigrations() {
     await migrateSelfOnboarding();
     await migrateEmailLog();
     await migrateMonthlyClosing();
+    await migrateDocumentTemplates();
     await pool.query(`
       CREATE TABLE IF NOT EXISTS calendar_events (
         id serial PRIMARY KEY,
@@ -19506,6 +20136,38 @@ async function migrateMonthlyClosing() {
       CONSTRAINT monthly_charges_unique UNIQUE (company_id, psychologist_id, patient_id, month)
     );
     CREATE INDEX IF NOT EXISTS monthly_charges_company_month_idx ON monthly_charges (company_id, month);
+  `);
+}
+async function migrateDocumentTemplates() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS document_templates (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id),
+      psychologist_id integer NOT NULL DEFAULT 0,
+      key text NOT NULL,
+      title text NOT NULL,
+      content jsonb NOT NULL,
+      active boolean NOT NULL DEFAULT true,
+      updated_by integer,
+      created_at timestamp NOT NULL DEFAULT now(),
+      updated_at timestamp NOT NULL DEFAULT now(),
+      CONSTRAINT document_templates_unique UNIQUE (company_id, psychologist_id, key)
+    );
+    CREATE TABLE IF NOT EXISTS patient_generated_documents (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id),
+      patient_id integer NOT NULL REFERENCES patients(id),
+      psychologist_id integer,
+      template_key text,
+      title text NOT NULL,
+      content_enc text NOT NULL,
+      created_by integer NOT NULL,
+      updated_by integer,
+      archived_at timestamp,
+      created_at timestamp NOT NULL DEFAULT now(),
+      updated_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS patient_generated_documents_patient_idx ON patient_generated_documents (company_id, patient_id);
   `);
 }
 async function migrateSelfOnboarding() {

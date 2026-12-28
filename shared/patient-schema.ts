@@ -193,6 +193,25 @@ export const insertPatientDocumentSchema = createInsertSchema(patientDocuments).
 });
 
 // Psychological Assessments (Avaliações/Testes)
+// Documents written from a template in the patient's record (Declaração, Contrato…). The body is
+// the editor's JSON, encrypted (server/lib/clinical-crypto.ts); never deleted, only archived.
+export const patientGeneratedDocuments = pgTable("patient_generated_documents", {
+    id: serial("id").primaryKey(),
+    companyId: integer("company_id").notNull().references(() => companies.id),
+    patientId: integer("patient_id").notNull().references(() => patients.id),
+    psychologistId: integer("psychologist_id"),
+    templateKey: text("template_key"),
+    title: text("title").notNull(),
+    contentEnc: text("content_enc").notNull(),
+    createdBy: integer("created_by").notNull(),
+    updatedBy: integer("updated_by"),
+    archivedAt: timestamp("archived_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export type PatientGeneratedDocument = typeof patientGeneratedDocuments.$inferSelect;
+
 export const psychologicalAssessments = pgTable("psychological_assessments", {
     id: serial("id").primaryKey(),
     patientId: integer("patient_id").notNull().references(() => patients.id),

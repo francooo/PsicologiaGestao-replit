@@ -15,6 +15,8 @@ import * as WhatsAppService from "./services/whatsapp";
 import googleCalendarRoutes from "./routes/google-calendar";
 import * as GoogleCalendarService from "./services/google-calendar";
 import patientRecordsRouter from "./routes/patient-records";
+import generatedDocumentsRouter from "./routes/generated-documents";
+import documentTemplatesRouter from "./routes/document-templates";
 import meetingsRouter from "./routes/meetings";
 import profileRouter from "./routes/profile";
 import specializationAreasRouter from "./routes/specialization-areas";
@@ -1729,6 +1731,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // IA no atendimento: transcription consent (psychologist side + public link) and session transcripts
   app.use("/api/patients", consentsRouter);
   app.use("/api/patients", followupsRouter);
+  // Documentos com modelos: documents written from a template in the record + the templates
+  app.use("/api/patients", generatedDocumentsRouter);
+  app.use("/api/document-templates", documentTemplatesRouter);
   // Autocadastro do paciente por link: the psychologist's link + the public form
   app.use("/api/patient-intake", patientIntakeRouter);
   app.use("/api/intake", patientIntakePublicRouter);

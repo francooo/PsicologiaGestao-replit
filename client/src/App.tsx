@@ -17,6 +17,8 @@ import ResetPassword from "@/pages/reset-password";
 import Invoices from "@/pages/invoices";
 import Receipts from "@/pages/receipts";
 import MonthlyClosing from "@/pages/monthly-closing";
+import DocumentTemplatesPage from "@/pages/document-templates";
+import DocumentPrintPage from "@/pages/document-print";
 import AdminInvoices from "@/pages/admin-invoices";
 import PatientsList from "@/pages/patients";
 import CrmBoardPage from "@/pages/crm";
@@ -56,6 +58,8 @@ function Router() {
       <ProtectedRoute path="/invoices" component={Invoices} feature="invoices" />
       <ProtectedRoute path="/recibos" component={Receipts} />
       <ProtectedRoute path="/fechamento" component={MonthlyClosing} />
+      <ProtectedRoute path="/modelos-documentos" component={DocumentTemplatesPage} roles={["admin", "psychologist"]} />
+      <ProtectedRoute path="/documentos/:id/imprimir" component={DocumentPrintPage} roles={["admin", "psychologist"]} />
       <ProtectedRoute path="/admin/invoices" component={AdminInvoices} roles={ADMIN} feature="invoices" />
       <ProtectedRoute path="/permissions" component={Permissions} roles={ADMIN} />
 
