@@ -1,6 +1,6 @@
 import { Router, type Request } from "express";
 import { z } from "zod";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, notInArray } from "drizzle-orm";
 import { db } from "../db";
 import { appointmentReminders, appointments, companies, messageTemplates, psychologists, rooms, users, whatsappMessages } from "@shared/schema";
 import { DEFAULT_MESSAGES, MESSAGE_KEYS, MESSAGE_MAX_LENGTH, fillMessage, type MessageKey } from "@shared/whatsapp-message";
@@ -27,7 +27,7 @@ function tomorrowKey() {
   return d.toISOString().slice(0, 10);
 }
 
-const displayPhone = (digits: string) => {
+export const displayPhone = (digits: string) => {
   const local = digits.startsWith("55") ? digits.slice(2) : digits;
   const m = local.match(/^(\d{2})(\d{4,5})(\d{4})$/);
   return m ? `(${m[1]}) ${m[2]}-${m[3]}` : `+${digits}`;
@@ -41,7 +41,7 @@ async function ownPsychologistId(req: Request) {
   return profile?.id ?? -1;
 }
 
-async function templateBody(companyId: number, key: MessageKey) {
+export async function templateBody(companyId: number, key: MessageKey) {
   const [row] = await db
     .select({ body: messageTemplates.body })
     .from(messageTemplates)
@@ -149,7 +149,7 @@ router.get("/reminders", async (req, res) => {
         and(
           eq(appointments.companyId, req.companyId!),
           eq(appointments.date, date),
-          ne(appointments.status, "canceled"),
+          notInArray(appointments.status, ["canceled", "missed", "missed-notice"]),
           own === null ? undefined : eq(appointments.psychologistId, own),
         ),
       )

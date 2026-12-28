@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
-import { Menu, X, Home, CalendarDays, Users, DoorOpen, BarChart3, Lock, Settings, LogOut, UserCircle, FileText, ClipboardList, Contact, SquareKanban, HandCoins, Building2, ReceiptText } from "lucide-react";
+import { Menu, X, Home, CalendarDays, Users, DoorOpen, BarChart3, Lock, Settings, LogOut, UserCircle, FileText, ClipboardList, Contact, SquareKanban, HandCoins, Building2, ReceiptText, CalendarCheck2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export default function MobileNav() {
@@ -74,6 +74,12 @@ export default function MobileNav() {
       name: "Minhas Notas Fiscais",
       icon: <FileText className="w-5 h-5" />,
       href: "/invoices",
+      allowedRoles: ["admin", "psychologist", "receptionist"]
+    },
+    {
+      name: "Fechamento do mês",
+      icon: <CalendarCheck2 className="w-5 h-5" />,
+      href: "/fechamento",
       allowedRoles: ["admin", "psychologist", "receptionist"]
     },
     {

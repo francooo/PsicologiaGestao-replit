@@ -238,6 +238,7 @@ export const psychologists = pgTable("psychologists", {
   phone: text("phone"),
   crpNumber: text("crp_number"),
   cpf: text("cpf"), // digits only; needed on the Receita Saúde receipt
+  pixKey: text("pix_key"), // shown in the Fechamento do mês charge message
   startedAtClinic: date("started_at_clinic"),
   // How this person is called in the system: psicologa (default) or psicanalista (shared/professional-title.ts)
   professionalTitle: text("professional_title").notNull().default("psicologa"),
@@ -334,7 +335,9 @@ export const appointments = pgTable("appointments", {
   date: date("date").notNull(),
   startTime: time("start_time").notNull(),
   endTime: time("end_time").notNull(),
-  status: text("status").notNull().default("scheduled"), // scheduled, confirmed, canceled, completed, pending-confirmation (para agendamentos rápidos via WhatsApp)
+  // scheduled, confirmed, canceled, completed, pending-confirmation (agendamentos rápidos via WhatsApp),
+  // missed (faltou sem aviso: cobrada no Fechamento) and missed-notice (faltou com aviso: não cobrada)
+  status: text("status").notNull().default("scheduled"),
   notes: text("notes"),
   // Terapia Individual, Retorno, Avaliação Inicial, Acompanhamento, Orientação Familiar, Outro (optional)
   sessionType: text("session_type"),
@@ -698,6 +701,39 @@ export const healthReceipts = pgTable("health_receipts", {
 }, (t) => [unique("health_receipts_appointment").on(t.appointmentId)]);
 
 export type HealthReceipt = typeof healthReceipts.$inferSelect;
+
+// Fechamento do mês: one charge per patient, psychologist and month. While open/charged the amount
+// is recomputed from the agenda; "Recebi" freezes it (amount + dates) and books the income.
+export const MONTHLY_CHARGE_STATUSES = ["open", "charged", "paid"] as const;
+export const monthlyCharges = pgTable(
+  "monthly_charges",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("company_id").notNull().references(() => companies.id),
+    psychologistId: integer("psychologist_id").notNull(),
+    patientId: integer("patient_id").notNull(),
+    month: text("month").notNull(), // AAAA-MM
+    sessionsCount: integer("sessions_count").notNull().default(0),
+    chargedMissedCount: integer("charged_missed_count").notNull().default(0),
+    amount: decimal("amount", { precision: 10, scale: 2 }).notNull().default("0"),
+    dates: jsonb("dates").$type<string[]>(),
+    status: text("status").notNull().default("open"),
+    chargedAt: timestamp("charged_at"),
+    chargedBy: integer("charged_by"),
+    paidAt: date("paid_at"),
+    paidMethod: text("paid_method"),
+    paidBy: integer("paid_by"),
+    transactionId: integer("transaction_id"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("monthly_charges_unique").on(t.companyId, t.psychologistId, t.patientId, t.month),
+    index("monthly_charges_company_month_idx").on(t.companyId, t.month),
+  ]
+);
+
+export type MonthlyCharge = typeof monthlyCharges.$inferSelect;
 
 export const calendarEventsRelations = relations(calendarEvents, ({ one }) => ({
   appointment: one(appointments, {

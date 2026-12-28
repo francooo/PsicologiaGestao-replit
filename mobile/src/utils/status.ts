@@ -8,6 +8,8 @@ const appointmentStatus: Record<string, { label: string; tone: BadgeTone }> = {
   completed: { label: 'Concluído', tone: 'success' },
   canceled: { label: 'Cancelado', tone: 'neutral' },
   'first-session': { label: 'Primeira sessão', tone: 'lilac' },
+  missed: { label: 'Faltou sem aviso', tone: 'danger' },
+  'missed-notice': { label: 'Faltou com aviso', tone: 'warning' },
 };
 
 export function appointmentStatusInfo(status: string) {

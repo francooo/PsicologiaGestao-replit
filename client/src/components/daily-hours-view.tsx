@@ -93,6 +93,10 @@ export default function DailyHoursView({
         return { color: 'bg-green-100 text-green-800', label: 'Confirmado' };
       case 'canceled':
         return { color: 'bg-red-100 text-red-800', label: 'Cancelado' };
+      case 'missed':
+        return { color: 'bg-red-100 text-red-800', label: 'Faltou sem aviso' };
+      case 'missed-notice':
+        return { color: 'bg-amber-100 text-amber-800', label: 'Faltou com aviso' };
       case 'completed':
         return { color: 'bg-purple-100 text-purple-800', label: 'Concluído' };
       case 'first-session':

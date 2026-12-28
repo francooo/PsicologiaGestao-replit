@@ -30,6 +30,8 @@ export const patients = pgTable("patients", {
     photoUrl: text("photo_url"),
     // psychologist_id: psícólogo responsável pela carteira do paciente
     psychologistId: integer("psychologist_id").references(() => psychologists.id),
+    // Price of one session for this patient (Fechamento do mês); empty = psychologist's default rate
+    sessionPrice: decimal("session_price", { precision: 10, scale: 2 }),
     createdBy: integer("created_by").references(() => users.id),
     // Autocadastro por link: where the record came from and the proof of the patient's own submission
     source: text("source").notNull().default("staff"), // staff | intake_link | crm
@@ -61,6 +63,21 @@ export const insertPatientSchema = createInsertSchema(patients).pick({
     status: true,
     photoUrl: true,
     psychologistId: true,
+}).extend({
+    // "250,00", "250.00" or 250 → "250.00"; empty → null (uses the psychologist's default rate)
+    sessionPrice: z
+        .union([z.string(), z.number(), z.null()])
+        .optional()
+        .transform((v, ctx) => {
+            if (v === undefined) return undefined;
+            if (v === null || (typeof v === "string" && !v.trim())) return null;
+            const n = typeof v === "number" ? v : Number(v.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
+            if (!Number.isFinite(n) || n < 0 || n > 100000) {
+                ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Valor da sessão inválido" });
+                return z.NEVER;
+            }
+            return n.toFixed(2);
+        }),
 });
 
 // Medical Records (Anamnese/Prontuário Inicial)

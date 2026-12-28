@@ -86,7 +86,7 @@ router.get("/", async (req, res) => {
 router.patch("/", async (req, res) => {
   try {
     const user = req.user as { id: number; role: string };
-    const { fullName, phone, birthDate, crpNumber, cpf, bio, professionalTitle } = req.body;
+    const { fullName, phone, birthDate, crpNumber, cpf, bio, professionalTitle, pixKey } = req.body;
     const cpfDigits = cpf === undefined ? undefined : String(cpf ?? "").replace(/\D/g, "");
     if (cpfDigits && cpfDigits.length !== 11) return res.status(400).json({ message: "CPF deve ter 11 dígitos.", field: "cpf" });
     if (professionalTitle !== undefined && !isProfessionalTitle(professionalTitle)) {
@@ -109,6 +109,11 @@ router.patch("/", async (req, res) => {
     if (cpfDigits !== undefined) psychUpdate.cpf = cpfDigits || null;
     if (bio !== undefined) psychUpdate.bio = bio || null;
     if (professionalTitle !== undefined) psychUpdate.professionalTitle = professionalTitle;
+    if (pixKey !== undefined) {
+      const key = String(pixKey ?? "").trim();
+      if (key.length > 120) return res.status(400).json({ message: "Chave Pix muito longa.", field: "pixKey" });
+      psychUpdate.pixKey = key || null;
+    }
 
     if (Object.keys(psychUpdate).length > 0) {
       const [existing] = await db.select().from(psychologists).where(ownProfile(req.companyId!, user.id));

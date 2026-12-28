@@ -154,6 +154,7 @@ export default function Calendar({
     if (status === "confirmed") return "calendar-event-confirmed";
     if (status === "completed") return "calendar-event-completed";
     if (status === "canceled") return "calendar-event-canceled";
+    if (status === "missed" || status === "missed-notice") return "calendar-event-missed";
     if (status === "first-session") return "calendar-event-first-session";
     if (status === "scheduled") return "calendar-event-scheduled";
     if (status === "pending-confirmation") return "calendar-event-pending";

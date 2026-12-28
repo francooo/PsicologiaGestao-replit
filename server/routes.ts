@@ -26,6 +26,7 @@ import agentRouter from "./routes/agent";
 import whatsappRouter from "./routes/whatsapp";
 import twilioRouter from "./routes/twilio";
 import healthReceiptsRouter from "./routes/health-receipts";
+import monthlyClosingRouter from "./routes/monthly-closing";
 import appointmentPackagesRouter from "./routes/appointment-packages";
 import appointmentDurationsRouter from "./routes/appointment-durations";
 import crmRouter from "./routes/crm";
@@ -39,6 +40,7 @@ import { BookingError, checkRoomBooking, createRoomBookingChecked, isAppointment
 import { appointmentProblem, bookingPurpose, bookingWhere, loadAppointmentFor, STAFF_ROLES } from "./lib/appointment-schedule";
 import { db } from "./db";
 import appointmentScheduleRouter from "./routes/appointment-schedule";
+import { settlePastSessions } from "./lib/session-settle";
 import { removeAppointmentFromCalendar, removeRoomBookingFromCalendar, syncAppointmentToCalendar, syncRoomBookingToCalendar } from "./lib/calendar-sync";
 import { companyCan, companyPlan, professionalSeatError, publicClinic } from "./lib/companies";
 import careTemplatesRouter from "./routes/care-templates";
@@ -471,25 +473,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         appointments = await storage.getAllAppointments(req.companyId!);
       }
 
-      // Auto-complete confirmed appointments whose endTime has already passed
-      const now = new Date();
-      await Promise.all(
-        appointments
-          .filter(a => a.status === 'confirmed')
-          .map(async (a) => {
-            // Parse date safely as local (avoid UTC midnight shifting the day)
-            const dateStr = typeof a.date === 'string'
-              ? a.date.split('T')[0]
-              : (a.date as Date).toISOString().split('T')[0];
-            const [year, month, day] = dateStr.split('-').map(Number);
-            const [endHour, endMin] = (a.endTime as string).split(':').map(Number);
-            const endDatetime = new Date(year, month - 1, day, endHour, endMin, 0);
-            if (endDatetime < now) {
-              await storage.updateAppointment(req.companyId!, a.id, { status: 'completed' });
-              a.status = 'completed';
-            }
-          })
-      );
+      // Passed sessions: confirmed → completed; not confirmed → missed (lib/session-settle.ts)
+      await settlePastSessions(req.companyId!, appointments);
 
       // Get associated psychologist and room details
       const result = await Promise.all(
@@ -1780,6 +1765,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api", billingRouter);
   // Receita Saúde assistant: completed sessions with the receipt data, marked as issued
   app.use("/api/health-receipts", healthReceiptsRouter);
+  app.use("/api/monthly-closing", monthlyClosingRouter);
   // Agendar pacote: every session of a patient's month at once
   app.use("/api/appointment-packages", appointmentPackagesRouter);
 

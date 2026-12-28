@@ -34,6 +34,7 @@ interface ProfileData {
     phone: string | null;
     crpNumber: string | null;
     cpf: string | null;
+    pixKey: string | null;
     professionalTitle: string | null;
     bio: string | null;
     startedAtClinic: string | null;
@@ -158,7 +159,7 @@ export default function PerfilPage() {
   const [editingSpecs, setEditingSpecs] = useState(false);
 
   // Draft values for each section
-  const [draftInfo, setDraftInfo] = useState({ fullName: "", phone: "", birthDate: "", crpNumber: "", cpf: "", professionalTitle: "psicologa" });
+  const [draftInfo, setDraftInfo] = useState({ fullName: "", phone: "", birthDate: "", crpNumber: "", cpf: "", pixKey: "", professionalTitle: "psicologa" });
   const [draftBio, setDraftBio] = useState("");
   const [draftSpecIds, setDraftSpecIds] = useState<number[]>([]);
 
@@ -176,6 +177,7 @@ export default function PerfilPage() {
       birthDate: profile.birthDate || "",
       crpNumber: psych?.crpNumber || "",
       cpf: formatCpf(psych?.cpf),
+      pixKey: psych?.pixKey || "",
       professionalTitle: psych?.professionalTitle || "psicologa",
     });
     setEditingInfo(true);
@@ -338,6 +340,7 @@ export default function PerfilPage() {
                     {psych && <InfoRow icon={Phone} label="Telefone">{psych.phone || "—"}</InfoRow>}
                     {psych && <InfoRow icon={FileText} label="CRP">{psych.crpNumber || "—"}</InfoRow>}
                     {psych && <InfoRow icon={FileText} label="CPF">{psych.cpf ? formatCpf(psych.cpf) : "—"}</InfoRow>}
+                    {psych && <InfoRow icon={FileText} label="Chave Pix">{psych.pixKey || "—"}</InfoRow>}
                     <InfoRow icon={Mail} label="E-mail" locked>{profile?.email || "—"}</InfoRow>
                     {psych && <InfoRow icon={Home} label="Entrada na clínica" locked>{formatDate(psych.startedAtClinic)}</InfoRow>}
                   </dl>
@@ -372,6 +375,11 @@ export default function PerfilPage() {
                           <label className={fieldLabel} htmlFor="pf-cpf">CPF</label>
                           <IconField icon={FileText}><Input id="pf-cpf" inputMode="numeric" value={draftInfo.cpf} onChange={(e) => setDraftInfo((d) => ({ ...d, cpf: formatCpf(e.target.value) }))} placeholder="000.000.000-00" data-testid="input-cpf" /></IconField>
                           <p className="mt-1 text-xs text-cp-muted">Usado nos recibos do Receita Saúde.</p>
+                        </div>
+                        <div>
+                          <label className={fieldLabel} htmlFor="pf-pix">Chave Pix</label>
+                          <IconField icon={FileText}><Input id="pf-pix" value={draftInfo.pixKey} onChange={setDraft("pixKey")} placeholder="E-mail, telefone, CPF ou chave aleatória" data-testid="input-pixKey" /></IconField>
+                          <p className="mt-1 text-xs text-cp-muted">Vai na mensagem de cobrança do Fechamento do mês.</p>
                         </div>
                       </>
                     )}

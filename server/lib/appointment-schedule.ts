@@ -9,6 +9,7 @@ import {
   type Appointment,
 } from "@shared/schema";
 import { MAX_PACKAGE_MONTHS_AHEAD, packageLastDate } from "@shared/packages";
+import { isMissedStatus } from "@shared/appointment-status";
 import { storage } from "../storage";
 import { todaySaoPaulo } from "./companies";
 import { findPackageConflicts, ONLINE_ROOM_ID } from "./appointment-packages";
@@ -114,6 +115,10 @@ export async function checkScheduleChange(
   }
   if (mode === "reschedule" && appt.status === "completed") {
     return fail(400, "Esta sessão já foi concluída e não pode ser remarcada. Use Editar para corrigir os dados.");
+  }
+  // A missed session stays in the agenda (it may be charged in the Fechamento do mês)
+  if (mode === "reschedule" && isMissedStatus(appt.status)) {
+    return fail(400, "O paciente faltou a esta sessão, por isso ela não pode ser remarcada. Para repor, agende uma nova sessão.");
   }
 
   const problem = await appointmentProblem(companyId, { ...input, patientName: appt.patientName, psychologistId: appt.psychologistId });

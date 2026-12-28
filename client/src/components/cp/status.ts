@@ -23,6 +23,8 @@ export const appointmentStatus: Record<string, StatusDef> = {
   completed: { label: "Concluído", tone: "success" },
   canceled: { label: "Cancelado", tone: "neutral" },
   "first-session": { label: "Primeira sessão", tone: "lavender" },
+  missed: { label: "Faltou sem aviso", tone: "danger" },
+  "missed-notice": { label: "Faltou com aviso", tone: "sand" },
 };
 
 export const meetingStatus: Record<string, StatusDef> = {

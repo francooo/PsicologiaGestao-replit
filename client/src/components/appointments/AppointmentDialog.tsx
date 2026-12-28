@@ -140,6 +140,7 @@ function AppointmentContent({
 
   const st = statusOf(appointmentStatus, a.status);
   const canceled = isCanceled(a.status);
+  const missed = a.status === "missed" || a.status === "missed-notice";
   const where = a.roomId === ONLINE ? "Online" : a.roomName;
 
   if (mode !== "view") {
@@ -195,6 +196,14 @@ function AppointmentContent({
             </button>
           </InfoBanner>
         )}
+        {missed && (
+          <InfoBanner variant="info" title={a.status === "missed" ? "O paciente faltou sem avisar" : "O paciente faltou e avisou"}>
+            {a.status === "missed"
+              ? "Esta falta entra na cobrança do mês, no Fechamento. Sessão que passa sem confirmação é marcada como falta automaticamente; se o paciente veio ou avisou, use Editar para trocar o status."
+              : "Esta falta não entra na cobrança do mês."}{" "}
+            Para repor, agende uma nova sessão.
+          </InfoBanner>
+        )}
         {canceled && (
           <InfoBanner variant="info" title="Sessão cancelada">
             Se o paciente quiser outro horário, use Remarcar: a sessão volta para a agenda na nova data.
@@ -207,12 +216,12 @@ function AppointmentContent({
               <Pencil className="h-4 w-4" /> Editar
             </button>
           )}
-          {a.status !== "completed" && (
+          {a.status !== "completed" && !missed && (
             <button type="button" onClick={() => setMode("reschedule")} className={cpButton.secondary} data-testid="button-reschedule-appointment">
               <CalendarClock className="h-4 w-4" /> Remarcar
             </button>
           )}
-          {!canceled && (
+          {!canceled && !missed && (
             <button type="button" onClick={() => onOpenReminder(a.id)} className={cn(cpButton.secondary, "sm:col-span-2")}>
               <WhatsAppIcon className="h-4 w-4" /> Lembrar pelo WhatsApp
             </button>

@@ -46,6 +46,7 @@ import AssessmentsTab from "@/components/patient-record/AssessmentsTab";
 import CuidadosTab from "@/components/patient-record/CuidadosTab";
 import { NewEvolutionDialog } from "@/components/patient-record/NewEvolutionDialog";
 import { ConsentCard } from "@/components/patient-record/ConsentCard";
+import { PatientClosingCard } from "@/components/closing/PatientClosingCard";
 import { IntakeReviewBanner } from "@/components/patient-record/IntakeReviewBanner";
 import FollowupTab from "@/components/patient-record/FollowupTab";
 
@@ -151,6 +152,7 @@ export default function PatientRecord() {
             emergencyContactName: "",
             emergencyContactPhone: "",
             insuranceProvider: "",
+            sessionPrice: "",
             legalGuardianName: "",
             legalGuardianCpf: "",
             status: "active",
@@ -176,6 +178,7 @@ export default function PatientRecord() {
                 emergencyContactName: patient.emergencyContactName ?? "",
                 emergencyContactPhone: patient.emergencyContactPhone ?? "",
                 insuranceProvider: patient.insuranceProvider ?? "",
+                sessionPrice: patient.sessionPrice ? String(patient.sessionPrice).replace(".", ",") : "",
                 legalGuardianName: patient.legalGuardianName ?? "",
                 legalGuardianCpf: patient.legalGuardianCpf ?? "",
                 status: patient.status ?? "active",
@@ -333,6 +336,9 @@ export default function PatientRecord() {
                                     psychologistName={psychologistName}
                                     psychologistTitle={responsible?.professionalTitle}
                                 />
+                                <div className="mt-4">
+                                    <PatientClosingCard patientId={id} />
+                                </div>
                             </TabsContent>
 
                             <TabsContent value="anamnesis" className="mt-0">
@@ -621,6 +627,26 @@ export default function PatientRecord() {
                                                     <FormControl>
                                                         <Input data-testid="input-insuranceProvider" placeholder="Ex: Unimed" {...field} value={field.value ?? ""} />
                                                     </FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={editForm.control}
+                                            name="sessionPrice"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel>Valor da sessão (R$)</FormLabel>
+                                                    <FormControl>
+                                                        <Input
+                                                            data-testid="input-sessionPrice"
+                                                            inputMode="decimal"
+                                                            placeholder="Em branco: valor padrão da psicóloga"
+                                                            {...field}
+                                                            value={field.value ?? ""}
+                                                        />
+                                                    </FormControl>
+                                                    <p className="text-xs text-muted-foreground">Usado no Fechamento do mês. Sessões de pacote usam o valor do pacote.</p>
                                                     <FormMessage />
                                                 </FormItem>
                                             )}

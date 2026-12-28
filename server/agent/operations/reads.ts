@@ -135,7 +135,7 @@ export const readOperations: ReadOperation[] = [
       de: { type: "string", description: "Início do período, AAAA-MM-DD", required: true },
       ate: { type: "string", description: "Fim do período, AAAA-MM-DD", required: true },
       psicologa_id: { type: "integer", description: "Só desta psicóloga" },
-      status: { type: "string", description: "Filtrar por status", enum: ["scheduled", "confirmed", "completed", "canceled", "first-session", "pending-confirmation"] },
+      status: { type: "string", description: "Filtrar por status", enum: ["scheduled", "confirmed", "completed", "canceled", "first-session", "pending-confirmation", "missed", "missed-notice"] },
       paciente: { type: "string", description: "Nome ou parte do nome do paciente" },
     },
     run: async (ctx, a) => {

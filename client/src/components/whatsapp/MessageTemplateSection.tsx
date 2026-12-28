@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Loader2, RotateCcw, Save } from "lucide-react";
-import { MESSAGE_MAX_LENGTH, MESSAGE_VARIABLES, exampleVars, fillMessage } from "@shared/whatsapp-message";
+import { MESSAGE_MAX_LENGTH, MESSAGE_VARIABLES, exampleVars, fillMessage, type MessageKey } from "@shared/whatsapp-message";
 import { cpButton } from "@/components/cp/PageHeader";
 import { InfoBanner } from "@/components/cp/fields";
 import { WhatsAppIcon } from "@/components/cp/WhatsAppIcon";
@@ -13,11 +13,36 @@ import { REMINDERS_KEY } from "@/lib/whatsapp";
 
 type Template = { key: string; body: string; isDefault: boolean; defaultBody: string };
 
-const KEY = "appointment_reminder" as const;
-const QUERY_KEY = ["/api/whatsapp/templates", KEY];
+const COPY: Record<MessageKey, { title: string; intro: React.ReactNode; savedHint: string; insertLabel: string }> = {
+  appointment_reminder: {
+    title: "Mensagens do WhatsApp",
+    intro: (
+      <>
+        Texto do <strong className="font-medium text-cp-ink">lembrete de consulta</strong>, usado em "Lembrar pelo WhatsApp" e em "Lembretes de
+        amanhã". Quem envia ainda pode ajustar cada mensagem antes de abrir o WhatsApp.
+      </>
+    ),
+    savedHint: "Os próximos lembretes já usam este texto.",
+    insertLabel: "Inserir informação da consulta",
+  },
+  monthly_charge: {
+    title: "Mensagem de cobrança do mês",
+    intro: (
+      <>
+        Texto do botão <strong className="font-medium text-cp-ink">Cobrar</strong> no Fechamento do mês. A chave Pix vem do perfil de cada
+        psicóloga. Quem envia ainda pode ajustar cada mensagem antes de abrir o WhatsApp.
+      </>
+    ),
+    savedHint: "As próximas cobranças já usam este texto.",
+    insertLabel: "Inserir informação da cobrança",
+  },
+};
 
-/** Configurações → Mensagens do WhatsApp (admin): the clinic's reminder text, with {variables} and preview. */
-export function MessageTemplateSection({ className }: { className?: string }) {
+/** Configurações → Mensagens do WhatsApp (admin): the clinic's text for a message, with {variables} and preview. */
+export function MessageTemplateSection({ className, messageKey = "appointment_reminder" }: { className?: string; messageKey?: MessageKey }) {
+  const KEY = messageKey;
+  const QUERY_KEY = ["/api/whatsapp/templates", KEY];
+  const copy = COPY[KEY];
   const { toast } = useToast();
   const ref = useRef<HTMLTextAreaElement>(null);
   const { data, isLoading } = useQuery<Template>({
@@ -36,7 +61,7 @@ export function MessageTemplateSection({ className }: { className?: string }) {
       queryClient.setQueryData(QUERY_KEY, saved);
       queryClient.invalidateQueries({ queryKey: REMINDERS_KEY });
       queryClient.invalidateQueries({ queryKey: ["/api/whatsapp/appointments"] });
-      toast({ title: saved.isDefault ? "Mensagem padrão restaurada" : "Mensagem salva", description: "Os próximos lembretes já usam este texto." });
+      toast({ title: saved.isDefault ? "Mensagem padrão restaurada" : "Mensagem salva", description: copy.savedHint });
     },
     onError: (e) => toast({ title: "Não foi possível salvar", description: errorMessage(e), variant: "destructive" }),
   });
@@ -57,15 +82,12 @@ export function MessageTemplateSection({ className }: { className?: string }) {
   const tooLong = body.length > MESSAGE_MAX_LENGTH;
 
   return (
-    <section className={className} aria-labelledby="wa-messages-title">
-      <h2 id="wa-messages-title" className="flex items-center gap-2 text-[18px] font-semibold text-cp-ink">
+    <section className={className} aria-labelledby={`wa-messages-title-${KEY}`}>
+      <h2 id={`wa-messages-title-${KEY}`} className="flex items-center gap-2 text-[18px] font-semibold text-cp-ink">
         <WhatsAppIcon className="h-5 w-5 text-[#25A244]" />
-        Mensagens do WhatsApp
+        {copy.title}
       </h2>
-      <p className="mb-5 text-sm text-cp-muted">
-        Texto do <strong className="font-medium text-cp-ink">lembrete de consulta</strong>, usado em "Lembrar pelo WhatsApp" e em "Lembretes de
-        amanhã". Quem envia ainda pode ajustar cada mensagem antes de abrir o WhatsApp.
-      </p>
+      <p className="mb-5 text-sm text-cp-muted">{copy.intro}</p>
 
       {isLoading ? (
         <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-cp-action" /></div>
@@ -74,7 +96,7 @@ export function MessageTemplateSection({ className }: { className?: string }) {
           <div className="grid gap-5 lg:grid-cols-2">
             <div>
               <WhatsAppTextarea value={body} onChange={setBody} maxLength={MESSAGE_MAX_LENGTH} rows={13} inputRef={ref} />
-              <p className="mb-2 mt-4 text-[13px] font-medium text-cp-ink">Inserir informação da consulta</p>
+              <p className="mb-2 mt-4 text-[13px] font-medium text-cp-ink">{copy.insertLabel}</p>
               <div className="flex flex-wrap gap-2">
                 {MESSAGE_VARIABLES[KEY].map((v) => (
                   <button

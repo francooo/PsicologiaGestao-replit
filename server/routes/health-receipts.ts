@@ -5,7 +5,10 @@ import { db } from "../db";
 import { appointments, healthReceipts, psychologists, users } from "@shared/schema";
 import { requireAuth, requireCompany } from "../middleware/auth-guards";
 import { storage } from "../storage";
-import { findPatient, patientIndex, type PatientRow } from "../lib/patient-phone";
+import { findPatient, patientIndex } from "../lib/patient-phone";
+import { digits, monthRange, monthSchema, ownPsychologistId, parties, validCpf } from "../lib/billing-parties";
+
+type User = { id: number; role: string };
 
 // Mounted at /api/health-receipts — Receita Saúde assistant. The receipt is issued in the Receita's
 // app (there's no public API); here the psychologist sees the month's completed sessions with the
@@ -13,8 +16,6 @@ import { findPatient, patientIndex, type PatientRow } from "../lib/patient-phone
 const router = Router();
 router.use(requireAuth, requireCompany);
 
-const STAFF = ["admin", "receptionist"];
-type User = { id: number; role: string };
 
 export type ReceiptIssue =
   | "patient_not_found"
@@ -24,45 +25,6 @@ export type ReceiptIssue =
   | "no_psychologist_cpf"
   | "no_crp";
 
-const digits = (s: string | null | undefined) => (s ?? "").replace(/\D/g, "");
-const validCpf = (s: string | null | undefined) => digits(s).length === 11;
-
-/** Psychologists only reach their own sessions; admin and reception reach the whole clinic. */
-async function ownPsychologistId(req: Request) {
-  const user = req.user as User;
-  if (STAFF.includes(user.role)) return null;
-  const profile = await storage.getPsychologistByUserId(req.companyId!, user.id);
-  return profile?.id ?? -1;
-}
-
-function ageOn(birthDate: string | null, on: string) {
-  if (!birthDate) return null;
-  const [by, bm, bd] = birthDate.split("-").map(Number);
-  const [y, m, d] = on.split("-").map(Number);
-  return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0);
-}
-
-/**
- * Who pays (the receipt's "pagador") and who was treated ("beneficiário"). A minor, or a patient
- * with a legal guardian on file, is paid for by the guardian; otherwise the patient pays.
- */
-function parties(p: PatientRow, sessionDate: string) {
-  const age = ageOn(p.birthDate, sessionDate);
-  const guardianPays = !!p.legalGuardianName?.trim() && (age === null || age < 18);
-  const beneficiary = { name: p.fullName, cpf: digits(p.cpf) || null };
-  const payer = guardianPays
-    ? { name: p.legalGuardianName!.trim(), cpf: digits(p.legalGuardianCpf) || null, isGuardian: true }
-    : { ...beneficiary, isGuardian: false };
-  return { payer, beneficiary, minor: age !== null && age < 18 };
-}
-
-const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
-
-function monthRange(month: string) {
-  const [y, m] = month.split("-").map(Number);
-  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, "0")}` };
-}
 
 async function loadSessions(companyId: number, from: string, to: string, psychologistId: number | null, appointmentId?: number) {
   const conds = [

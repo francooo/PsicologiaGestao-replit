@@ -125,6 +125,12 @@ export default function Sidebar() {
       feature: "invoices" as FeatureKey,
     },
     {
+      name: "Fechamento do mês",
+      icon: <CalendarCheck2 className="w-5 h-5 mr-3 text-cp-action flex-shrink-0" />,
+      href: "/fechamento",
+      roles: ["admin", "psychologist", "receptionist"],
+    },
+    {
       name: "Recibos (Receita Saúde)",
       icon: <ReceiptText className="w-5 h-5 mr-3 text-cp-action flex-shrink-0" />,
       href: "/recibos",

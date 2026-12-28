@@ -89,7 +89,9 @@ export type AppointmentStatus =
   | 'canceled'
   | 'completed'
   | 'pending-confirmation'
-  | 'first-session';
+  | 'first-session'
+  | 'missed'
+  | 'missed-notice';
 
 export interface Appointment {
   id: number;

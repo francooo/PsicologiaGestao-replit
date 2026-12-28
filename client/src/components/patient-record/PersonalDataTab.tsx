@@ -130,6 +130,10 @@ export default function PersonalDataTab({ patient, onEdit, isAdmin, psychologist
                         </div>
                     )}
                     <Field label="Convênio" value={patient.insuranceProvider} />
+                    <Field
+                        label="Valor da sessão"
+                        value={patient.sessionPrice ? `R$ ${Number(patient.sessionPrice).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}` : "Valor padrão da psicóloga"}
+                    />
                     <Field label="Contato de Emergência" value={patient.emergencyContactName} />
                     <Field label="Telefone de Emergência" value={patient.emergencyContactPhone} />
                     {patient.legalGuardianName && (

@@ -16,6 +16,7 @@ export type PatientRow = {
   birthDate: string | null;
   legalGuardianName: string | null;
   legalGuardianCpf: string | null;
+  sessionPrice: string | null;
 };
 export type PatientIndex = Map<string, PatientRow[]>;
 
@@ -34,6 +35,7 @@ export async function patientIndex(companyId: number): Promise<PatientIndex> {
       birthDate: patients.birthDate,
       legalGuardianName: patients.legalGuardianName,
       legalGuardianCpf: patients.legalGuardianCpf,
+      sessionPrice: patients.sessionPrice,
     })
     .from(patients)
     .where(eq(patients.companyId, companyId));

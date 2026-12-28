@@ -1,7 +1,7 @@
 // WhatsApp messages opened with wa.me links: the clinic's editable texts and their {variables}.
 // Shared by the server (fills the text) and the web editor (variable chips, preview).
 
-export const MESSAGE_KEYS = ["appointment_reminder"] as const;
+export const MESSAGE_KEYS = ["appointment_reminder", "monthly_charge"] as const;
 export type MessageKey = (typeof MESSAGE_KEYS)[number];
 
 export const MESSAGE_MAX_LENGTH = 2000;
@@ -20,6 +20,15 @@ export const DEFAULT_MESSAGES: Record<MessageKey, string> = {
     "",
     "_{clinica}_",
   ].join("\n"),
+  monthly_charge: [
+    "Oi, {paciente}! Tudo bem?",
+    "",
+    "Segue o fechamento de {mes}: {resumo} (dias {dias}), total de *{total}*.",
+    "",
+    "A chave Pix é {pix}.",
+    "",
+    "Qualquer dúvida, é só me chamar.",
+  ].join("\n"),
 };
 
 export const MESSAGE_VARIABLES: Record<MessageKey, { name: string; label: string; example: string }[]> = {
@@ -34,6 +43,19 @@ export const MESSAGE_VARIABLES: Record<MessageKey, { name: string; label: string
     { name: "sala", label: "Sala (ou Online)", example: "Sala 2" },
     { name: "clinica", label: "Nome da clínica", example: "Clínica Bem Estar" },
     { name: "quem_envia", label: "Quem está enviando", example: "Ana Lima" },
+  ],
+  monthly_charge: [
+    { name: "paciente", label: "Primeiro nome de quem paga", example: "Beatriz" },
+    { name: "paciente_nome_completo", label: "Nome completo do paciente", example: "Beatriz Nunes" },
+    { name: "mes", label: "Mês", example: "novembro" },
+    { name: "resumo", label: "Sessões e faltas", example: "4 sessões" },
+    { name: "sessoes", label: "Quantidade de sessões", example: "4" },
+    { name: "faltas", label: "Faltas cobradas", example: "0" },
+    { name: "dias", label: "Dias", example: "9, 16, 23 e 30" },
+    { name: "total", label: "Total", example: "R$ 800,00" },
+    { name: "pix", label: "Chave Pix", example: "consultorio@exemplo.com" },
+    { name: "psicologa", label: "Psicóloga", example: "Ana Lima" },
+    { name: "clinica", label: "Nome da clínica", example: "Clínica Bem Estar" },
   ],
 };
 

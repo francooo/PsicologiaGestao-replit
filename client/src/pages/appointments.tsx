@@ -775,12 +775,14 @@ export default function Appointments() {
                   <option value="completed">Concluído</option>
                   <option value="canceled">Cancelado</option>
                   <option value="first-session">Primeira sessão</option>
+                  <option value="missed">Faltou sem aviso</option>
+                  <option value="missed-notice">Faltou com aviso</option>
                 </select>
               </div>
 
               {/* Legend */}
               <div className="flex flex-wrap items-center gap-4 text-[12px] text-cp-muted">
-                {(['confirmed', 'scheduled', 'completed', 'canceled', 'first-session'] as const).map(st => {
+                {(['confirmed', 'scheduled', 'completed', 'canceled', 'first-session', 'missed'] as const).map(st => {
                   const def = appointmentStatus[st];
                   return (
                     <span key={st} className="flex items-center gap-1.5">
@@ -1477,7 +1479,7 @@ function AppointmentDialog({
                     <Select onValueChange={field.onChange} value={field.value || ""}>
                       <FormControl><SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger></FormControl>
                       <SelectContent>
-                        {(['scheduled', 'confirmed', 'completed', 'canceled', 'first-session'] as const).map(st => {
+                        {(['scheduled', 'confirmed', 'completed', 'canceled', 'first-session', 'missed', 'missed-notice'] as const).map(st => {
                           const def = appointmentStatus[st];
                           return (
                             <SelectItem key={st} value={st}>

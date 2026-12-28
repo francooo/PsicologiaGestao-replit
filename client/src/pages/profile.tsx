@@ -247,6 +247,9 @@ export default function ProfilePage() {
             {user?.role === "admin" && <AdminAccessSection className={cn(card, "p-5 sm:p-6 lg:col-span-5")} />}
             {user?.role === "admin" && <AutoReminderSection className={cn(card, "p-5 sm:p-6 lg:col-span-5")} />}
             {user?.role === "admin" && <MessageTemplateSection className={cn(card, "p-5 sm:p-6 lg:col-span-5")} />}
+            {user?.role === "admin" && (
+              <MessageTemplateSection messageKey="monthly_charge" className={cn(card, "p-5 sm:p-6 lg:col-span-5")} />
+            )}
           </div>
         </main>
       </div>

@@ -32,6 +32,8 @@ const STATUS_LABEL: Record<string, string> = {
   completed: "Concluída",
   canceled: "Cancelada",
   "first-session": "Primeira sessão",
+  missed: "Faltou sem aviso",
+  "missed-notice": "Faltou com aviso",
 };
 
 /** The request shape the schedule helpers expect (company, user id and role). */
@@ -237,10 +239,10 @@ export const agendaOperations: WriteOperation[] = [
     key: "mudar_status_consulta",
     kind: "write",
     area: "agenda",
-    hint: "confirma, conclui, cancela ou volta para aguardando: consulta_id, status",
+    hint: "confirma, conclui, cancela, marca falta (missed = sem aviso, cobrada; missed-notice = avisou) ou volta para aguardando: consulta_id, status",
     params: {
       consulta_id: { type: "integer", description: "Id da consulta (vem de agenda)", required: true },
-      status: { type: "string", description: "Novo status", required: true, enum: ["scheduled", "confirmed", "completed", "canceled", "first-session"] },
+      status: { type: "string", description: "Novo status", required: true, enum: ["scheduled", "confirmed", "completed", "canceled", "first-session", "missed", "missed-notice"] },
     },
     prepare: async (ctx, a) => {
       const appt = await ownAppointment(ctx, a.consulta_id);

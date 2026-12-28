@@ -45,6 +45,7 @@ export async function runStartupMigrations() {
     await migratePatientIntake();
     await migrateSelfOnboarding();
     await migrateEmailLog();
+    await migrateMonthlyClosing();
     // Appointment → Google Calendar event (schema's calendarEvents; may predate these migrations)
     await pool.query(`
       CREATE TABLE IF NOT EXISTS calendar_events (
@@ -429,6 +430,35 @@ async function migrateEmailLog() {
       created_at timestamp NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS email_log_created_idx ON email_log (created_at);
+  `);
+}
+
+async function migrateMonthlyClosing() {
+  await pool.query(`
+    ALTER TABLE patients ADD COLUMN IF NOT EXISTS session_price decimal(10,2);
+    ALTER TABLE psychologists ADD COLUMN IF NOT EXISTS pix_key text;
+    CREATE TABLE IF NOT EXISTS monthly_charges (
+      id serial PRIMARY KEY,
+      company_id integer NOT NULL REFERENCES companies(id),
+      psychologist_id integer NOT NULL,
+      patient_id integer NOT NULL REFERENCES patients(id),
+      month text NOT NULL,
+      sessions_count integer NOT NULL DEFAULT 0,
+      charged_missed_count integer NOT NULL DEFAULT 0,
+      amount decimal(10,2) NOT NULL DEFAULT 0,
+      dates jsonb,
+      status text NOT NULL DEFAULT 'open',
+      charged_at timestamp,
+      charged_by integer,
+      paid_at date,
+      paid_method text,
+      paid_by integer,
+      transaction_id integer,
+      created_at timestamp NOT NULL DEFAULT now(),
+      updated_at timestamp NOT NULL DEFAULT now(),
+      CONSTRAINT monthly_charges_unique UNIQUE (company_id, psychologist_id, patient_id, month)
+    );
+    CREATE INDEX IF NOT EXISTS monthly_charges_company_month_idx ON monthly_charges (company_id, month);
   `);
 }
 
