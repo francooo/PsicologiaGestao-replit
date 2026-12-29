@@ -43,6 +43,7 @@ import { appointmentProblem, bookingPurpose, bookingWhere, loadAppointmentFor, S
 import { db } from "./db";
 import appointmentScheduleRouter from "./routes/appointment-schedule";
 import { settlePastSessions } from "./lib/session-settle";
+import { confirmationsByAppointment } from "./lib/auto-confirmations";
 import { removeAppointmentFromCalendar, removeRoomBookingFromCalendar, syncAppointmentToCalendar, syncRoomBookingToCalendar } from "./lib/calendar-sync";
 import { companyCan, companyPlan, professionalSeatError, publicClinic } from "./lib/companies";
 import careTemplatesRouter from "./routes/care-templates";
@@ -477,6 +478,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Passed sessions: confirmed → completed; not confirmed → missed (lib/session-settle.ts)
       await settlePastSessions(req.companyId!, appointments);
+      // Session confirmation by WhatsApp: the button the patient tapped (lib/auto-confirmations.ts)
+      const confirmations = await confirmationsByAppointment(appointments.map((a) => a.id));
 
       // Get associated psychologist and room details
       const result = await Promise.all(
@@ -498,7 +501,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 profileImage: psychologistUser.profileImage
               } : null
             } : null,
-            room
+            room,
+            whatsappConfirmation: confirmations.get(appointment.id) ?? null,
           };
         })
       );

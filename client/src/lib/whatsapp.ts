@@ -26,7 +26,31 @@ export type ReminderItem = {
   autoStatus: string | null;
   autoError: string | null;
   autoAt: string | null;
+  whatsappConfirmation: WhatsappConfirmation | null;
 };
+
+/** Session confirmation by WhatsApp buttons: Twilio status of the message and the button tapped. */
+export type WhatsappConfirmation = { status: string; reply: string | null; repliedAt: string | null };
+
+/** "Paciente confirmou pelo WhatsApp · 28/12 14:32", or null when there is nothing to show. */
+export function confirmationLine(c: WhatsappConfirmation | null | undefined): { text: string; tone: "success" | "warning" | "muted" } | null {
+  if (!c) return null;
+  const at = c.repliedAt ? ` · ${format(new Date(c.repliedAt), "dd/MM HH:mm")}` : "";
+  if (c.reply === "confirm") return { text: `Paciente confirmou pelo WhatsApp${at}`, tone: "success" };
+  if (c.reply === "decline") return { text: `Paciente avisou pelo WhatsApp que não vem${at}`, tone: "warning" };
+  switch (c.status) {
+    case "sending":
+    case "sent":
+    case "delivered":
+      return { text: "Pedido de confirmação enviado, sem resposta", tone: "muted" };
+    case "read":
+      return { text: "Pedido de confirmação lido, sem resposta", tone: "muted" };
+    case "failed":
+    case "undelivered":
+      return { text: "Pedido de confirmação não entregue", tone: "warning" };
+  }
+  return null;
+}
 
 export type RemindersResponse = { date: string; tomorrow: string; items: ReminderItem[] };
 

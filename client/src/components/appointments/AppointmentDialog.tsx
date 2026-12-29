@@ -28,6 +28,7 @@ import { ApiError, errorMessage } from "@/lib/api-error";
 import { calendarSyncNote, type CalendarSync } from "@/lib/calendar-sync";
 import { timeToMinutes } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { confirmationLine, type WhatsappConfirmation } from "@/lib/whatsapp";
 
 // Clicking a session in the agenda: its summary and what can be done with it — Editar (fix a date,
 // time or room typed wrong), Remarcar (the patient or the psychologist asked for another time; the
@@ -43,6 +44,8 @@ export type DialogAppointment = {
   roomName: string;
   status: string;
   packageId: number | null;
+  /** Session confirmation by WhatsApp buttons (server/lib/auto-confirmations.ts) */
+  whatsappConfirmation?: WhatsappConfirmation | null;
 };
 
 type Room = { id: number; name: string };
@@ -142,6 +145,8 @@ function AppointmentContent({
   const canceled = isCanceled(a.status);
   const missed = a.status === "missed" || a.status === "missed-notice";
   const where = a.roomId === ONLINE ? "Online" : a.roomName;
+  // What the patient answered to the WhatsApp confirmation (or that it is still waiting)
+  const confirm = confirmationLine(a.whatsappConfirmation);
 
   if (mode !== "view") {
     return (
@@ -175,6 +180,17 @@ function AppointmentContent({
           <span className={cn("h-2.5 w-2.5 rounded-full", toneClasses[st.tone].dot)} />
           <span className="font-medium">{st.label}</span>
         </div>
+        {confirm && (
+          <p
+            className={cn(
+              "-mt-2 flex items-center gap-1.5 text-[13px]",
+              confirm.tone === "success" ? "text-cp-sage-ink" : confirm.tone === "warning" ? "text-cp-warning" : "text-cp-muted",
+            )}
+          >
+            <WhatsAppIcon className="h-3.5 w-3.5 shrink-0" />
+            {confirm.text}
+          </p>
+        )}
 
         {a.packageId && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cp-action/30 bg-cp-action-soft px-4 py-2.5">

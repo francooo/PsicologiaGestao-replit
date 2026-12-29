@@ -679,6 +679,9 @@ export const whatsappMessages = pgTable("whatsapp_messages", {
   status: text("status").notNull(),
   twilioSid: text("twilio_sid"),
   error: text("error"),
+  // Session confirmation (kind appointment_confirmation): the button the patient tapped
+  reply: text("reply"), // confirm, decline
+  repliedAt: timestamp("replied_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (t) => [unique("whatsapp_messages_appointment_kind").on(t.appointmentId, t.kind)]);

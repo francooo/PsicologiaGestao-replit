@@ -1,6 +1,7 @@
 import { Router, type Request } from "express";
 import { z } from "zod";
 import { and, eq, notInArray } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "../db";
 import { appointmentReminders, appointments, companies, messageTemplates, psychologists, rooms, users, whatsappMessages } from "@shared/schema";
 import { DEFAULT_MESSAGES, MESSAGE_KEYS, MESSAGE_MAX_LENGTH, fillMessage, type MessageKey } from "@shared/whatsapp-message";
@@ -8,6 +9,8 @@ import { requireAdmin, requireAuth, requireCompany } from "../middleware/auth-gu
 import { storage } from "../storage";
 import { findPhone, patientIndex } from "../lib/patient-phone";
 import { LEAD_HOURS, REMINDER_KIND } from "../lib/auto-reminders";
+import { isConfirmationReady } from "../lib/auto-confirmations";
+import { CONFIRMATION_KIND } from "../lib/session-confirmation-rules";
 import { isTwilioConfigured } from "../services/twilio";
 
 // Mounted at /api/whatsapp — reminders sent through wa.me links: the client opens the WhatsApp of
@@ -49,6 +52,9 @@ export async function templateBody(companyId: number, key: MessageKey) {
   return row?.body ?? null;
 }
 
+// The session-confirmation row of the same appointment (second join on whatsapp_messages)
+const confirmations = alias(whatsappMessages, "confirmations");
+
 const appointmentColumns = {
   id: appointments.id,
   patientName: appointments.patientName,
@@ -65,6 +71,9 @@ const appointmentColumns = {
   autoStatus: whatsappMessages.status,
   autoError: whatsappMessages.error,
   autoAt: whatsappMessages.updatedAt,
+  confirmStatus: confirmations.status,
+  confirmReply: confirmations.reply,
+  confirmRepliedAt: confirmations.repliedAt,
 };
 
 function appointmentQuery(companyId: number) {
@@ -76,6 +85,7 @@ function appointmentQuery(companyId: number) {
     .leftJoin(rooms, and(eq(rooms.id, appointments.roomId), eq(rooms.companyId, companyId)))
     .leftJoin(appointmentReminders, eq(appointmentReminders.appointmentId, appointments.id))
     .leftJoin(whatsappMessages, and(eq(whatsappMessages.appointmentId, appointments.id), eq(whatsappMessages.kind, REMINDER_KIND)))
+    .leftJoin(confirmations, and(eq(confirmations.appointmentId, appointments.id), eq(confirmations.kind, CONFIRMATION_KIND)))
     .$dynamic();
 }
 
@@ -134,6 +144,8 @@ async function buildItems(req: Request, rows: Row[]) {
       autoStatus: a.autoStatus ?? null,
       autoError: a.autoError ?? null,
       autoAt: a.autoAt ?? null,
+      // Session confirmation by WhatsApp buttons (lib/auto-confirmations.ts)
+      whatsappConfirmation: a.confirmStatus ? { status: a.confirmStatus, reply: a.confirmReply, repliedAt: a.confirmRepliedAt } : null,
     };
   });
 }
@@ -218,6 +230,8 @@ router.get("/auto-settings", async (req, res) => {
     leadOptions: LEAD_HOURS,
     twilioConfigured: isTwilioConfigured(),
     approvedTemplate: !!process.env.TWILIO_REMINDER_CONTENT_SID,
+    approvedConfirmation: !!process.env.TWILIO_CONFIRMATION_CONTENT_SID,
+    confirmationReady: isConfirmationReady(),
   });
 });
 
@@ -235,7 +249,7 @@ router.put("/auto-settings", requireAdmin, async (req, res) => {
       .update(companies)
       .set({ whatsappAutoReminders: parsed.data.enabled, reminderLeadHours: parsed.data.leadHours })
       .where(eq(companies.id, req.companyId!));
-    res.json({ ...parsed.data, leadOptions: LEAD_HOURS, twilioConfigured: isTwilioConfigured(), approvedTemplate: !!process.env.TWILIO_REMINDER_CONTENT_SID });
+    res.json({ ...parsed.data, leadOptions: LEAD_HOURS, twilioConfigured: isTwilioConfigured(), approvedTemplate: !!process.env.TWILIO_REMINDER_CONTENT_SID, approvedConfirmation: !!process.env.TWILIO_CONFIRMATION_CONTENT_SID, confirmationReady: isConfirmationReady() });
   } catch (error) {
     console.error("whatsapp auto-settings error:", error);
     res.status(500).json({ message: "Não foi possível salvar a configuração." });

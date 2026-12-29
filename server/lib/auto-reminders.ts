@@ -13,7 +13,7 @@ import { TRIAL_WHATSAPP_LIMIT_TEXT, trialWhatsappLeft } from "./trial-limits";
 
 export const REMINDER_KIND = "appointment_reminder";
 export const LEAD_HOURS = [24, 12, 2] as const;
-const MAX_PER_RUN = 40; // keeps a run well inside the 60s serverless limit
+export const MAX_PER_RUN = 40; // keeps a run well inside the 60s serverless limit
 const SKIP_STATUSES = ["canceled", "completed", "missed", "missed-notice"];
 
 // Brazil has had no daylight saving time since 2019: São Paulo is always UTC-3

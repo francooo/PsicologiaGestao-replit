@@ -109,6 +109,12 @@ export async function runStartupMigrations() {
       )
     `);
     await pool.query(`CREATE INDEX IF NOT EXISTS whatsapp_messages_twilio_sid_idx ON whatsapp_messages (twilio_sid)`);
+    // Session confirmation by WhatsApp buttons: which button the patient tapped, and when
+    await pool.query(`
+      ALTER TABLE whatsapp_messages
+        ADD COLUMN IF NOT EXISTS reply text,
+        ADD COLUMN IF NOT EXISTS replied_at timestamp
+    `);
     // Receita Saúde assistant: psychologist's CPF + which sessions already had the receipt issued
     await pool.query(`ALTER TABLE psychologists ADD COLUMN IF NOT EXISTS cpf text`);
     // Each professional's own title (Perfil): psicologa (default) or psicanalista

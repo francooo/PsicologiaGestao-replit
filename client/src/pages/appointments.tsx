@@ -96,6 +96,7 @@ import { PackageDialog } from "@/components/appointments/PackageDialog";
 import { DurationPicker } from "@/components/appointments/DurationPicker";
 import { PackageDetailsDialog } from "@/components/appointments/PackageDetailsDialog";
 import { AppointmentDialog as SessionDialog } from "@/components/appointments/AppointmentDialog";
+import type { WhatsappConfirmation } from "@/lib/whatsapp";
 import { professionalTitleLabel } from "@shared/professional-title";
 
 // ─── Schemas ────────────────────────────────────────────────────────────────
@@ -325,6 +326,7 @@ export default function Appointments() {
     notes: a.notes,
     sessionType: a.sessionType as string | null,
     packageId: (a.packageId ?? null) as number | null,
+    whatsappConfirmation: (a.whatsappConfirmation ?? null) as WhatsappConfirmation | null,
   }));
 
   const patientOptions = Array.from(

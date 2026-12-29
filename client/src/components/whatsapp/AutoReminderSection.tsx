@@ -14,10 +14,14 @@ type AutoSettings = {
   leadOptions: number[];
   twilioConfigured: boolean;
   approvedTemplate: boolean;
+  approvedConfirmation?: boolean;
+  confirmationReady?: boolean;
 };
 
 const QUERY_KEY = ["/api/whatsapp/auto-settings"];
 const leadLabel = (h: number) => (h === 24 ? "1 dia antes (24 h)" : `${h} horas antes`);
+/** Same rule as server/lib/session-confirmation-rules.ts confirmLeadHours */
+const confirmLabel = (reminderLead: number) => (reminderLead >= 24 ? "2 dias antes (48 h)" : "1 dia antes (24 h)");
 
 /** Configurações → Lembrete automático (admin): the system sends the WhatsApp reminder by itself (Twilio). */
 export function AutoReminderSection({ className }: { className?: string }) {
@@ -94,6 +98,18 @@ export function AutoReminderSection({ className }: { className?: string }) {
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="rounded-xl border border-cp-divider p-4 text-sm">
+            <p className="font-medium text-cp-ink">Confirmação de presença</p>
+            <p className="mt-1 text-cp-muted">
+              {confirmLabel(data.leadHours)} da consulta, o paciente recebe uma mensagem com os botões <strong>Confirmar presença</strong> e{" "}
+              <strong>Não poderei ir</strong>. Ao tocar, a sessão fica como Confirmada ou Faltou com aviso (não cobrada) na agenda. O lembrete
+              continua saindo {leadLabel(data.leadHours).toLowerCase()}. Usa o mesmo botão acima.
+            </p>
+            {data.twilioConfigured && !data.confirmationReady && (
+              <p className="mt-2 text-[13px] text-cp-warning">Aguardando a aprovação do modelo de confirmação pelo WhatsApp: por enquanto só o lembrete é enviado.</p>
+            )}
           </div>
 
           {!data.twilioConfigured ? (

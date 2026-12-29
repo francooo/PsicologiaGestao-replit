@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { addDays, format } from "date-fns";
-import { AlertTriangle, BellRing, Check, CheckCheck, CheckCircle2, ChevronLeft, ChevronRight, Loader2, PhoneOff } from "lucide-react";
+import { AlertTriangle, BellRing, CalendarCheck2, Check, CheckCheck, CheckCircle2, ChevronLeft, ChevronRight, Loader2, PhoneOff } from "lucide-react";
 import { WhatsAppIcon } from "@/components/cp/WhatsAppIcon";
 import { ReminderDialog } from "@/components/whatsapp/ReminderDialog";
-import { REMINDERS_KEY, autoSent, autoStatusLine, reminderDay, reminderState, sentLabel, type ReminderStateKey, type RemindersResponse } from "@/lib/whatsapp";
+import { REMINDERS_KEY, autoSent, autoStatusLine, confirmationLine, reminderDay, reminderState, sentLabel, type ReminderStateKey, type RemindersResponse } from "@/lib/whatsapp";
 
 // The badge of each state: WhatsApp-like ticks (blue double tick = read)
 const BADGE: Record<Exclude<ReminderStateKey, "none">, { cls: string; Icon: typeof Check }> = {
@@ -95,6 +95,7 @@ export function RemindersCard({ showPsychologist, className }: { showPsychologis
             const sent = sentLabel(item);
             const state = reminderState(item);
             const badge = state.key === "none" ? null : BADGE[state.key];
+            const confirm = confirmationLine(item.whatsappConfirmation);
             return (
               <li key={item.appointmentId} className={cn("flex items-center gap-3 px-6 py-3", i > 0 && "border-t border-cp-divider")}>
                 <span className="w-12 shrink-0 text-[15px] font-medium text-cp-ink">{item.startTime}</span>
@@ -115,6 +116,17 @@ export function RemindersCard({ showPsychologist, className }: { showPsychologis
                       <BellRing className="h-3.5 w-3.5 shrink-0" />
                       {autoStatusLine(item)}
                       {item.autoError && !autoSent(item) ? ` · ${item.autoError}` : ""}
+                    </p>
+                  )}
+                  {confirm && (
+                    <p
+                      className={cn(
+                        "flex items-center gap-1.5 truncate text-[12px]",
+                        confirm.tone === "success" ? "text-cp-sage-ink" : confirm.tone === "warning" ? "text-cp-warning" : "text-cp-muted",
+                      )}
+                    >
+                      <CalendarCheck2 className="h-3.5 w-3.5 shrink-0" />
+                      {confirm.text}
                     </p>
                   )}
                 </div>

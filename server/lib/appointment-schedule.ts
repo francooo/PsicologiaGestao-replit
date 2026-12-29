@@ -1,5 +1,5 @@
 import type { Request } from "express";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "../db";
 import {
   appointmentReminders,
@@ -15,6 +15,7 @@ import { todaySaoPaulo } from "./companies";
 import { findPackageConflicts, ONLINE_ROOM_ID } from "./appointment-packages";
 import { normalizeTime } from "./room-bookings";
 import { REMINDER_KIND } from "./auto-reminders";
+import { CONFIRMATION_KIND } from "./session-confirmation-rules";
 
 // Moving a session that already exists ("Editar" and "Remarcar"): who may do it, which new
 // date/time/room is valid, and the move itself (appointment + its room booking + reminders).
@@ -214,7 +215,7 @@ export async function moveAppointment(
     await tx.delete(appointmentReminders).where(eq(appointmentReminders.appointmentId, appt.id));
     await tx
       .delete(whatsappMessages)
-      .where(and(eq(whatsappMessages.appointmentId, appt.id), eq(whatsappMessages.kind, REMINDER_KIND)));
+      .where(and(eq(whatsappMessages.appointmentId, appt.id), inArray(whatsappMessages.kind, [REMINDER_KIND, CONFIRMATION_KIND])));
   }
   return updated;
 }
