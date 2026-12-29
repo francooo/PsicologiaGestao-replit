@@ -102,6 +102,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     { method: "GET", path: /^\/api\/google-calendar\/auth\/callback$/ }, // OAuth redirect
     { path: /^\/api\/cron\/whatsapp-reminders$/ }, // scheduler, guarded by CRON_SECRET
     { method: "POST", path: /^\/api\/twilio\/status$/ }, // Twilio callback, guarded by its signature
+    { method: "POST", path: /^\/api\/twilio\/incoming$/ }, // patient's WhatsApp reply (confirmation buttons), guarded by Twilio's signature
     { method: "POST", path: /^\/api\/asaas\/webhook$/ }, // Asaas billing events, guarded by its token
     { path: /^\/api\/cron\/asaas-sync$/ }, // daily retry of Asaas subscriptions, guarded by CRON_SECRET
     { method: "GET", path: /^\/api\/cron\/asaas-status$/ }, // read-only Asaas diagnosis, guarded by CRON_SECRET

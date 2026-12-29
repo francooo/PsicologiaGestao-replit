@@ -17938,6 +17938,8 @@ async function registerRoutes(app) {
     // scheduler, guarded by CRON_SECRET
     { method: "POST", path: /^\/api\/twilio\/status$/ },
     // Twilio callback, guarded by its signature
+    { method: "POST", path: /^\/api\/twilio\/incoming$/ },
+    // patient's WhatsApp reply (confirmation buttons), guarded by Twilio's signature
     { method: "POST", path: /^\/api\/asaas\/webhook$/ },
     // Asaas billing events, guarded by its token
     { path: /^\/api\/cron\/asaas-sync$/ },
