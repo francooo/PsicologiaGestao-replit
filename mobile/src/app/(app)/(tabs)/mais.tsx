@@ -13,6 +13,7 @@ import {
   MessageCircle,
   Receipt,
   ReceiptText,
+  CalendarCheck2,
   Settings,
   ShieldCheck,
   SquareKanban,
@@ -59,6 +60,7 @@ const sections: { title: string; items: Item[] }[] = [
   {
     title: 'Financeiro',
     items: [
+      { label: 'Fechamento do mês', href: '/fechamento', icon: CalendarCheck2 },
       { label: 'Fluxo de caixa', href: '/financeiro/fluxo-caixa', icon: BarChart3 },
       { label: 'Minhas notas fiscais', href: '/notas', icon: Receipt, feature: 'invoices' },
       { label: 'Recibos (Receita Saúde)', href: '/recibos', icon: ReceiptText },
