@@ -1,0 +1,85 @@
+/* Blog ConsultaPsi: mesmas cores e fontes da página de vendas e da Política de Privacidade.
+   As páginas são geradas por scripts/build-blog.mjs (não edite os .html à mão). */
+:root {
+  --bg: #faf7f2; --surface: #f5f0e8; --ink: #2d3a2e; --muted: #5f6f61; --accent: #4e7a54; --accent-ink: #3d6243;
+  --line: #e3ddd2; --lilac: #ece7f2; --lilac-ink: #5b4d72;
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-text: "DM Sans", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.7 var(--font-text); }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.wrap { width: min(100% - 40px, 720px); margin-inline: auto; }
+.wrap--wide { width: min(100% - 40px, 1040px); }
+
+/* topo e rodapé */
+.top { border-bottom: 1px solid var(--line); }
+.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; }
+.logo { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; }
+.logo svg { width: 30px; height: 30px; }
+.brand-word { font: 500 22px/1 var(--font-text); letter-spacing: -0.02em; color: #1F3347; }
+.brand-word em { font-style: normal; font-weight: 600; color: #2E729B; }
+.top-links { display: flex; gap: 20px; font-size: 15px; }
+.top-links a { color: var(--muted); text-decoration: none; }
+.top-links a:hover { color: var(--ink); text-decoration: underline; }
+footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 14px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
+footer a { color: var(--muted); }
+.foot-links { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+
+main { padding: 48px 0 72px; }
+h1 { margin: 0 0 12px; font: 400 clamp(32px, 5vw, 46px)/1.15 var(--font-display); letter-spacing: -0.02em; }
+.lede { margin: 0 0 20px; font-size: 19px; color: var(--muted); max-width: 640px; }
+
+/* índice */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 32px; }
+.filters a { padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); font-size: 15px; text-decoration: none; }
+.filters a:hover { border-color: var(--accent); }
+.filters a[aria-current="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 20px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+.card a { display: flex; flex-direction: column; gap: 10px; height: 100%; padding: 24px; border: 1px solid var(--line); border-radius: 18px; background: #fff; color: var(--ink); text-decoration: none; transition: border-color .15s, transform .15s; }
+.card a:hover { border-color: var(--accent); transform: translateY(-2px); }
+.card h2 { margin: 0; font: 500 21px/1.3 var(--font-display); }
+.card p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.6; flex: 1; }
+.card .meta { font-size: 13px; color: var(--muted); }
+.chip { align-self: flex-start; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: .01em; }
+.chip--pacientes { background: #e6efe4; color: var(--accent-ink); }
+.chip--psicologas { background: var(--lilac); color: var(--lilac-ink); }
+.empty { color: var(--muted); }
+
+/* artigo */
+.crumbs { margin-bottom: 20px; font-size: 14px; color: var(--muted); }
+.crumbs a { color: var(--muted); }
+.byline { margin: 0 0 28px; font-size: 14px; color: var(--muted); }
+.notice { margin: 0 0 32px; padding: 16px 20px; border-left: 3px solid var(--accent); border-radius: 0 12px 12px 0; background: var(--surface); font-size: 15px; line-height: 1.6; }
+.prose h2 { margin: 44px 0 12px; font: 500 26px/1.3 var(--font-display); letter-spacing: -0.01em; }
+.prose h3 { margin: 32px 0 8px; font: 600 19px/1.4 var(--font-text); }
+.prose p, .prose ul, .prose ol { margin: 0 0 18px; }
+.prose li { margin-bottom: 6px; }
+.prose li:has(> input[type="checkbox"]) { list-style: none; margin-left: -1.4em; }
+.prose li > input[type="checkbox"] { margin-right: 8px; accent-color: var(--accent); }
+.prose strong { font-weight: 600; }
+.prose blockquote { margin: 24px 0; padding: 4px 0 4px 20px; border-left: 3px solid var(--line); color: var(--muted); }
+.prose table { width: 100%; margin: 24px 0; border-collapse: collapse; font-size: 15px; }
+.prose th, .prose td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.prose th { background: var(--surface); font-weight: 600; }
+.prose .table-scroll { overflow-x: auto; }
+.prose hr { margin: 40px 0; border: 0; border-top: 1px solid var(--line); }
+.cta { margin: 48px 0 0; padding: 28px; border-radius: 20px; background: var(--surface); }
+.cta h2 { margin: 0 0 8px; font: 500 24px/1.3 var(--font-display); }
+.cta p { margin: 0 0 16px; }
+.cta--psicologas { background: var(--lilac); }
+.button { display: inline-block; padding: 12px 22px; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; }
+.button:hover { background: var(--accent-ink); }
+.related { margin-top: 64px; }
+.related > h2 { margin: 0 0 20px; font: 500 26px/1.3 var(--font-display); }
+
+@media (max-width: 560px) {
+  body { font-size: 16px; }
+  main { padding-top: 32px; }
+  .lede { font-size: 17px; }
+  .top-links .back { display: none; }
+  .prose table { display: block; overflow-x: auto; font-size: 14px; }
+}

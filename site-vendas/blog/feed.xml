@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+<channel>
+<title>Blog ConsultaPsi</title>
+<link>https://site.useconsultapsi.com.br/blog</link>
+<description>Saúde mental, terapia e a rotina do consultório de psicologia.</description>
+<language>pt-BR</language>
+<item>
+  <title>Como escolher uma psicóloga (e conferir o CRP)</title>
+  <link>https://site.useconsultapsi.com.br/blog/como-escolher-psicologa</link>
+  <guid>https://site.useconsultapsi.com.br/blog/como-escolher-psicologa</guid>
+  <pubDate>Wed, 30 Dec 2026 15:00:00 GMT</pubDate>
+  <category>Para pacientes</category>
+  <description>Um passo a passo para escolher com segurança: conferir o registro, entender a abordagem, combinar o prático e perceber se o vínculo funciona.</description>
+</item>
+<item>
+  <title>Como saber se é hora de fazer terapia</title>
+  <link>https://site.useconsultapsi.com.br/blog/quando-fazer-terapia</link>
+  <guid>https://site.useconsultapsi.com.br/blog/quando-fazer-terapia</guid>
+  <pubDate>Wed, 30 Dec 2026 15:00:00 GMT</pubDate>
+  <category>Para pacientes</category>
+  <description>Sinais de que pode ser hora de buscar uma psicóloga, mitos que fazem as pessoas adiarem e o que esperar da primeira sessão.</description>
+</item>
+<item>
+  <title>Faltas no consultório: como reduzir com confirmação e regras claras</title>
+  <link>https://site.useconsultapsi.com.br/blog/como-reduzir-faltas-consultorio</link>
+  <guid>https://site.useconsultapsi.com.br/blog/como-reduzir-faltas-consultorio</guid>
+  <pubDate>Wed, 30 Dec 2026 15:00:00 GMT</pubDate>
+  <category>Para psicólogas</category>
+  <description>Contrato com política de faltas, confirmação antes da sessão e acompanhamento mensal - um guia prático para psicólogas reduzirem faltas sem desgastar o vínculo.</description>
+</item>
+<item>
+  <title>Psicólogo ou psiquiatra: quando procurar cada um</title>
+  <link>https://site.useconsultapsi.com.br/blog/psicologo-ou-psiquiatra</link>
+  <guid>https://site.useconsultapsi.com.br/blog/psicologo-ou-psiquiatra</guid>
+  <pubDate>Wed, 30 Dec 2026 15:00:00 GMT</pubDate>
+  <category>Para pacientes</category>
+  <description>Veja o que faz a psicóloga, o que faz o psiquiatra, quando procurar cada um e por que, muitas vezes, o melhor caminho é contar com os dois.</description>
+</item>
+<item>
+  <title>Terapeuta, psicólogo e psicanalista: qual a diferença?</title>
+  <link>https://site.useconsultapsi.com.br/blog/terapeuta-psicologo-psicanalista-diferenca</link>
+  <guid>https://site.useconsultapsi.com.br/blog/terapeuta-psicologo-psicanalista-diferenca</guid>
+  <pubDate>Wed, 30 Dec 2026 15:00:00 GMT</pubDate>
+  <category>Para pacientes</category>
+  <description>Entenda o que cada profissional estuda, o que a lei exige de cada um e como saber se quem vai cuidar de você tem formação e registro.</description>
+</item>
+</channel>
+</rss>
