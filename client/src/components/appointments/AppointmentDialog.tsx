@@ -215,7 +215,7 @@ function AppointmentContent({
         {missed && (
           <InfoBanner variant="info" title={a.status === "missed" ? "O paciente faltou sem avisar" : "O paciente faltou e avisou"}>
             {a.status === "missed"
-              ? "Esta falta entra na cobrança do mês, no Fechamento. Sessão que passa sem confirmação é marcada como falta automaticamente; se o paciente veio ou avisou, use Editar para trocar o status."
+              ? "Esta falta entra na cobrança do mês, no Fechamento. Se o paciente veio ou avisou, use Editar para trocar o status."
               : "Esta falta não entra na cobrança do mês."}{" "}
             Para repor, agende uma nova sessão.
           </InfoBanner>

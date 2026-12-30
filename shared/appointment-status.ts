@@ -4,10 +4,11 @@
 export const MISSED = "missed";
 
 /**
- * From this date on, a session whose time passed without the patient confirming becomes
- * "missed" (faltou sem aviso, charged). Older sessions stay "a confirmar" for the user to decide.
+ * From this date on, a session whose time passed without anyone changing its status becomes
+ * "completed" (most sessions happen; the psychologist marks the misses). Older sessions stay
+ * "a confirmar" for the user to decide.
  */
-export const AUTO_MISSED_FROM = "2027-01-01";
+export const AUTO_COMPLETE_FROM = "2027-01-01";
 export const MISSED_NOTICE = "missed-notice";
 
 export const APPOINTMENT_STATUSES = [

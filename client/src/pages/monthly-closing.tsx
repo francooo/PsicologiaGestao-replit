@@ -142,7 +142,7 @@ export default function MonthlyClosingPage() {
           <PageHeader
             className="mb-6"
             title="Fechamento do mês"
-            subtitle="Sessão confirmada que passou conta como realizada; sem confirmação, conta como falta sem aviso"
+            subtitle="Sessão que passou conta como realizada; as faltas você marca na agenda ou aqui"
             actions={
               <button
                 type="button"

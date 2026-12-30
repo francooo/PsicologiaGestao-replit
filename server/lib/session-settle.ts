@@ -1,14 +1,16 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../db";
 import { appointments } from "@shared/schema";
-import { AUTO_MISSED_FROM, MISSED } from "@shared/appointment-status";
+import { AUTO_COMPLETE_FROM } from "@shared/appointment-status";
 import { todaySaoPaulo } from "./companies";
 
-// Once a session's time has passed, its confirmation decides what happened:
-// - confirmed → completed (the patient confirmed and the session happened);
-// - not confirmed ("Aguardando" or "Primeira sessão") → missed, charged in the Fechamento do mês.
-//   Only for sessions from AUTO_MISSED_FROM on; older ones stay "a confirmar" (decided by the user).
-// WhatsApp booking requests the clinic never approved (pending-confirmation) are left alone.
+// Once a session's time has passed, it is taken as done unless someone said otherwise:
+// - confirmed → completed;
+// - "Aguardando" or "Primeira sessão" → completed too, from AUTO_COMPLETE_FROM on (older ones stay
+//   "a confirmar"). Misses are marked by hand (decided by the user on 2026-12-30: most sessions
+//   happen, so the psychologist only changes the few that didn't).
+// Statuses someone set (missed, missed-notice, canceled) are kept. WhatsApp booking requests the
+// clinic never approved (pending-confirmation) are left alone.
 
 const UNCONFIRMED = ["scheduled", "first-session"];
 
@@ -27,7 +29,7 @@ export function sessionPassed(date: unknown, endTime: unknown, today = todaySaoP
 export function settledStatus(s: { date: unknown; endTime: unknown; status: string }, today = todaySaoPaulo(), now = nowSaoPaulo()) {
   if (!sessionPassed(s.date, s.endTime, today, now)) return null;
   if (s.status === "confirmed") return "completed";
-  if (UNCONFIRMED.includes(s.status) && isoDate(s.date) >= AUTO_MISSED_FROM) return MISSED;
+  if (UNCONFIRMED.includes(s.status) && isoDate(s.date) >= AUTO_COMPLETE_FROM) return "completed";
   return null;
 }
 
@@ -38,24 +40,11 @@ export function settledStatus(s: { date: unknown; endTime: unknown; status: stri
 export async function settlePastSessions<T extends { id: number; date: unknown; endTime: unknown; status: string }>(companyId: number, rows: T[]) {
   const today = todaySaoPaulo();
   const now = nowSaoPaulo();
-  const completed: number[] = [];
-  const missed: number[] = [];
-  for (const r of rows) {
-    const next = settledStatus(r, today, now);
-    if (next === "completed") completed.push(r.id);
-    if (next === MISSED) missed.push(r.id);
+  const done = rows.filter((r) => settledStatus(r, today, now) === "completed");
+  if (done.length) {
+    const ids = done.map((r) => r.id);
+    await db.update(appointments).set({ status: "completed" }).where(and(eq(appointments.companyId, companyId), inArray(appointments.id, ids)));
+    for (const r of done) r.status = "completed";
   }
-  if (completed.length) {
-    await db.update(appointments).set({ status: "completed" }).where(and(eq(appointments.companyId, companyId), inArray(appointments.id, completed)));
-  }
-  if (missed.length) {
-    await db.update(appointments).set({ status: MISSED }).where(and(eq(appointments.companyId, companyId), inArray(appointments.id, missed)));
-  }
-  const done = new Set(completed);
-  const miss = new Set(missed);
-  for (const r of rows) {
-    if (done.has(r.id)) r.status = "completed";
-    if (miss.has(r.id)) r.status = MISSED;
-  }
-  return completed.length + missed.length;
+  return done.length;
 }

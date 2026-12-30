@@ -9361,7 +9361,7 @@ import { and as and18, asc as asc3, eq as eq26, inArray as inArray4 } from "driz
 
 // shared/appointment-status.ts
 var MISSED = "missed";
-var AUTO_MISSED_FROM = "2027-01-01";
+var AUTO_COMPLETE_FROM = "2027-01-01";
 var MISSED_NOTICE = "missed-notice";
 var isMissedStatus = (s) => s === MISSED || s === MISSED_NOTICE;
 
@@ -12874,32 +12874,19 @@ function sessionPassed(date3, endTime, today = todaySaoPaulo(), now = nowSaoPaul
 function settledStatus(s, today = todaySaoPaulo(), now = nowSaoPaulo()) {
   if (!sessionPassed(s.date, s.endTime, today, now)) return null;
   if (s.status === "confirmed") return "completed";
-  if (UNCONFIRMED.includes(s.status) && isoDate2(s.date) >= AUTO_MISSED_FROM) return MISSED;
+  if (UNCONFIRMED.includes(s.status) && isoDate2(s.date) >= AUTO_COMPLETE_FROM) return "completed";
   return null;
 }
 async function settlePastSessions(companyId, rows2) {
   const today = todaySaoPaulo();
   const now = nowSaoPaulo();
-  const completed = [];
-  const missed = [];
-  for (const r of rows2) {
-    const next = settledStatus(r, today, now);
-    if (next === "completed") completed.push(r.id);
-    if (next === MISSED) missed.push(r.id);
+  const done = rows2.filter((r) => settledStatus(r, today, now) === "completed");
+  if (done.length) {
+    const ids = done.map((r) => r.id);
+    await db.update(appointments).set({ status: "completed" }).where(and25(eq33(appointments.companyId, companyId), inArray8(appointments.id, ids)));
+    for (const r of done) r.status = "completed";
   }
-  if (completed.length) {
-    await db.update(appointments).set({ status: "completed" }).where(and25(eq33(appointments.companyId, companyId), inArray8(appointments.id, completed)));
-  }
-  if (missed.length) {
-    await db.update(appointments).set({ status: MISSED }).where(and25(eq33(appointments.companyId, companyId), inArray8(appointments.id, missed)));
-  }
-  const done = new Set(completed);
-  const miss = new Set(missed);
-  for (const r of rows2) {
-    if (done.has(r.id)) r.status = "completed";
-    if (miss.has(r.id)) r.status = MISSED;
-  }
-  return completed.length + missed.length;
+  return done.length;
 }
 
 // server/routes/monthly-closing.ts
