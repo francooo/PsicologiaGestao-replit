@@ -277,3 +277,103 @@ export function buildFollowup(records: string[], patient: { fullName?: string | 
   const user = records.map((r) => pseudonymize(r, patient)).join("\n\n");
   return completeJson("clinical buildFollowup", FOLLOWUP_SYSTEM, `Registros das sessões:\n\n${user}`, followupSchema, 3000);
 }
+
+// ========== Documentos escritos pela IA (fase 2 dos Documentos) ==========
+
+const sectionList = z.preprocess(
+  (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []),
+  z.array(z.object({ titulo: str, paragrafos: strList })),
+);
+export const aiDocumentDraftSchema = z.object({ secoes: sectionList, passos: strList, missing: strList });
+export type AiDocumentDraft = z.output<typeof aiDocumentDraftSchema>;
+
+const DOC_RULES = `${BASE_RULES}
+- Os registros vêm marcados S1, S2... (do mais antigo ao mais recente), com a data de cada sessão. Não cite os códigos S1, S2 no texto.
+- Inclua somente o necessário para a finalidade informada. Detalhes íntimos que não respondem à finalidade ficam de fora (sigilo profissional).
+- Parágrafos curtos, sem listas com marcadores, sem títulos dentro dos parágrafos.
+- Em "missing", liste em frases curtas o que a psicóloga precisaria completar e não estava nos registros.`;
+
+const REPORT_SYSTEM = `Você ajuda psicólogas a redigir um RELATÓRIO PSICOLÓGICO, no modelo da Resolução CFP nº 06/2019, a partir dos registros do prontuário que ELA escreveu. Você redige; ela revisa, completa e assina.
+
+${DOC_RULES}
+- "Procedimento": diga quantas sessões constam nos registros, o período (primeira e última data) e que se trata de acompanhamento psicológico; não invente técnicas ou testes que não estejam escritos.
+- "Conclusão": responda à finalidade só até onde os registros sustentam. Se não sustentam, diga isso de forma objetiva e registre em "missing".
+
+Formato do JSON:
+{
+  "secoes": [
+    {"titulo": "Descrição da demanda", "paragrafos": ["..."]},
+    {"titulo": "Procedimento", "paragrafos": ["..."]},
+    {"titulo": "Análise", "paragrafos": ["..."]},
+    {"titulo": "Conclusão", "paragrafos": ["..."]}
+  ],
+  "passos": [],
+  "missing": ["..."]
+}`;
+
+const REFERRAL_SYSTEM = `Você ajuda psicólogas a redigir uma carta de ENCAMINHAMENTO para outro profissional, a partir dos registros do prontuário que ELA escreveu e do motivo que ela informou. Você redige; ela revisa e assina.
+
+${DOC_RULES}
+- Seja breve: no máximo 2 parágrafos por seção. Foque no motivo do encaminhamento e no que pode ajudar o outro profissional.
+
+Formato do JSON:
+{
+  "secoes": [
+    {"titulo": "Motivo do encaminhamento", "paragrafos": ["..."]},
+    {"titulo": "Breve histórico do acompanhamento", "paragrafos": ["..."]},
+    {"titulo": "O que se espera da avaliação", "paragrafos": ["..."]}
+  ],
+  "passos": [],
+  "missing": ["..."]
+}`;
+
+const MATERIAL_SYSTEM = `Você ajuda psicólogas a preparar um MATERIAL DE APOIO para o paciente levar para casa (psicoeducação ou exercício), sobre o tema que ELA informou. Ela revisa antes de entregar.
+
+Regras obrigatórias:
+- Escreva para o paciente, na segunda pessoa ("você"), em português do Brasil simples, acolhedor e sem jargão.
+- Conteúdo geral e amplamente aceito na psicologia. Não faça diagnóstico, não cite CID, não fale de remédios, não prometa resultados.
+- Não mencione fatos da vida de nenhum paciente: o material é genérico sobre o tema.
+- Se o tema envolver sofrimento intenso, crise ou pensamentos de morte, inclua um parágrafo final lembrando que, em momentos de crise, é possível ligar 188 (CVV, gratuito, 24 horas) ou 192 (SAMU), além de falar com a psicóloga.
+- Parágrafos curtos. A primeira seção tem como "titulo" o título do material.
+- "passos": só quando o formato pedir exercício; cada passo é uma frase curta e prática, de 4 a 8 passos. Caso contrário, [].
+- Em "missing", devolva [].
+- Responda apenas com um objeto JSON válido, sem texto antes ou depois.
+
+Formato do JSON:
+{
+  "secoes": [
+    {"titulo": "título do material", "paragrafos": ["introdução ao tema..."]},
+    {"titulo": "subtítulo", "paragrafos": ["..."]}
+  ],
+  "passos": ["..."],
+  "missing": []
+}`;
+
+type PatientIds = { fullName?: string | null; cpf?: string | null };
+const recordsBlock = (records: string[], patient: PatientIds) => `Registros das sessões:\n\n${records.map((r) => pseudonymize(r, patient)).join("\n\n")}`;
+
+/** Draft of a psychological report from the records (labeled S1..Sn) and the stated purpose. */
+export function draftReport(input: { recipient: string; question: string; records: string[]; patient: PatientIds }) {
+  const user = `Solicitante: ${pseudonymize(input.recipient.slice(0, 200), input.patient)}
+Finalidade (o que o relatório precisa responder): ${pseudonymize(input.question.slice(0, 1200), input.patient)}
+
+${recordsBlock(input.records, input.patient)}`;
+  return completeJson("clinical draftReport", REPORT_SYSTEM, user, aiDocumentDraftSchema, 2500);
+}
+
+/** Draft of a referral letter to another professional. */
+export function draftReferral(input: { professional: string; reason: string; records: string[]; patient: PatientIds }) {
+  const user = `Profissional de destino: ${input.professional.slice(0, 120)}
+Motivo informado pela psicóloga: ${pseudonymize(input.reason.slice(0, 1200), input.patient)}
+
+${recordsBlock(input.records, input.patient)}`;
+  return completeJson("clinical draftReferral", REFERRAL_SYSTEM, user, aiDocumentDraftSchema, 1800);
+}
+
+/** Support material for the patient on a topic (no record is read). */
+export function draftSupportMaterial(input: { topic: string; format: "explicacao" | "exercicio" | "ambos"; patient: PatientIds }) {
+  const formats = { explicacao: "explicação do tema", exercicio: "exercício prático", ambos: "explicação do tema seguida de um exercício prático" };
+  const user = `Tema: ${pseudonymize(input.topic.slice(0, 300), input.patient)}
+Formato: ${formats[input.format]}`;
+  return completeJson("clinical draftSupportMaterial", MATERIAL_SYSTEM, user, aiDocumentDraftSchema, 1800);
+}

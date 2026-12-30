@@ -2952,10 +2952,10 @@ async function asaas(method, path3, body) {
     },
     body: body === void 0 ? void 0 : JSON.stringify(body)
   });
-  const text5 = await res.text();
+  const text7 = await res.text();
   let json = void 0;
   try {
-    json = text5 ? JSON.parse(text5) : void 0;
+    json = text7 ? JSON.parse(text7) : void 0;
   } catch {
   }
   if (!res.ok) {
@@ -3670,18 +3670,18 @@ async function takenLogin(username, email, caller) {
   const byUsername = !byEmail && username ? await storage.getUserByUsername(username) : void 0;
   const existing = byEmail ?? byUsername;
   if (!existing) return null;
-  const field = byEmail ? "email" : "username";
+  const field2 = byEmail ? "email" : "username";
   const what = byEmail ? "e-mail" : "usu\xE1rio";
   if (caller) {
     if (existing.id === caller.id) {
-      return { field, userId: existing.id, message: `Este \xE9 o seu pr\xF3prio ${what} de acesso. Se voc\xEA tamb\xE9m atende, use o seu acesso em vez de criar outro.` };
+      return { field: field2, userId: existing.id, message: `Este \xE9 o seu pr\xF3prio ${what} de acesso. Se voc\xEA tamb\xE9m atende, use o seu acesso em vez de criar outro.` };
     }
     const member = (await storage.getAllUsers(caller.companyId)).some((u) => u.id === existing.id);
     if (member) {
-      return { field, userId: existing.id, message: `Este ${what} j\xE1 pertence a ${existing.fullName}, que j\xE1 tem acesso \xE0 cl\xEDnica. Use o usu\xE1rio dela em vez de criar outro.` };
+      return { field: field2, userId: existing.id, message: `Este ${what} j\xE1 pertence a ${existing.fullName}, que j\xE1 tem acesso \xE0 cl\xEDnica. Use o usu\xE1rio dela em vez de criar outro.` };
     }
   }
-  return { field, message: byEmail ? "Este e-mail j\xE1 est\xE1 cadastrado no sistema. Use outro e-mail." : "Este usu\xE1rio j\xE1 est\xE1 em uso. Escolha outro." };
+  return { field: field2, message: byEmail ? "Este e-mail j\xE1 est\xE1 cadastrado no sistema. Use outro e-mail." : "Este usu\xE1rio j\xE1 est\xE1 em uso. Escolha outro." };
 }
 
 // server/lib/last-access.ts
@@ -4657,11 +4657,11 @@ ${textContent}`
       // Room for the model's reasoning tokens plus a ~1500-token answer
       max_tokens: 4e3
     });
-    const text5 = completion.choices[0]?.message?.content;
-    if (!text5) {
+    const text7 = completion.choices[0]?.message?.content;
+    if (!text7) {
       throw new Error("A IA retornou uma resposta vazia.");
     }
-    return { summary: text5, model: GROQ_TEXT_MODEL };
+    return { summary: text7, model: GROQ_TEXT_MODEL };
   } catch (error) {
     if (error instanceof UnsupportedFormatError) throw error;
     const err = error;
@@ -4918,10 +4918,10 @@ async function aiTrialQuota(req, res, next) {
 // server/lib/patients.ts
 init_storage();
 var PatientCreateError = class extends Error {
-  constructor(message, status = 400, field) {
+  constructor(message, status = 400, field2) {
     super(message);
     this.status = status;
-    this.field = field;
+    this.field = field2;
   }
 };
 function isPatientOwned(patient, psychologistId, userId) {
@@ -4964,8 +4964,8 @@ var BASE_RULES = `Regras obrigat\xF3rias:
 - N\xE3o fa\xE7a diagn\xF3stico, n\xE3o sugira CID, n\xE3o use r\xF3tulos diagn\xF3sticos que n\xE3o estejam escritos no texto.
 - Linguagem t\xE9cnica, objetiva e respeitosa, em portugu\xEAs do Brasil, na terceira pessoa ("o(a) paciente").
 - Responda apenas com um objeto JSON v\xE1lido, sem texto antes ou depois.`;
-function pseudonymize(text5, patient) {
-  let out = text5;
+function pseudonymize(text7, patient) {
+  let out = text7;
   const parts = (patient.fullName ?? "").split(/\s+/).map((p) => p.trim()).filter((p) => p.length >= 3);
   const names = [patient.fullName?.trim() ?? "", ...parts].filter(Boolean).sort((a, b) => b.length - a.length);
   for (const n of names) {
@@ -4980,11 +4980,11 @@ function pseudonymize(text5, patient) {
   }
   return out;
 }
-function parseJson(text5) {
+function parseJson(text7) {
   try {
-    return JSON.parse(text5);
+    return JSON.parse(text7);
   } catch {
-    const m = text5.match(/\{[\s\S]*\}/);
+    const m = text7.match(/\{[\s\S]*\}/);
     if (!m) throw new AIServiceError("A IA n\xE3o devolveu um rascunho v\xE1lido. Tente de novo.");
     return JSON.parse(m[0]);
   }
@@ -5003,9 +5003,9 @@ async function completeJson(context, system, user, schema, maxTokens = 3e3) {
         max_tokens: maxTokens,
         response_format: { type: "json_object" }
       });
-      const text5 = completion.choices[0]?.message?.content;
-      if (!text5) throw new AIServiceError("A IA retornou uma resposta vazia.");
-      const parsed = schema.safeParse(parseJson(text5));
+      const text7 = completion.choices[0]?.message?.content;
+      if (!text7) throw new AIServiceError("A IA retornou uma resposta vazia.");
+      const parsed = schema.safeParse(parseJson(text7));
       if (!parsed.success) throw new AIServiceError("A IA n\xE3o devolveu um rascunho v\xE1lido. Tente de novo.");
       return parsed.data;
     } catch (error) {
@@ -5201,6 +5201,92 @@ function buildFollowup(records, patient) {
   return completeJson("clinical buildFollowup", FOLLOWUP_SYSTEM, `Registros das sess\xF5es:
 
 ${user}`, followupSchema, 3e3);
+}
+var sectionList = z7.preprocess(
+  (v) => Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : [],
+  z7.array(z7.object({ titulo: str, paragrafos: strList }))
+);
+var aiDocumentDraftSchema = z7.object({ secoes: sectionList, passos: strList, missing: strList });
+var DOC_RULES = `${BASE_RULES}
+- Os registros v\xEAm marcados S1, S2... (do mais antigo ao mais recente), com a data de cada sess\xE3o. N\xE3o cite os c\xF3digos S1, S2 no texto.
+- Inclua somente o necess\xE1rio para a finalidade informada. Detalhes \xEDntimos que n\xE3o respondem \xE0 finalidade ficam de fora (sigilo profissional).
+- Par\xE1grafos curtos, sem listas com marcadores, sem t\xEDtulos dentro dos par\xE1grafos.
+- Em "missing", liste em frases curtas o que a psic\xF3loga precisaria completar e n\xE3o estava nos registros.`;
+var REPORT_SYSTEM = `Voc\xEA ajuda psic\xF3logas a redigir um RELAT\xD3RIO PSICOL\xD3GICO, no modelo da Resolu\xE7\xE3o CFP n\xBA 06/2019, a partir dos registros do prontu\xE1rio que ELA escreveu. Voc\xEA redige; ela revisa, completa e assina.
+
+${DOC_RULES}
+- "Procedimento": diga quantas sess\xF5es constam nos registros, o per\xEDodo (primeira e \xFAltima data) e que se trata de acompanhamento psicol\xF3gico; n\xE3o invente t\xE9cnicas ou testes que n\xE3o estejam escritos.
+- "Conclus\xE3o": responda \xE0 finalidade s\xF3 at\xE9 onde os registros sustentam. Se n\xE3o sustentam, diga isso de forma objetiva e registre em "missing".
+
+Formato do JSON:
+{
+  "secoes": [
+    {"titulo": "Descri\xE7\xE3o da demanda", "paragrafos": ["..."]},
+    {"titulo": "Procedimento", "paragrafos": ["..."]},
+    {"titulo": "An\xE1lise", "paragrafos": ["..."]},
+    {"titulo": "Conclus\xE3o", "paragrafos": ["..."]}
+  ],
+  "passos": [],
+  "missing": ["..."]
+}`;
+var REFERRAL_SYSTEM = `Voc\xEA ajuda psic\xF3logas a redigir uma carta de ENCAMINHAMENTO para outro profissional, a partir dos registros do prontu\xE1rio que ELA escreveu e do motivo que ela informou. Voc\xEA redige; ela revisa e assina.
+
+${DOC_RULES}
+- Seja breve: no m\xE1ximo 2 par\xE1grafos por se\xE7\xE3o. Foque no motivo do encaminhamento e no que pode ajudar o outro profissional.
+
+Formato do JSON:
+{
+  "secoes": [
+    {"titulo": "Motivo do encaminhamento", "paragrafos": ["..."]},
+    {"titulo": "Breve hist\xF3rico do acompanhamento", "paragrafos": ["..."]},
+    {"titulo": "O que se espera da avalia\xE7\xE3o", "paragrafos": ["..."]}
+  ],
+  "passos": [],
+  "missing": ["..."]
+}`;
+var MATERIAL_SYSTEM = `Voc\xEA ajuda psic\xF3logas a preparar um MATERIAL DE APOIO para o paciente levar para casa (psicoeduca\xE7\xE3o ou exerc\xEDcio), sobre o tema que ELA informou. Ela revisa antes de entregar.
+
+Regras obrigat\xF3rias:
+- Escreva para o paciente, na segunda pessoa ("voc\xEA"), em portugu\xEAs do Brasil simples, acolhedor e sem jarg\xE3o.
+- Conte\xFAdo geral e amplamente aceito na psicologia. N\xE3o fa\xE7a diagn\xF3stico, n\xE3o cite CID, n\xE3o fale de rem\xE9dios, n\xE3o prometa resultados.
+- N\xE3o mencione fatos da vida de nenhum paciente: o material \xE9 gen\xE9rico sobre o tema.
+- Se o tema envolver sofrimento intenso, crise ou pensamentos de morte, inclua um par\xE1grafo final lembrando que, em momentos de crise, \xE9 poss\xEDvel ligar 188 (CVV, gratuito, 24 horas) ou 192 (SAMU), al\xE9m de falar com a psic\xF3loga.
+- Par\xE1grafos curtos. A primeira se\xE7\xE3o tem como "titulo" o t\xEDtulo do material.
+- "passos": s\xF3 quando o formato pedir exerc\xEDcio; cada passo \xE9 uma frase curta e pr\xE1tica, de 4 a 8 passos. Caso contr\xE1rio, [].
+- Em "missing", devolva [].
+- Responda apenas com um objeto JSON v\xE1lido, sem texto antes ou depois.
+
+Formato do JSON:
+{
+  "secoes": [
+    {"titulo": "t\xEDtulo do material", "paragrafos": ["introdu\xE7\xE3o ao tema..."]},
+    {"titulo": "subt\xEDtulo", "paragrafos": ["..."]}
+  ],
+  "passos": ["..."],
+  "missing": []
+}`;
+var recordsBlock = (records, patient) => `Registros das sess\xF5es:
+
+${records.map((r) => pseudonymize(r, patient)).join("\n\n")}`;
+function draftReport(input) {
+  const user = `Solicitante: ${pseudonymize(input.recipient.slice(0, 200), input.patient)}
+Finalidade (o que o relat\xF3rio precisa responder): ${pseudonymize(input.question.slice(0, 1200), input.patient)}
+
+${recordsBlock(input.records, input.patient)}`;
+  return completeJson("clinical draftReport", REPORT_SYSTEM, user, aiDocumentDraftSchema, 2500);
+}
+function draftReferral(input) {
+  const user = `Profissional de destino: ${input.professional.slice(0, 120)}
+Motivo informado pela psic\xF3loga: ${pseudonymize(input.reason.slice(0, 1200), input.patient)}
+
+${recordsBlock(input.records, input.patient)}`;
+  return completeJson("clinical draftReferral", REFERRAL_SYSTEM, user, aiDocumentDraftSchema, 1800);
+}
+function draftSupportMaterial(input) {
+  const formats = { explicacao: "explica\xE7\xE3o do tema", exercicio: "exerc\xEDcio pr\xE1tico", ambos: "explica\xE7\xE3o do tema seguida de um exerc\xEDcio pr\xE1tico" };
+  const user = `Tema: ${pseudonymize(input.topic.slice(0, 300), input.patient)}
+Formato: ${formats[input.format]}`;
+  return completeJson("clinical draftSupportMaterial", MATERIAL_SYSTEM, user, aiDocumentDraftSchema, 1800);
 }
 
 // server/routes/patient-records.ts
@@ -7918,9 +8004,9 @@ router12.patch("/companies/:id", async (req, res) => {
       const [after] = await tx.update(companies).set(values).where(eq21(companies.id, id2)).returning(subscriptionColumns);
       const from = withSubscription(before);
       const to = withSubscription(after);
-      for (const field of Object.keys(eventFor)) {
-        if (!(field in parsed.data) || from[field] === to[field]) continue;
-        await recordSubscriptionEvent(id2, eventFor[field](to[field]), { from: from[field], to: to[field] }, req.user.id, tx);
+      for (const field2 of Object.keys(eventFor)) {
+        if (!(field2 in parsed.data) || from[field2] === to[field2]) continue;
+        await recordSubscriptionEvent(id2, eventFor[field2](to[field2]), { from: from[field2], to: to[field2] }, req.user.id, tx);
       }
       return after;
     });
@@ -8684,10 +8770,10 @@ async function callRoute(auth, req) {
     redirect: "manual",
     signal: AbortSignal.timeout(5e4)
   });
-  const text5 = await res.text();
-  let body = text5;
+  const text7 = await res.text();
+  let body = text7;
   try {
-    body = text5 ? JSON.parse(text5) : null;
+    body = text7 ? JSON.parse(text7) : null;
   } catch {
   }
   return { status: res.status, ok: res.status >= 200 && res.status < 300, body };
@@ -8734,14 +8820,14 @@ function range(args) {
   if ((day(to).getTime() - day(from).getTime()) / 864e5 > MAX_RANGE_DAYS) throw new OperationError("Use um per\xEDodo de at\xE9 um ano.");
   return { from, to };
 }
-function isoDay2(v, field = "data") {
+function isoDay2(v, field2 = "data") {
   const s = String(v ?? "");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))) throw new OperationError(`${field} deve estar no formato AAAA-MM-DD.`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))) throw new OperationError(`${field2} deve estar no formato AAAA-MM-DD.`);
   return s;
 }
-function clock(v, field = "hor\xE1rio") {
+function clock(v, field2 = "hor\xE1rio") {
   const m = /^(\d{1,2}):(\d{2})/.exec(String(v ?? "").trim());
-  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) throw new OperationError(`${field} deve estar no formato HH:MM.`);
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) throw new OperationError(`${field2} deve estar no formato HH:MM.`);
   return `${m[1].padStart(2, "0")}:${m[2]}`;
 }
 var addMinutes = (t, minutes2) => {
@@ -9201,7 +9287,7 @@ function toWhatsAppNumber2(phone2) {
   if (digits3.length === 10 || digits3.length === 11) digits3 = `55${digits3}`;
   return digits3.length >= 12 && digits3.length <= 15 ? digits3 : null;
 }
-var whatsappLink = (phone2, text5) => `https://wa.me/${phone2 ?? ""}?text=${encodeURIComponent(text5)}`;
+var whatsappLink = (phone2, text7) => `https://wa.me/${phone2 ?? ""}?text=${encodeURIComponent(text7)}`;
 
 // server/lib/appointment-packages.ts
 init_db();
@@ -9534,7 +9620,7 @@ var brDate2 = (iso2) => iso2.split("-").reverse().join("/");
 var isCanceled = (s) => s === "canceled" || s === "cancelled";
 async function checkScheduleChange(req, appt, input, mode) {
   const companyId = req.companyId;
-  const fail3 = (status, message, field) => ({ ok: false, status, body: { message, field } });
+  const fail3 = (status, message, field2) => ({ ok: false, status, body: { message, field: field2 } });
   if (mode === "edit" && isCanceled(appt.status)) {
     return fail3(400, "Esta sess\xE3o est\xE1 cancelada. Use Remarcar para traz\xEA-la de volta em outra data.");
   }
@@ -10399,19 +10485,19 @@ var PATIENT_PARAMS = {
   responsavel: { type: "string", description: "Nome do respons\xE1vel legal (menor de idade)" },
   cpf_responsavel: { type: "string", description: "CPF do respons\xE1vel legal" }
 };
-function cpfOf(v, field) {
+function cpfOf(v, field2) {
   const d = digits2(v);
-  if (d.length !== 11) throw new OperationError(`${field} precisa ter 11 d\xEDgitos.`);
+  if (d.length !== 11) throw new OperationError(`${field2} precisa ter 11 d\xEDgitos.`);
   return d;
 }
-function phoneOf(v, field) {
+function phoneOf(v, field2) {
   const d = digits2(v);
-  if (d.length < 10 || d.length > 13) throw new OperationError(`${field} precisa ter DDD e n\xFAmero.`);
+  if (d.length < 10 || d.length > 13) throw new OperationError(`${field2} precisa ter DDD e n\xFAmero.`);
   return String(v).trim();
 }
 function patientBody(ctx, a) {
   const b = {};
-  const text5 = (v, max = 200) => String(v).trim().slice(0, max) || null;
+  const text7 = (v, max = 200) => String(v).trim().slice(0, max) || null;
   if (a.nome !== void 0) {
     const n = String(a.nome).trim();
     if (n.length < 3) throw new OperationError("Informe o nome completo.");
@@ -10430,12 +10516,12 @@ function patientBody(ctx, a) {
   if (a.cpf !== void 0) b.cpf = cpfOf(a.cpf, "cpf");
   if (a.genero !== void 0) b.gender = a.genero;
   if (a.estado_civil !== void 0) b.maritalStatus = a.estado_civil;
-  if (a.profissao !== void 0) b.profession = text5(a.profissao, 100);
-  if (a.endereco !== void 0) b.address = text5(a.endereco, 300);
-  if (a.contato_emergencia !== void 0) b.emergencyContactName = text5(a.contato_emergencia, 150);
+  if (a.profissao !== void 0) b.profession = text7(a.profissao, 100);
+  if (a.endereco !== void 0) b.address = text7(a.endereco, 300);
+  if (a.contato_emergencia !== void 0) b.emergencyContactName = text7(a.contato_emergencia, 150);
   if (a.telefone_emergencia !== void 0) b.emergencyContactPhone = phoneOf(a.telefone_emergencia, "telefone_emergencia");
-  if (a.convenio !== void 0) b.insuranceProvider = text5(a.convenio, 100);
-  if (a.responsavel !== void 0) b.legalGuardianName = text5(a.responsavel, 150);
+  if (a.convenio !== void 0) b.insuranceProvider = text7(a.convenio, 100);
+  if (a.responsavel !== void 0) b.legalGuardianName = text7(a.responsavel, 150);
   if (a.cpf_responsavel !== void 0) b.legalGuardianCpf = cpfOf(a.cpf_responsavel, "cpf_responsavel");
   return b;
 }
@@ -10935,11 +11021,11 @@ var RECEIPT_ISSUES = {
 };
 var brl = (v) => `R$ ${Number(v).toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`;
 var dmy = (iso2) => isoDate(iso2).split("-").reverse().join("/");
-function amountOf(v, field = "valor") {
+function amountOf(v, field2 = "valor") {
   const raw = String(v).replace(/[R$\s]/g, "");
   const thousands = raw.includes(",") || /^\d{1,3}(\.\d{3})+$/.test(raw);
   const n = Number(thousands ? raw.replace(/\./g, "").replace(",", ".") : raw);
-  if (!Number.isFinite(n) || n <= 0 || n > 1e6) throw new OperationError(`${field} inv\xE1lido.`);
+  if (!Number.isFinite(n) || n <= 0 || n > 1e6) throw new OperationError(`${field2} inv\xE1lido.`);
   return Math.round(n * 100) / 100;
 }
 function monthOf(v) {
@@ -11762,8 +11848,8 @@ async function confirmAction(ctx, id2) {
       }
       await auditOperation(ctx, action, p, body);
       const done = await finish("confirmed", { ok: true });
-      const text5 = op.doneFrom ? op.doneFrom(body, p.done) : p.done;
-      return { action: presentAction(done ?? action), message: await note(action, text5) };
+      const text7 = op.doneFrom ? op.doneFrom(body, p.done) : p.done;
+      return { action: presentAction(done ?? action), message: await note(action, text7) };
     }
     throw new BookingError("A\xE7\xE3o desconhecida.", 400);
   } catch (error) {
@@ -11779,8 +11865,8 @@ async function confirmAction(ctx, id2) {
 async function cancelAction(ctx, id2) {
   const action = await ownAction(ctx, id2);
   const done = await resolve(action.id, "cancelled", null);
-  const text5 = action.type === "room_booking.cancel" ? "Tudo bem, a reserva continua de p\xE9." : action.type === "room_booking.create" ? "Tudo bem, n\xE3o fiz a reserva." : "Tudo bem, n\xE3o fiz nada.";
-  return { action: presentAction(done ?? action), message: await note(action, text5) };
+  const text7 = action.type === "room_booking.cancel" ? "Tudo bem, a reserva continua de p\xE9." : action.type === "room_booking.create" ? "Tudo bem, n\xE3o fiz a reserva." : "Tudo bem, n\xE3o fiz nada.";
+  return { action: presentAction(done ?? action), message: await note(action, text7) };
 }
 async function auditOperation(ctx, action, p, body) {
   const id2 = body && typeof body === "object" ? Number(body.id ?? body.appointment?.id ?? body.package?.id) : NaN;
@@ -11987,8 +12073,8 @@ function toChat(m) {
   }
   return { role: "user", content: m.content };
 }
-async function runAgent(ctx, conversationId, text5, viaAudio) {
-  const userMessage = await save(conversationId, { role: "user", content: text5, viaAudio });
+async function runAgent(ctx, conversationId, text7, viaAudio) {
+  const userMessage = await save(conversationId, { role: "user", content: text7, viaAudio });
   const tools = toolDefinitions(ctx);
   const messages = [{ role: "system", content: systemPrompt(ctx) }, ...await history(conversationId)];
   let actionId;
@@ -12136,9 +12222,9 @@ router13.post("/transcribe", aiTrialQuota, (req, res) => {
         },
         { timeout: 3e4, maxRetries: 1 }
       );
-      const text5 = (result.text ?? "").trim();
-      if (!text5) return res.status(422).json({ message: "N\xE3o consegui entender o \xE1udio. Tente falar mais perto do microfone." });
-      res.json({ text: text5 });
+      const text7 = (result.text ?? "").trim();
+      if (!text7) return res.status(422).json({ message: "N\xE3o consegui entender o \xE1udio. Tente falar mais perto do microfone." });
+      res.json({ text: text7 });
     } catch (error) {
       logGroqError("agent transcribe", STT_MODEL, error);
       if (error.status === 429)
@@ -12554,7 +12640,7 @@ router15.post("/twilio/status", async (req, res) => {
   }
 });
 var xml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-var twiml = (res, text5) => res.type("text/xml").send(text5 ? `<?xml version="1.0" encoding="UTF-8"?><Response><Message>${xml(text5)}</Message></Response>` : "<Response/>");
+var twiml = (res, text7) => res.type("text/xml").send(text7 ? `<?xml version="1.0" encoding="UTF-8"?><Response><Message>${xml(text7)}</Message></Response>` : "<Response/>");
 async function findConfirmation(repliedSid, fromDigits) {
   const cols = {
     id: whatsappMessages.id,
@@ -13643,10 +13729,10 @@ init_db();
 init_schema();
 import { and as and28, asc as asc8, eq as eq37, inArray as inArray11, isNull as isNull9, sql as sql14 } from "drizzle-orm";
 var CrmError = class extends Error {
-  constructor(message, status = 400, field) {
+  constructor(message, status = 400, field2) {
     super(message);
     this.status = status;
-    this.field = field;
+    this.field = field2;
   }
 };
 function viewerOf(req) {
@@ -14228,8 +14314,8 @@ router20.patch(
   "/fields/:id",
   h("field update", async (req, res) => {
     const scope = writeScope(req);
-    const [field] = await db.select().from(crmCustomFields).where(and29(eq38(crmCustomFields.id, id(req.params.id)), ownedBy(crmCustomFields, scope)));
-    if (!field) throw notFound();
+    const [field2] = await db.select().from(crmCustomFields).where(and29(eq38(crmCustomFields.id, id(req.params.id)), ownedBy(crmCustomFields, scope)));
+    if (!field2) throw notFound();
     const body = z22.object({
       label: name("o nome do campo").optional(),
       options: z22.array(z22.string().trim().min(1).max(LIMITS.name)).max(LIMITS.fieldOptions).optional(),
@@ -14238,10 +14324,10 @@ router20.patch(
       pipelineId: z22.number().int().positive().nullable().optional()
     }).parse(req.body);
     if (body.pipelineId && !await ownPipeline(scope, body.pipelineId)) throw new CrmError("Funil inv\xE1lido.", 400, "pipelineId");
-    if (body.options && ["select", "multiselect"].includes(field.type) && body.options.length === 0) {
+    if (body.options && ["select", "multiselect"].includes(field2.type) && body.options.length === 0) {
       throw new CrmError("Informe ao menos uma op\xE7\xE3o da lista.", 400, "options");
     }
-    await db.update(crmCustomFields).set({ ...body, ...body.options ? { options: Array.from(new Set(body.options)) } : {} }).where(eq38(crmCustomFields.id, field.id));
+    await db.update(crmCustomFields).set({ ...body, ...body.options ? { options: Array.from(new Set(body.options)) } : {} }).where(eq38(crmCustomFields.id, field2.id));
     res.json({ ok: true });
   })
 );
@@ -14285,12 +14371,12 @@ router20.post(
 async function reorder(ids, update) {
   for (let i = 0; i < ids.length; i++) await update(ids[i], i);
 }
-async function assertUnder(table, scope, limit, what, field) {
+async function assertUnder(table, scope, limit, what, field2) {
   const [{ n }] = await db.select({ n: sql15`count(*)::int` }).from(table).where(and29(ownedBy(table, scope), isNull10(table.archivedAt)));
-  if (n >= limit) throw new CrmError(`Limite de ${limit} ${what}. Arquive alguma antes.`, 400, field);
+  if (n >= limit) throw new CrmError(`Limite de ${limit} ${what}. Arquive alguma antes.`, 400, field2);
 }
-async function assertUniqueName(query, message, field = "name") {
-  if ((await query).length > 0) throw new CrmError(message, 400, field);
+async function assertUniqueName(query, message, field2 = "name") {
+  if ((await query).length > 0) throw new CrmError(message, 400, field2);
 }
 router20.get(
   "/summary",
@@ -15913,9 +15999,9 @@ var checkAuth3 = (req, res, next) => {
   next();
 };
 router28.use(checkAuth3);
-function substituteVariables(text5, patientName, psychologistName) {
+function substituteVariables(text7, patientName, psychologistName) {
   const firstName = patientName.split(" ")[0];
-  return text5.replace(/\{patient_name\}/g, firstName).replace(/\{patient_full_name\}/g, patientName).replace(/\{psychologist_name\}/g, psychologistName);
+  return text7.replace(/\{patient_name\}/g, firstName).replace(/\{patient_full_name\}/g, patientName).replace(/\{psychologist_name\}/g, psychologistName);
 }
 async function canAccessPatient(req, patientRow) {
   const user = req.user;
@@ -16309,7 +16395,7 @@ init_storage();
 import { createHash } from "crypto";
 import { and as and36, desc as desc13, eq as eq49, inArray as inArray13, isNull as isNull13 } from "drizzle-orm";
 var CONSENT_LINK_DAYS = 7;
-var sha256 = (text5) => createHash("sha256").update(text5, "utf8").digest("hex");
+var sha256 = (text7) => createHash("sha256").update(text7, "utf8").digest("hex");
 function ageOf(birthDate2, now = /* @__PURE__ */ new Date()) {
   if (!birthDate2) return null;
   const [y, m, d] = birthDate2.split("-").map(Number);
@@ -16559,15 +16645,15 @@ async function findByToken(token) {
   const [row] = await db.select().from(sessionConsents).where(eq51(sessionConsents.tokenHash, sha256(token)));
   return row ? expireIfDue(row) : null;
 }
-function splitTerm(text5) {
-  const blocks = text5.split("\n\n");
+function splitTerm(text7) {
+  const blocks = text7.split("\n\n");
   const header = blocks[0];
   const declaration = blocks[blocks.length - 1];
-  const sections = blocks.slice(1, -1).map((b) => {
+  const sections2 = blocks.slice(1, -1).map((b) => {
     const i = b.indexOf("\n");
     return { title: b.slice(0, i), body: b.slice(i + 1) };
   });
-  return { header, sections, declaration };
+  return { header, sections: sections2, declaration };
 }
 var audit5 = (c, req, action, details) => auditClinical({
   companyId: c.companyId,
@@ -16999,12 +17085,14 @@ var transcripts_default = router32;
 // server/routes/followups.ts
 init_db();
 init_patient_schema();
-init_storage();
 import { Router as Router33 } from "express";
+import { and as and41, eq as eq54 } from "drizzle-orm";
+
+// server/lib/clinical-material.ts
+init_db();
+init_patient_schema();
+init_storage();
 import { and as and40, eq as eq53, isNotNull as isNotNull3, isNull as isNull15 } from "drizzle-orm";
-var router33 = Router33();
-router33.use(checkAuth);
-var guard2 = [requireAi, checkPatientAccess, requireClinicalOwner];
 var MAX_RECORDS = 10;
 var RECORD_CHARS = 1400;
 var TOTAL_CHARS = 14e3;
@@ -17080,9 +17168,23 @@ Resumo da transcri\xE7\xE3o: ${summaryText(decryptJson(t.summaryEnc))}`, RECORD_
     transcriptIds: recent.map((i) => i.transcript?.id).filter((x) => !!x)
   };
 }
+function fitRecords(all, maxChars, minItems = 1) {
+  let items = all;
+  let texts = items.map((it, i) => it.text(`S${i + 1}`));
+  while (texts.join("\n\n").length > maxChars && items.length > minItems) {
+    items = items.slice(1);
+    texts = items.map((it, i) => it.text(`S${i + 1}`));
+  }
+  return { items, texts };
+}
+
+// server/routes/followups.ts
+var router33 = Router33();
+router33.use(checkAuth);
+var guard2 = [requireAi, checkPatientAccess, requireClinicalOwner];
 var sameIds = (a, b) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
 async function cached(patientId, psychologistId) {
-  const [row] = await db.select().from(patientFollowups).where(and40(eq53(patientFollowups.patientId, patientId), eq53(patientFollowups.psychologistId, psychologistId)));
+  const [row] = await db.select().from(patientFollowups).where(and41(eq54(patientFollowups.patientId, patientId), eq54(patientFollowups.psychologistId, psychologistId)));
   return row ?? null;
 }
 router33.get("/:id/followup", ...guard2, async (req, res) => {
@@ -17126,12 +17228,7 @@ router33.post("/:id/followup/refresh", ...guard2, aiTrialQuota, async (req, res)
     if (material.items.length < 2) {
       return res.status(409).json({ message: "O acompanhamento precisa de pelo menos 2 sess\xF5es com evolu\xE7\xE3o registrada.", code: "TOO_FEW" });
     }
-    let items = material.items;
-    let texts = items.map((it, i) => it.text(`S${i + 1}`));
-    while (texts.join("\n\n").length > TOTAL_CHARS && items.length > 2) {
-      items = items.slice(1);
-      texts = items.map((it, i) => it.text(`S${i + 1}`));
-    }
+    const { items, texts } = fitRecords(material.items, TOTAL_CHARS, 2);
     const refs2 = Object.fromEntries(
       items.map((it, i) => [`S${i + 1}`, { sessionId: it.sessionId, transcriptId: it.transcript?.id ?? null, date: it.date }])
     );
@@ -17173,13 +17270,166 @@ router33.post("/:id/followup/refresh", ...guard2, aiTrialQuota, async (req, res)
 });
 var followups_default = router33;
 
+// server/routes/ai-documents.ts
+import { Router as Router34 } from "express";
+import { z as z32 } from "zod";
+
+// shared/ai-document.ts
+var AI_TEMPLATE_PREFIX = "ai_";
+var aiTemplateKey = (kind) => `${AI_TEMPLATE_PREFIX}${kind}`;
+var AI_DOCUMENT_INFO = {
+  relatorio: {
+    title: "Relat\xF3rio psicol\xF3gico",
+    description: "Demanda, procedimento, an\xE1lise e conclus\xE3o, para quem pediu o relat\xF3rio."
+  },
+  encaminhamento: {
+    title: "Encaminhamento",
+    description: "Carta curta para outro profissional, com o motivo do encaminhamento."
+  },
+  material: {
+    title: "Material de apoio",
+    description: "Explica\xE7\xE3o ou exerc\xEDcio em linguagem simples para o paciente levar."
+  }
+};
+var MATERIAL_FORMATS = [
+  { value: "explicacao", label: "Explica\xE7\xE3o" },
+  { value: "exercicio", label: "Exerc\xEDcio pr\xE1tico" },
+  { value: "ambos", label: "Explica\xE7\xE3o e exerc\xEDcio" }
+];
+var text4 = (t, bold = false) => bold ? { type: "text", text: t, marks: [{ type: "bold" }] } : { type: "text", text: t };
+var field = (key2) => ({ type: "field", attrs: { key: key2 } });
+var para = (inline, align = "justify") => ({ type: "paragraph", attrs: { textAlign: align }, content: inline.filter((n) => n.text !== "") });
+var heading = (t, level = 2, align = "left") => ({ type: "heading", attrs: { level, textAlign: align }, content: [text4(t)] });
+var clean2 = (s) => s.replace(/\s+/g, " ").trim();
+function sections(list, numbered, start = 1) {
+  const out = [];
+  list.filter((s) => s.titulo.trim() || s.paragrafos.some((p) => p.trim())).forEach((s, i) => {
+    if (s.titulo.trim()) out.push(heading(numbered ? `${start + i}. ${clean2(s.titulo)}` : clean2(s.titulo)));
+    for (const p of s.paragrafos) if (p.trim()) out.push(para([text4(clean2(p))]));
+  });
+  return out;
+}
+var dateLine = () => para([field("hoje"), text4(".")], "right");
+function aiDraftToDoc(input, draft) {
+  const content = [];
+  if (input.kind === "relatorio") {
+    content.push(heading("RELAT\xD3RIO PSICOL\xD3GICO", 1, "center"));
+    content.push(heading("1. Identifica\xE7\xE3o"));
+    content.push(para([text4("Autora: ", true), field("psicologa.nome"), text4(", "), field("psicologa.titulo"), text4(", CRP "), field("psicologa.crp"), text4(".")]));
+    content.push(para([text4("Interessado(a): ", true), field("paciente.nome"), text4(".")]));
+    content.push(para([text4("Solicitante: ", true), text4(clean2(input.recipient))]));
+    content.push(para([text4("Finalidade: ", true), text4(clean2(input.question))]));
+    content.push(...sections(draft.secoes, true, 2));
+    content.push(dateLine());
+  } else if (input.kind === "encaminhamento") {
+    content.push(heading("ENCAMINHAMENTO", 1, "center"));
+    content.push(para([text4("Ao(\xC0) "), text4(clean2(input.professional), true), text4(",")], "left"));
+    content.push(
+      para([
+        text4("Encaminho "),
+        field("paciente.nome"),
+        text4(", em acompanhamento psicol\xF3gico comigo, para avalia\xE7\xE3o profissional, pelos motivos descritos abaixo.")
+      ])
+    );
+    content.push(...sections(draft.secoes, false));
+    content.push(para([text4("Coloco-me \xE0 disposi\xE7\xE3o para troca de informa\xE7\xF5es, com a autoriza\xE7\xE3o do(a) paciente.")]));
+    content.push(dateLine());
+  } else {
+    const [first, ...rest] = draft.secoes;
+    content.push(heading(clean2(first?.titulo || input.topic), 1, "center"));
+    content.push(...sections([{ titulo: "", paragrafos: first?.paragrafos ?? [] }, ...rest], false));
+    const steps = (draft.passos ?? []).map(clean2).filter(Boolean);
+    if (steps.length) {
+      content.push(heading("Passo a passo"));
+      content.push({ type: "orderedList", attrs: { start: 1 }, content: steps.map((s) => ({ type: "listItem", content: [para([text4(s)], "left")] })) });
+    }
+    content.push(para([text4("Material preparado por "), field("psicologa.nome"), text4(", "), field("psicologa.titulo"), text4(", CRP "), field("psicologa.crp"), text4(".")], "left"));
+  }
+  return { type: "doc", content };
+}
+
+// server/routes/ai-documents.ts
+var router34 = Router34();
+router34.use(checkAuth);
+var guard3 = [requireAi, checkPatientAccess, requireClinicalOwner];
+var DOC_RECORD_CHARS = 9e3;
+var text5 = (min, max, msg) => z32.string().trim().min(min, msg).max(max);
+var inputSchema = z32.discriminatedUnion("kind", [
+  z32.object({ kind: z32.literal("relatorio"), recipient: text5(2, 120, "Diga para quem \xE9 o relat\xF3rio."), question: text5(10, 1200, "Diga o que o relat\xF3rio precisa responder.") }),
+  z32.object({ kind: z32.literal("encaminhamento"), professional: text5(2, 120, "Diga para qual profissional."), reason: text5(10, 1200, "Descreva o motivo do encaminhamento.") }),
+  z32.object({
+    kind: z32.literal("material"),
+    topic: text5(3, 300, "Diga o tema do material."),
+    format: z32.enum(MATERIAL_FORMATS.map((f2) => f2.value))
+  })
+]);
+router34.get("/:id/ai-documents", ...guard3, async (req, res) => {
+  try {
+    const material = await collect(req.patient.id, req.ownPsychologist.id);
+    const { items } = fitRecords(material.items, DOC_RECORD_CHARS);
+    res.json({ sessionsAvailable: material.items.length, sessionsRead: material.items.length ? items.length : 0, ready: !!process.env.GROQ_API_KEY && clinicalCryptoReady() });
+  } catch (error) {
+    console.error("GET ai-documents error:", error);
+    res.status(500).json({ message: "Erro ao preparar a IA." });
+  }
+});
+router34.post("/:id/ai-documents/draft", ...guard3, aiTrialQuota, async (req, res) => {
+  try {
+    if (!process.env.GROQ_API_KEY) return res.status(503).json({ message: "A IA n\xE3o est\xE1 configurada." });
+    if (!clinicalCryptoReady()) return res.status(503).json({ message: "A prote\xE7\xE3o de dados cl\xEDnicos n\xE3o est\xE1 configurada." });
+    const parsed = inputSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ message: parsed.error.issues[0]?.message ?? "Dados inv\xE1lidos." });
+    const input = parsed.data;
+    const patient = req.patient;
+    let draft;
+    let sessionsRead = 0;
+    if (input.kind === "material") {
+      draft = await draftSupportMaterial({ topic: input.topic, format: input.format, patient });
+    } else {
+      const material = await collect(patient.id, req.ownPsychologist.id);
+      if (material.items.length === 0) {
+        return res.status(409).json({ message: "Para a IA escrever, o paciente precisa ter pelo menos uma evolu\xE7\xE3o registrada no prontu\xE1rio.", code: "NO_RECORDS" });
+      }
+      const { items, texts } = fitRecords(material.items, DOC_RECORD_CHARS);
+      sessionsRead = items.length;
+      draft = input.kind === "relatorio" ? await draftReport({ recipient: input.recipient, question: input.question, records: texts, patient }) : await draftReferral({ professional: input.professional, reason: input.reason, records: texts, patient });
+    }
+    const content = cleanDocContent(aiDraftToDoc(input, draft), { allowFields: true });
+    await auditClinical({
+      companyId: req.companyId,
+      userId: req.user.id,
+      action: "ai_document_draft",
+      resourceType: "patient",
+      resourceId: patient.id,
+      patientId: patient.id,
+      ip: req.ip,
+      userAgent: req.get("user-agent"),
+      details: { kind: input.kind, sessions: sessionsRead }
+    });
+    res.json({
+      title: AI_DOCUMENT_INFO[input.kind].title,
+      templateKey: aiTemplateKey(input.kind),
+      content,
+      missing: draft.missing.map((m) => m.trim()).filter(Boolean).slice(0, 8),
+      sessionsRead
+    });
+  } catch (error) {
+    if (error instanceof AIQuotaError) return res.status(503).json({ message: error.message });
+    if (error instanceof AIServiceError) return res.status(502).json({ message: error.message });
+    if (error instanceof DocContentError) return res.status(502).json({ message: "A IA devolveu um texto fora do formato. Tente de novo." });
+    console.error("POST ai-documents draft error:", error instanceof Error ? error.message : error);
+    res.status(500).json({ message: "Erro ao gerar o rascunho." });
+  }
+});
+var ai_documents_default = router34;
+
 // server/routes/patient-intake.ts
 init_db();
 init_patient_schema();
 init_storage();
-import { Router as Router34 } from "express";
-import { and as and42, eq as eq55 } from "drizzle-orm";
-import { z as z32 } from "zod";
+import { Router as Router35 } from "express";
+import { and as and43, eq as eq56 } from "drizzle-orm";
+import { z as z33 } from "zod";
 init_companies();
 
 // server/lib/patient-intake.ts
@@ -17187,7 +17437,7 @@ init_db();
 init_schema();
 init_patient_schema();
 init_documents();
-import { and as and41, eq as eq54, gte as gte13, sql as sql17 } from "drizzle-orm";
+import { and as and42, eq as eq55, gte as gte13, sql as sql17 } from "drizzle-orm";
 init_companies();
 init_email();
 var INTAKE_PER_HOUR = 10;
@@ -17203,7 +17453,7 @@ function unsealToken(link) {
   }
 }
 async function activeLinkOf(psychologistId) {
-  const [row] = await db.select().from(patientIntakeLinks).where(and41(eq54(patientIntakeLinks.psychologistId, psychologistId), eq54(patientIntakeLinks.status, "active")));
+  const [row] = await db.select().from(patientIntakeLinks).where(and42(eq55(patientIntakeLinks.psychologistId, psychologistId), eq55(patientIntakeLinks.status, "active")));
   return row ?? null;
 }
 async function usableLink(token) {
@@ -17217,31 +17467,31 @@ async function usableLink(token) {
     companyStatus: companies.status,
     accessValidUntil: companies.accessValidUntil,
     billingProvider: companies.billingProvider
-  }).from(patientIntakeLinks).innerJoin(psychologists, eq54(psychologists.id, patientIntakeLinks.psychologistId)).innerJoin(users, eq54(users.id, psychologists.userId)).innerJoin(companies, eq54(companies.id, patientIntakeLinks.companyId)).where(eq54(patientIntakeLinks.tokenHash, sha256(token)));
+  }).from(patientIntakeLinks).innerJoin(psychologists, eq55(psychologists.id, patientIntakeLinks.psychologistId)).innerJoin(users, eq55(users.id, psychologists.userId)).innerJoin(companies, eq55(companies.id, patientIntakeLinks.companyId)).where(eq55(patientIntakeLinks.tokenHash, sha256(token)));
   if (!row || row.link.status !== "active") return null;
   if (row.link.companyId === null || row.companyStatus !== "active" || row.userStatus !== "active") return null;
   if (isAccessExpired(row.accessValidUntil, row.billingProvider === "asaas" ? PAYMENT_GRACE_DAYS : 0)) return null;
-  const [member] = await db.select({ status: companyMemberships.status }).from(companyMemberships).where(and41(eq54(companyMemberships.userId, row.psychUserId), eq54(companyMemberships.companyId, row.link.companyId)));
+  const [member] = await db.select({ status: companyMemberships.status }).from(companyMemberships).where(and42(eq55(companyMemberships.userId, row.psychUserId), eq55(companyMemberships.companyId, row.link.companyId)));
   if (!member || member.status !== "active") return null;
   return row;
 }
 async function recentUses(linkId, ms) {
-  const [r] = await db.select({ n: sql17`count(*)::int` }).from(patients).where(and41(eq54(patients.intakeLinkId, linkId), gte13(patients.createdAt, new Date(Date.now() - ms))));
+  const [r] = await db.select({ n: sql17`count(*)::int` }).from(patients).where(and42(eq55(patients.intakeLinkId, linkId), gte13(patients.createdAt, new Date(Date.now() - ms))));
   return r?.n ?? 0;
 }
 async function cpfTaken2(companyId, cpf2) {
-  const [r] = await db.select({ id: patients.id }).from(patients).where(and41(eq54(patients.companyId, companyId), sql17`regexp_replace(coalesce(${patients.cpf}, ''), '\\D', '', 'g') = ${onlyDigits(cpf2)}`)).limit(1);
+  const [r] = await db.select({ id: patients.id }).from(patients).where(and42(eq55(patients.companyId, companyId), sql17`regexp_replace(coalesce(${patients.cpf}, ''), '\\D', '', 'g') = ${onlyDigits(cpf2)}`)).limit(1);
   return !!r;
 }
 async function hasHomonym(companyId, fullName2, exceptId) {
-  const rows2 = await db.select({ id: patients.id, fullName: patients.fullName }).from(patients).where(eq54(patients.companyId, companyId));
+  const rows2 = await db.select({ id: patients.id, fullName: patients.fullName }).from(patients).where(eq55(patients.companyId, companyId));
   const key2 = normalizeName(fullName2);
   return rows2.some((p) => p.id !== exceptId && normalizeName(p.fullName) === key2);
 }
 
 // server/routes/patient-intake.ts
-var router34 = Router34();
-router34.use(checkAuth);
+var router35 = Router35();
+router35.use(checkAuth);
 var IntakeError = class extends Error {
   constructor(status, message) {
     super(message);
@@ -17297,7 +17547,7 @@ async function shareText(req, psychologistUserId, url) {
   const who = u?.fullName || clinic2.name;
   return `Ol\xE1! Para come\xE7armos, preencha seu cadastro de paciente com ${who}${clinic2.name !== who ? ` (${clinic2.name})` : ""} por este link: ${url}`;
 }
-router34.get("/link", async (req, res) => {
+router35.get("/link", async (req, res) => {
   try {
     const p = await targetPsychologist(req);
     const link = await activeLinkOf(p.id);
@@ -17307,12 +17557,12 @@ router34.get("/link", async (req, res) => {
     fail2(res, error, "GET intake link error:");
   }
 });
-router34.post("/link", async (req, res) => {
+router35.post("/link", async (req, res) => {
   try {
     const p = await targetPsychologist(req);
     const previous = await activeLinkOf(p.id);
     if (previous) {
-      await db.update(patientIntakeLinks).set({ status: "revoked", revokedAt: /* @__PURE__ */ new Date(), revokedBy: req.user.id }).where(eq55(patientIntakeLinks.id, previous.id));
+      await db.update(patientIntakeLinks).set({ status: "revoked", revokedAt: /* @__PURE__ */ new Date(), revokedBy: req.user.id }).where(eq56(patientIntakeLinks.id, previous.id));
     }
     const token = generateResponseToken();
     const [link] = await db.insert(patientIntakeLinks).values({ companyId: req.companyId, psychologistId: p.id, createdBy: req.user.id, tokenHash: sha256(token), tokenEnc: sealToken(token) }).returning();
@@ -17323,19 +17573,19 @@ router34.post("/link", async (req, res) => {
     fail2(res, error, "POST intake link error:");
   }
 });
-router34.post("/link/revoke", async (req, res) => {
+router35.post("/link/revoke", async (req, res) => {
   try {
     const p = await targetPsychologist(req);
     const link = await activeLinkOf(p.id);
     if (!link) return res.status(404).json({ message: "N\xE3o h\xE1 link ativo." });
-    await db.update(patientIntakeLinks).set({ status: "revoked", revokedAt: /* @__PURE__ */ new Date(), revokedBy: req.user.id }).where(eq55(patientIntakeLinks.id, link.id));
+    await db.update(patientIntakeLinks).set({ status: "revoked", revokedAt: /* @__PURE__ */ new Date(), revokedBy: req.user.id }).where(eq56(patientIntakeLinks.id, link.id));
     await audit7(req, "intake_link_revoked", link.id, { psychologistId: p.id });
     res.json({ ok: true });
   } catch (error) {
     fail2(res, error, "POST intake link revoke error:");
   }
 });
-router34.get("/patients/:id", checkPatientAccess, async (req, res) => {
+router35.get("/patients/:id", checkPatientAccess, async (req, res) => {
   try {
     const p = req.patient;
     res.json({
@@ -17348,12 +17598,12 @@ router34.get("/patients/:id", checkPatientAccess, async (req, res) => {
     fail2(res, error, "GET intake patient error:");
   }
 });
-router34.post("/patients/:id/reviewed", checkPatientAccess, async (req, res) => {
+router35.post("/patients/:id/reviewed", checkPatientAccess, async (req, res) => {
   try {
-    z32.object({}).strict().parse(req.body ?? {});
+    z33.object({}).strict().parse(req.body ?? {});
     const p = req.patient;
     if (p.source !== "intake_link") return res.status(409).json({ message: "Este paciente n\xE3o foi cadastrado pelo link." });
-    const [updated] = await db.update(patients).set({ intakeReviewedAt: /* @__PURE__ */ new Date(), intakeReviewedBy: req.user.id, updatedAt: /* @__PURE__ */ new Date() }).where(and42(eq55(patients.id, p.id), eq55(patients.companyId, req.companyId))).returning({ reviewedAt: patients.intakeReviewedAt });
+    const [updated] = await db.update(patients).set({ intakeReviewedAt: /* @__PURE__ */ new Date(), intakeReviewedBy: req.user.id, updatedAt: /* @__PURE__ */ new Date() }).where(and43(eq56(patients.id, p.id), eq56(patients.companyId, req.companyId))).returning({ reviewedAt: patients.intakeReviewedAt });
     await storage.createAuditLog(req.companyId, {
       userId: req.user.id,
       action: "intake_reviewed",
@@ -17366,22 +17616,22 @@ router34.post("/patients/:id/reviewed", checkPatientAccess, async (req, res) => 
     });
     res.json({ reviewedAt: updated?.reviewedAt ?? null });
   } catch (error) {
-    if (error instanceof z32.ZodError) return res.status(400).json({ message: "Dados inv\xE1lidos." });
+    if (error instanceof z33.ZodError) return res.status(400).json({ message: "Dados inv\xE1lidos." });
     fail2(res, error, "POST intake reviewed error:");
   }
 });
-var patient_intake_default = router34;
+var patient_intake_default = router35;
 
 // server/routes/patient-intake-public.ts
 init_db();
 init_patient_schema();
-import { Router as Router35 } from "express";
-import { eq as eq56, sql as sql18 } from "drizzle-orm";
+import { Router as Router36 } from "express";
+import { eq as eq57, sql as sql18 } from "drizzle-orm";
 import { ZodError } from "zod";
 
 // shared/patient-intake.ts
 init_documents();
-import { z as z33 } from "zod";
+import { z as z34 } from "zod";
 var GENDER_OPTIONS = [
   { value: "feminino", label: "Feminino" },
   { value: "masculino", label: "Masculino" },
@@ -17426,10 +17676,10 @@ var UF_LIST = [
 ];
 var NAME_CHARS = new RegExp("^[\\p{L}' .-]+$", "u");
 var collapse = (s) => s.replace(/\s+/g, " ").trim();
-var text4 = (label, min, max) => z33.string({ required_error: `Informe ${label}.` }).transform(collapse).refine((v) => v.length >= min, `Informe ${label}.`).refine((v) => v.length <= max, `Use at\xE9 ${max} caracteres.`);
-var fullName = (label) => text4(label, 5, 120).refine((v) => v.split(" ").length >= 2, "Informe nome e sobrenome.").refine((v) => NAME_CHARS.test(v), "Use s\xF3 letras no nome.");
-var cpf = z33.string({ required_error: "Informe o CPF." }).refine(isValidCpf, "CPF inv\xE1lido.").transform((v) => formatCpfCnpj(onlyDigits(v)));
-var phone = (label, mobile = false) => z33.string({ required_error: `Informe ${label}.` }).refine((v) => {
+var text6 = (label, min, max) => z34.string({ required_error: `Informe ${label}.` }).transform(collapse).refine((v) => v.length >= min, `Informe ${label}.`).refine((v) => v.length <= max, `Use at\xE9 ${max} caracteres.`);
+var fullName = (label) => text6(label, 5, 120).refine((v) => v.split(" ").length >= 2, "Informe nome e sobrenome.").refine((v) => NAME_CHARS.test(v), "Use s\xF3 letras no nome.");
+var cpf = z34.string({ required_error: "Informe o CPF." }).refine(isValidCpf, "CPF inv\xE1lido.").transform((v) => formatCpfCnpj(onlyDigits(v)));
+var phone = (label, mobile = false) => z34.string({ required_error: `Informe ${label}.` }).refine((v) => {
   const d = onlyDigits(v);
   if (mobile) return d.length === 11 && d[2] === "9" && !!toWhatsAppNumber2(d);
   return (d.length === 10 || d.length === 11) && !!toWhatsAppNumber2(d);
@@ -17440,7 +17690,7 @@ function ageOn2(birthDate2, today = /* @__PURE__ */ new Date()) {
   if (today.getMonth() + 1 < m || today.getMonth() + 1 === m && today.getDate() < d) age--;
   return age;
 }
-var birthDate = z33.string({ required_error: "Informe a data de nascimento." }).refine((v) => {
+var birthDate = z34.string({ required_error: "Informe a data de nascimento." }).refine((v) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
   const [y, m, d] = v.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
@@ -17448,30 +17698,30 @@ var birthDate = z33.string({ required_error: "Informe a data de nascimento." }).
   const age = ageOn2(v);
   return dt.getTime() <= Date.now() && age >= 0 && age <= 120;
 }, "Data de nascimento inv\xE1lida.");
-var patientIntakeSchema = z33.object({
+var patientIntakeSchema = z34.object({
   fullName: fullName("o nome completo"),
   cpf,
   birthDate,
-  gender: z33.enum(GENDER_OPTIONS.map((o) => o.value), { errorMap: () => ({ message: "Escolha uma op\xE7\xE3o." }) }),
-  maritalStatus: z33.enum(MARITAL_OPTIONS.map((o) => o.value), { errorMap: () => ({ message: "Escolha uma op\xE7\xE3o." }) }),
-  profession: text4("a profiss\xE3o (ou estudante, aposentado...)", 2, 80),
+  gender: z34.enum(GENDER_OPTIONS.map((o) => o.value), { errorMap: () => ({ message: "Escolha uma op\xE7\xE3o." }) }),
+  maritalStatus: z34.enum(MARITAL_OPTIONS.map((o) => o.value), { errorMap: () => ({ message: "Escolha uma op\xE7\xE3o." }) }),
+  profession: text6("a profiss\xE3o (ou estudante, aposentado...)", 2, 80),
   phone: phone("o celular", true),
-  email: z33.string({ required_error: "Informe o e-mail." }).transform((v) => v.trim().toLowerCase()).pipe(z33.string().email("E-mail inv\xE1lido.").max(120, "E-mail muito longo.")),
-  emailConfirm: z33.string({ required_error: "Repita o e-mail." }).transform((v) => v.trim().toLowerCase()),
-  cep: z33.string({ required_error: "Informe o CEP." }).refine((v) => onlyDigits(v).length === 8, "CEP inv\xE1lido.").transform((v) => onlyDigits(v).replace(/(\d{5})(\d{3})/, "$1-$2")),
-  street: text4("a rua", 3, 120),
-  number: text4("o n\xFAmero (ou s/n)", 1, 10),
-  complement: z33.string().max(60, "Use at\xE9 60 caracteres.").optional().transform((v) => collapse(v ?? "")),
-  district: text4("o bairro", 2, 60),
-  city: text4("a cidade", 2, 60),
-  state: z33.enum(UF_LIST, { errorMap: () => ({ message: "Escolha o estado." }) }),
+  email: z34.string({ required_error: "Informe o e-mail." }).transform((v) => v.trim().toLowerCase()).pipe(z34.string().email("E-mail inv\xE1lido.").max(120, "E-mail muito longo.")),
+  emailConfirm: z34.string({ required_error: "Repita o e-mail." }).transform((v) => v.trim().toLowerCase()),
+  cep: z34.string({ required_error: "Informe o CEP." }).refine((v) => onlyDigits(v).length === 8, "CEP inv\xE1lido.").transform((v) => onlyDigits(v).replace(/(\d{5})(\d{3})/, "$1-$2")),
+  street: text6("a rua", 3, 120),
+  number: text6("o n\xFAmero (ou s/n)", 1, 10),
+  complement: z34.string().max(60, "Use at\xE9 60 caracteres.").optional().transform((v) => collapse(v ?? "")),
+  district: text6("o bairro", 2, 60),
+  city: text6("a cidade", 2, 60),
+  state: z34.enum(UF_LIST, { errorMap: () => ({ message: "Escolha o estado." }) }),
   emergencyContactName: fullName("o nome do contato de emerg\xEAncia"),
   emergencyContactPhone: phone("o telefone do contato de emerg\xEAncia"),
-  insuranceType: z33.enum(["particular", "convenio"], { errorMap: () => ({ message: "Escolha uma op\xE7\xE3o." }) }),
-  insuranceName: z33.string().max(80, "Use at\xE9 80 caracteres.").optional().transform((v) => collapse(v ?? "")),
-  legalGuardianName: z33.string().max(120).optional().transform((v) => collapse(v ?? "")),
-  legalGuardianCpf: z33.string().max(20).optional().transform((v) => onlyDigits(v)),
-  privacyAccepted: z33.literal(true, { errorMap: () => ({ message: "\xC9 preciso aceitar a pol\xEDtica de privacidade." }) })
+  insuranceType: z34.enum(["particular", "convenio"], { errorMap: () => ({ message: "Escolha uma op\xE7\xE3o." }) }),
+  insuranceName: z34.string().max(80, "Use at\xE9 80 caracteres.").optional().transform((v) => collapse(v ?? "")),
+  legalGuardianName: z34.string().max(120).optional().transform((v) => collapse(v ?? "")),
+  legalGuardianCpf: z34.string().max(20).optional().transform((v) => onlyDigits(v)),
+  privacyAccepted: z34.literal(true, { errorMap: () => ({ message: "\xC9 preciso aceitar a pol\xEDtica de privacidade." }) })
 }).strict().superRefine((v, ctx) => {
   if (v.email !== v.emailConfirm) ctx.addIssue({ code: "custom", path: ["emailConfirm"], message: "Os e-mails n\xE3o s\xE3o iguais." });
   if (onlyDigits(v.emergencyContactPhone) === onlyDigits(v.phone)) {
@@ -17522,7 +17772,7 @@ function intakeToPatient(v) {
 
 // server/routes/patient-intake-public.ts
 init_companies();
-var router35 = Router35();
+var router36 = Router36();
 var NOT_FOUND = { error: "not_found", message: "Link de cadastro inv\xE1lido ou desativado. Pe\xE7a um novo link \xE0 sua psic\xF3loga." };
 var attempts2 = /* @__PURE__ */ new Map();
 var IP_WINDOW_MS = 60 * 60 * 1e3;
@@ -17535,7 +17785,7 @@ function tooManyFromIp(req) {
   attempts2.set(ip, recent);
   return recent.length > IP_MAX;
 }
-router35.get("/:token", async (req, res) => {
+router36.get("/:token", async (req, res) => {
   try {
     const row = await usableLink(req.params.token);
     if (!row) return res.status(404).json(NOT_FOUND);
@@ -17551,7 +17801,7 @@ router35.get("/:token", async (req, res) => {
     res.status(500).json({ message: "Erro ao abrir o cadastro." });
   }
 });
-router35.post("/:token", async (req, res) => {
+router36.post("/:token", async (req, res) => {
   try {
     const { website, ...form } = req.body ?? {};
     if (typeof website === "string" && website.trim()) return res.json({ ok: true, firstName: "" });
@@ -17565,7 +17815,7 @@ router35.post("/:token", async (req, res) => {
     const data = patientIntakeSchema.parse(form);
     const firstName = data.fullName.split(" ")[0];
     const duplicate = async () => {
-      await db.update(patientIntakeLinks).set({ duplicateCount: sql18`${patientIntakeLinks.duplicateCount} + 1`, lastDuplicateAt: /* @__PURE__ */ new Date() }).where(eq56(patientIntakeLinks.id, link.id));
+      await db.update(patientIntakeLinks).set({ duplicateCount: sql18`${patientIntakeLinks.duplicateCount} + 1`, lastDuplicateAt: /* @__PURE__ */ new Date() }).where(eq57(patientIntakeLinks.id, link.id));
       return res.json({ ok: true, firstName });
     };
     if (await cpfTaken2(link.companyId, data.cpf)) return duplicate();
@@ -17591,7 +17841,7 @@ router35.post("/:token", async (req, res) => {
       if (error instanceof PatientCreateError && error.status === 409) return duplicate();
       throw error;
     }
-    await db.update(patientIntakeLinks).set({ usesCount: sql18`${patientIntakeLinks.usesCount} + 1`, lastUsedAt: /* @__PURE__ */ new Date() }).where(eq56(patientIntakeLinks.id, link.id));
+    await db.update(patientIntakeLinks).set({ usesCount: sql18`${patientIntakeLinks.usesCount} + 1`, lastUsedAt: /* @__PURE__ */ new Date() }).where(eq57(patientIntakeLinks.id, link.id));
     res.json({ ok: true, firstName });
   } catch (error) {
     if (error instanceof ZodError) {
@@ -17602,23 +17852,23 @@ router35.post("/:token", async (req, res) => {
     res.status(500).json({ message: "N\xE3o foi poss\xEDvel enviar o cadastro. Tente de novo." });
   }
 });
-var patient_intake_public_default = router35;
+var patient_intake_public_default = router36;
 
 // server/routes/commissions.ts
 init_storage();
 init_db();
 init_schema();
-import { Router as Router36 } from "express";
-import { eq as eq57, and as and43, gte as gte14, lte as lte10 } from "drizzle-orm";
-import { z as z34 } from "zod";
-var router36 = Router36();
+import { Router as Router37 } from "express";
+import { eq as eq58, and as and44, gte as gte14, lte as lte10 } from "drizzle-orm";
+import { z as z35 } from "zod";
+var router37 = Router37();
 function adminOnly(req, res, next) {
   if (!req.user || req.user.role !== "admin") {
     return res.status(403).json({ message: "Acesso negado. Somente administradores." });
   }
   next();
 }
-router36.use(adminOnly);
+router37.use(adminOnly);
 function hoursFromTime(start, end) {
   const [sh, sm] = start.split(":").map(Number);
   const [eh, em2] = end.split(":").map(Number);
@@ -17633,10 +17883,10 @@ async function calcCommissionPreview(companyId, psychologistId, periodStart, per
     roomId: roomBookings.roomId,
     roomName: rooms.name,
     roomHourlyRate: rooms.hourlyRate
-  }).from(roomBookings).leftJoin(rooms, eq57(roomBookings.roomId, rooms.id)).where(
-    and43(
-      eq57(roomBookings.companyId, companyId),
-      eq57(roomBookings.psychologistId, psychologistId),
+  }).from(roomBookings).leftJoin(rooms, eq58(roomBookings.roomId, rooms.id)).where(
+    and44(
+      eq58(roomBookings.companyId, companyId),
+      eq58(roomBookings.psychologistId, psychologistId),
       gte14(roomBookings.date, periodStart),
       lte10(roomBookings.date, periodEnd)
     )
@@ -17673,7 +17923,7 @@ async function calcCommissionPreview(companyId, psychologistId, periodStart, per
   const totalRepasse = items.reduce((acc, i) => acc + i.repasseValue, 0);
   return { items, totalRoomsValue, totalRepasse, totalBookings: items.length };
 }
-router36.get("/dashboard", async (req, res) => {
+router37.get("/dashboard", async (req, res) => {
   try {
     const month = req.query.month || (/* @__PURE__ */ new Date()).toISOString().slice(0, 7);
     const data = await storage.getCommissionDashboard(req.companyId, month);
@@ -17682,7 +17932,7 @@ router36.get("/dashboard", async (req, res) => {
     res.status(500).json({ message: "Erro ao buscar dashboard" });
   }
 });
-router36.get("/", async (req, res) => {
+router37.get("/", async (req, res) => {
   try {
     const { psychologistId, status, periodStart, periodEnd } = req.query;
     const list = await storage.listCommissions(req.companyId, {
@@ -17703,7 +17953,7 @@ router36.get("/", async (req, res) => {
     res.status(500).json({ message: "Erro ao listar comissionamentos" });
   }
 });
-router36.get("/preview", async (req, res) => {
+router37.get("/preview", async (req, res) => {
   try {
     const { psychologistId, periodStart, periodEnd } = req.query;
     if (!psychologistId || !periodStart || !periodEnd) {
@@ -17720,7 +17970,7 @@ router36.get("/preview", async (req, res) => {
     res.status(500).json({ message: "Erro ao calcular preview" });
   }
 });
-router36.get("/:id", async (req, res) => {
+router37.get("/:id", async (req, res) => {
   try {
     const c = await storage.getCommission(req.companyId, parseInt(req.params.id));
     if (!c) return res.status(404).json({ message: "Comissionamento n\xE3o encontrado" });
@@ -17731,7 +17981,7 @@ router36.get("/:id", async (req, res) => {
     res.status(500).json({ message: "Erro ao buscar comissionamento" });
   }
 });
-router36.get("/:id/items", async (req, res) => {
+router37.get("/:id/items", async (req, res) => {
   try {
     const c = await storage.getCommission(req.companyId, parseInt(req.params.id));
     if (!c) return res.status(404).json({ message: "Comissionamento n\xE3o encontrado" });
@@ -17741,12 +17991,12 @@ router36.get("/:id/items", async (req, res) => {
     res.status(500).json({ message: "Erro ao buscar itens" });
   }
 });
-router36.post("/generate", async (req, res) => {
+router37.post("/generate", async (req, res) => {
   try {
-    const schema = z34.object({
-      psychologistId: z34.number(),
-      periodStart: z34.string(),
-      periodEnd: z34.string()
+    const schema = z35.object({
+      psychologistId: z35.number(),
+      periodStart: z35.string(),
+      periodEnd: z35.string()
     });
     const { psychologistId, periodStart, periodEnd } = schema.parse(req.body);
     if (!await storage.getPsychologist(req.companyId, psychologistId)) {
@@ -17790,16 +18040,16 @@ router36.post("/generate", async (req, res) => {
     );
     res.status(201).json(commission);
   } catch (e) {
-    if (e instanceof z34.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z35.ZodError) return res.status(400).json({ message: e.errors[0].message });
     res.status(500).json({ message: "Erro ao gerar comissionamento" });
   }
 });
-router36.patch("/:id/pay", async (req, res) => {
+router37.patch("/:id/pay", async (req, res) => {
   try {
-    const schema = z34.object({
-      paymentDate: z34.string(),
-      paymentMethod: z34.string().min(1, "Informe o m\xE9todo de pagamento"),
-      paymentNotes: z34.string().optional()
+    const schema = z35.object({
+      paymentDate: z35.string(),
+      paymentMethod: z35.string().min(1, "Informe o m\xE9todo de pagamento"),
+      paymentNotes: z35.string().optional()
     });
     const data = schema.parse(req.body);
     const c = await storage.getCommission(req.companyId, parseInt(req.params.id));
@@ -17808,11 +18058,11 @@ router36.patch("/:id/pay", async (req, res) => {
     const updated = await storage.updateCommission(req.companyId, c.id, { ...data, status: "paid" });
     res.json(updated);
   } catch (e) {
-    if (e instanceof z34.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z35.ZodError) return res.status(400).json({ message: e.errors[0].message });
     res.status(500).json({ message: "Erro ao registrar pagamento" });
   }
 });
-router36.patch("/:id/cancel", async (req, res) => {
+router37.patch("/:id/cancel", async (req, res) => {
   try {
     const c = await storage.getCommission(req.companyId, parseInt(req.params.id));
     if (!c) return res.status(404).json({ message: "Comissionamento n\xE3o encontrado" });
@@ -17823,8 +18073,8 @@ router36.patch("/:id/cancel", async (req, res) => {
     res.status(500).json({ message: "Erro ao cancelar comissionamento" });
   }
 });
-var commissions_default = router36;
-var commissionConfigsRouter = Router36();
+var commissions_default = router37;
+var commissionConfigsRouter = Router37();
 commissionConfigsRouter.use(adminOnly);
 commissionConfigsRouter.get("/", async (req, res) => {
   try {
@@ -17847,12 +18097,12 @@ commissionConfigsRouter.get("/", async (req, res) => {
 });
 commissionConfigsRouter.post("/", async (req, res) => {
   try {
-    const schema = z34.object({
-      psychologistId: z34.number(),
-      payoutType: z34.enum(["percentual", "fixed"]),
-      payoutValue: z34.union([z34.string().transform(parseFloat), z34.number()]),
-      validFrom: z34.string(),
-      validUntil: z34.string().nullable().optional()
+    const schema = z35.object({
+      psychologistId: z35.number(),
+      payoutType: z35.enum(["percentual", "fixed"]),
+      payoutValue: z35.union([z35.string().transform(parseFloat), z35.number()]),
+      validFrom: z35.string(),
+      validUntil: z35.string().nullable().optional()
     });
     const data = schema.parse(req.body);
     if (!await storage.getPsychologist(req.companyId, data.psychologistId)) {
@@ -17864,17 +18114,17 @@ commissionConfigsRouter.post("/", async (req, res) => {
     });
     res.status(201).json(config);
   } catch (e) {
-    if (e instanceof z34.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z35.ZodError) return res.status(400).json({ message: e.errors[0].message });
     res.status(500).json({ message: "Erro ao criar configura\xE7\xE3o" });
   }
 });
 commissionConfigsRouter.put("/:id", async (req, res) => {
   try {
-    const schema = z34.object({
-      payoutType: z34.enum(["percentual", "fixed"]).optional(),
-      payoutValue: z34.union([z34.string().transform(parseFloat), z34.number()]).optional(),
-      validFrom: z34.string().optional(),
-      validUntil: z34.string().nullable().optional()
+    const schema = z35.object({
+      payoutType: z35.enum(["percentual", "fixed"]).optional(),
+      payoutValue: z35.union([z35.string().transform(parseFloat), z35.number()]).optional(),
+      validFrom: z35.string().optional(),
+      validUntil: z35.string().nullable().optional()
     });
     const parsed = schema.parse(req.body);
     const updateData = {
@@ -17887,7 +18137,7 @@ commissionConfigsRouter.put("/:id", async (req, res) => {
     if (!updated) return res.status(404).json({ message: "Configura\xE7\xE3o n\xE3o encontrada" });
     res.json(updated);
   } catch (e) {
-    if (e instanceof z34.ZodError) return res.status(400).json({ message: e.errors[0].message });
+    if (e instanceof z35.ZodError) return res.status(400).json({ message: e.errors[0].message });
     res.status(500).json({ message: "Erro ao atualizar configura\xE7\xE3o" });
   }
 });
@@ -19252,6 +19502,7 @@ async function registerRoutes(app) {
   app.use("/api/patients", patient_records_default);
   app.use("/api/patients", consents_default);
   app.use("/api/patients", followups_default);
+  app.use("/api/patients", ai_documents_default);
   app.use("/api/patients", generated_documents_default);
   app.use("/api/document-templates", document_templates_default);
   app.use("/api/patient-intake", patient_intake_default);

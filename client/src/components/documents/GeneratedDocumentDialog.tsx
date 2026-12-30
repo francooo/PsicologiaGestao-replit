@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { FileText, Loader2, Printer, Save } from "lucide-react";
+import { FileText, Loader2, Printer, Save, Sparkles } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ModalHeader } from "@/components/cp/fields";
+import { InfoBanner, ModalHeader } from "@/components/cp/fields";
 import { cpButton } from "@/components/cp/PageHeader";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -13,9 +13,13 @@ import type { DocNode } from "@shared/document-content";
 import type { GeneratedDoc } from "@/lib/document-templates";
 import { DocumentEditor } from "./DocumentEditor";
 
-/** A new document (already filled with the patient's data) or an existing one to edit. */
+/**
+ * A new document (already filled with the patient's data) or an existing one to edit.
+ * `ai`: a draft written by the AI (routes/ai-documents.ts) — shown with a review notice and what
+ * the AI didn't find in the record, and treated as unsaved until the psychologist saves it.
+ */
 export type DocDraft =
-  | { mode: "new"; title: string; templateKey: string; content: DocNode }
+  | { mode: "new"; title: string; templateKey: string; content: DocNode; ai?: { missing: string[] } }
   | { mode: "edit"; id: number };
 
 export function GeneratedDocumentDialog({
@@ -38,7 +42,7 @@ export function GeneratedDocumentDialog({
 
   useEffect(() => {
     setSavedId(editId);
-    setDirty(false);
+    setDirty(draft?.mode === "new" && !!draft.ai);
     if (draft?.mode === "new") {
       setTitle(draft.title);
       setContent(draft.content);
@@ -96,6 +100,7 @@ export function GeneratedDocumentDialog({
   };
 
   const loading = editId !== null && (existing.isLoading || !content);
+  const aiDraft = draft?.mode === "new" && draft.ai && savedId === null ? draft.ai : null;
   return (
     <Dialog open={draft !== null} onOpenChange={(o) => !o && close()}>
       <DialogContent className="flex h-[92vh] max-w-5xl flex-col gap-4 p-4 sm:p-6">
@@ -113,6 +118,21 @@ export function GeneratedDocumentDialog({
             data-testid="input-document-title"
           />
         </div>
+        {aiDraft && (
+          <InfoBanner variant="warning" title="Rascunho gerado por IA: revise antes de assinar">
+            <span className="inline-flex items-start gap-1.5">
+              <Sparkles className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                Confira cada frase com o prontuário, corrija o que for preciso e complete os campos em branco. Nada foi salvo ainda.
+                {aiDraft.missing.length > 0 && (
+                  <>
+                    {" "}A IA não encontrou nos registros: {aiDraft.missing.join("; ")}.
+                  </>
+                )}
+              </span>
+            </span>
+          </InfoBanner>
+        )}
         {existing.isError ? (
           <p className="text-[14px] text-cp-danger">{errorMessage(existing.error)}</p>
         ) : loading ? (

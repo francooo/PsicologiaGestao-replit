@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Archive, CalendarCheck2, FilePenLine, FileSignature, Loader2, Settings2, ShieldAlert } from "lucide-react";
+import { Archive, CalendarCheck2, FilePenLine, FileSignature, Loader2, Lock, Settings2, ShieldAlert, Sparkles } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -20,7 +20,7 @@ import { InfoBanner, ModalHeader } from "@/components/cp/fields";
 import { cpButton } from "@/components/cp/PageHeader";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { errorMessage } from "@/lib/api-error";
+import { ApiError, errorMessage } from "@/lib/api-error";
 import { cn } from "@/lib/utils";
 import { fillFields, usesFields } from "@shared/document-content";
 import { SESSION_FIELDS } from "@shared/document-templates";
@@ -31,6 +31,10 @@ import {
   type GeneratedDocSummary,
 } from "@/lib/document-templates";
 import { GeneratedDocumentDialog, type DocDraft } from "./GeneratedDocumentDialog";
+import { AiDocumentDialog } from "./AiDocumentDialog";
+import { AI_DOCUMENT_INFO, AI_DOCUMENT_KINDS, isAiTemplateKey, type AiDocumentKind } from "@shared/ai-document";
+
+type AiStatus = { sessionsAvailable: number; sessionsRead: number; ready: boolean };
 
 const fmtDay = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
@@ -48,6 +52,10 @@ export function PatientDocumentsSection({ patientId }: { patientId: number }) {
   const [sessionId, setSessionId] = useState<string>("");
   const [opening, setOpening] = useState<string | null>(null);
   const [archiveId, setArchiveId] = useState<number | null>(null);
+  const [aiKind, setAiKind] = useState<AiDocumentKind | null>(null);
+  // 403 = not the responsible psychologist, or a plan without AI (same rule as the AI in the record)
+  const ai = useQuery<AiStatus>({ queryKey: [`/api/patients/${patientId}/ai-documents`], retry: false });
+  const aiLocked = ai.error instanceof ApiError && ai.error.status === 403;
 
   const open = async (t: EffectiveTemplate, appointmentId?: number) => {
     setOpening(t.key);
@@ -143,6 +151,51 @@ export function PatientDocumentsSection({ patientId }: { patientId: number }) {
         </div>
       )}
 
+      <div className="space-y-3 pt-2" aria-labelledby="ai-docs-title">
+        <div>
+          <h3 id="ai-docs-title" className="flex items-center gap-2 text-[17px] font-semibold text-cp-ink">
+            <Sparkles className="h-4 w-4 text-cp-action" /> A IA escreve, você revisa
+          </h3>
+          <p className="text-[14px] text-cp-muted">Um rascunho a partir das evoluções do prontuário. Nada é salvo antes da sua revisão.</p>
+        </div>
+        {aiLocked ? (
+          <InfoBanner variant="info" title="Disponível para a psicóloga responsável">
+            <span className="inline-flex items-center gap-1.5"><Lock className="h-4 w-4" /> Os documentos escritos pela IA são gerados só pela psicóloga responsável pelo paciente, no plano com IA.</span>
+          </InfoBanner>
+        ) : ai.isError ? (
+          <p className="text-[14px] text-cp-muted">{errorMessage(ai.error)}</p>
+        ) : (
+          <>
+            {ai.data && !ai.data.ready && (
+              <InfoBanner variant="warning" title="IA desligada">A IA ou a proteção de dados clínicos não está configurada no servidor.</InfoBanner>
+            )}
+            <div className="grid gap-3 sm:grid-cols-3">
+              {AI_DOCUMENT_KINDS.map((k) => {
+                const needsRecords = k !== "material";
+                const noRecords = needsRecords && ai.data?.sessionsAvailable === 0;
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    disabled={!ready || !ai.data?.ready || noRecords}
+                    onClick={() => setAiKind(k)}
+                    className="flex flex-col items-start gap-2 rounded-2xl border border-cp-divider bg-white p-4 text-left transition-colors hover:border-cp-action hover:bg-cp-hover disabled:opacity-60"
+                    data-testid={`card-ai-document-${k}`}
+                  >
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-cp-action-soft text-cp-action">
+                      {ai.isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                    </span>
+                    <span className="text-[15px] font-semibold text-cp-ink">{AI_DOCUMENT_INFO[k].title}</span>
+                    <span className="text-[13px] leading-snug text-cp-muted">{AI_DOCUMENT_INFO[k].description}</span>
+                    {noRecords && <span className="text-[12px] text-cp-warning">Precisa de pelo menos uma evolução no prontuário.</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </div>
+
       <div className="space-y-2">
         <h4 className="text-[15px] font-semibold text-cp-ink">Documentos criados</h4>
         {docs.isLoading ? (
@@ -155,7 +208,12 @@ export function PatientDocumentsSection({ patientId }: { patientId: number }) {
               <li key={d.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <FilePenLine className="h-5 w-5 shrink-0 text-cp-sage-ink" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[14px] font-medium text-cp-ink">{d.title}</p>
+                  <p className="flex items-center gap-2 text-[14px] font-medium text-cp-ink">
+                    <span className="truncate">{d.title}</span>
+                    {isAiTemplateKey(d.templateKey) && (
+                      <span className="shrink-0 rounded-full bg-cp-action-soft px-2 py-0.5 text-[11px] font-medium text-cp-action">Feito com IA</span>
+                    )}
+                  </p>
                   <p className="text-[12px] text-cp-muted">
                     Atualizado em {format(new Date(d.updatedAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
                     {d.createdByName ? ` · criado por ${d.createdByName}` : ""}
@@ -229,6 +287,16 @@ export function PatientDocumentsSection({ patientId }: { patientId: number }) {
         </AlertDialogContent>
       </AlertDialog>
 
+      <AiDocumentDialog
+        patientId={patientId}
+        kind={aiKind}
+        sessionsRead={ai.data?.sessionsRead ?? 0}
+        onClose={() => setAiKind(null)}
+        onDraft={(d) => {
+          setAiKind(null);
+          setDraft(d);
+        }}
+      />
       <GeneratedDocumentDialog patientId={patientId} draft={draft} onClose={() => setDraft(null)} />
     </section>
   );

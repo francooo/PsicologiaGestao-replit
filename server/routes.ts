@@ -53,6 +53,7 @@ import consentsRouter from "./routes/consents";
 import consentPublicRouter from "./routes/consent-public";
 import transcriptsRouter from "./routes/transcripts";
 import followupsRouter from "./routes/followups";
+import aiDocumentsRouter from "./routes/ai-documents";
 import patientIntakeRouter from "./routes/patient-intake";
 import patientIntakePublicRouter from "./routes/patient-intake-public";
 import commissionsRouter, { commissionConfigsRouter } from "./routes/commissions";
@@ -1736,6 +1737,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // IA no atendimento: transcription consent (psychologist side + public link) and session transcripts
   app.use("/api/patients", consentsRouter);
   app.use("/api/patients", followupsRouter);
+  app.use("/api/patients", aiDocumentsRouter);
   // Documentos com modelos: documents written from a template in the record + the templates
   app.use("/api/patients", generatedDocumentsRouter);
   app.use("/api/document-templates", documentTemplatesRouter);
