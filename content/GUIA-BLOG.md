@@ -12,6 +12,8 @@ blog lê todo `.md` daquela pasta como artigo.
 3. Escreva `content/blog/<slug>.md` seguindo "Formato" e "Regras de conteúdo".
 4. Rode `npm ci` (se `node_modules` não existir) e depois `npm run blog:check -- <slug> --online`.
    - Se reprovar, corrija o artigo e rode de novo. Até 3 tentativas.
+   - "Não consegui confirmar o link": troque por outra página oficial que abra, ou tire o link e cite a
+     lei só pelo número e ano. Nunca publique um link que o verificador não abriu.
    - Se ainda reprovar, **apague o arquivo, não publique nada** e termine relatando os motivos.
 5. Rode `npm run blog:build`. Ele gera `site-vendas/blog/`, o feed e o `site-vendas/sitemap.xml`.
 6. Commit só destes caminhos: `content/blog/<slug>.md` e `site-vendas/` (blog, feed e sitemap).

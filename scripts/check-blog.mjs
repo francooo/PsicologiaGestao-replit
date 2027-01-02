@@ -89,14 +89,21 @@ if (only.length && targets.length !== only.length) {
   process.exit(1);
 }
 
-// "missing" só para página que não existe (404/410); erro de rede ou bloqueio a robôs vira aviso.
-async function linkStatus(url) {
-  try {
-    const r = await fetch(url, { method: "GET", redirect: "follow", signal: AbortSignal.timeout(15000), headers: { "User-Agent": "Mozilla/5.0 (blog-check)" } });
-    return r.status === 404 || r.status === 410 ? "missing" : "ok";
-  } catch {
-    return "unknown";
+// Devolve null se a página abriu, ou o motivo. Só resposta 2xx confirma a fonte: bloqueio de rede (403)
+// e falha de conexão também reprovam, porque um endereço inventado daria o mesmo resultado.
+async function linkProblem(url) {
+  let why;
+  for (let i = 0; i < 2; i++) {
+    try {
+      const r = await fetch(url, { method: "GET", redirect: "follow", signal: AbortSignal.timeout(15000), headers: { "User-Agent": "Mozilla/5.0 (blog-check)" } });
+      if (r.ok) return null;
+      if (r.status === 404 || r.status === 410) return `link para página que não existe: ${url}`;
+      why = `HTTP ${r.status}`;
+    } catch (e) {
+      why = e.cause?.code || e.name;
+    }
   }
+  return `não consegui confirmar o link (${why}): ${url}`;
 }
 
 let failed = 0;
@@ -134,6 +141,7 @@ for (const a of targets) {
     if (SENSITIVE.test(plain) && !/\b188\b/.test(plain)) problems.push("tema sensível sem o CVV 188");
 
     const links = [...body.matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)].map((m) => m[1]);
+    const toOpen = new Set();
     for (const href of links) {
       if (href.startsWith("/blog/")) {
         const target = href.replace(/^\/blog\//, "").replace(/[#?].*$/, "");
@@ -151,12 +159,9 @@ for (const a of targets) {
         continue;
       }
       if (!ALLOWED_HOSTS.some((re) => re.test(host))) problems.push(`fonte fora da lista permitida: ${host}`);
-      else if (online) {
-        const st = await linkStatus(href);
-        if (st === "missing") problems.push(`link para página que não existe: ${href}`);
-        if (st === "unknown") console.log(`aviso: ${a.file}: não consegui abrir ${href} (rede ou bloqueio do site)`);
-      }
+      else if (online) toOpen.add(href);
     }
+    problems.push(...(await Promise.all([...toOpen].map(linkProblem))).filter(Boolean));
 
     // Repetição: título muito parecido com outro artigo
     const mine = new Set(norm(meta.title || ""));
